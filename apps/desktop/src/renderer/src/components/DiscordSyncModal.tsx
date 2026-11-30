@@ -122,7 +122,7 @@ export const DiscordSyncModal: React.FC<DiscordSyncModalProps> = ({ isOpen, onCl
                 </span>
               </h2>
               <p className="text-xs text-slate-400">
-                {activeGroupMeta?.name || 'Grup'} için tüm Discord kanalları ve mesaj köprüsü
+                {activeGroupMeta?.name || 'Grup'} için tüm Discord kanalları ve Discord'a mesaj gönderimi
               </p>
             </div>
           </div>
@@ -265,7 +265,7 @@ export const DiscordSyncModal: React.FC<DiscordSyncModalProps> = ({ isOpen, onCl
                     <span>Tüm Discord Kanallarını Otomatik Echo'ya Aktar ve Eşle</span>
                   </div>
                   <p className="mt-1 text-[11px] text-slate-300 leading-relaxed">
-                    Discord sunucunuzdaki tüm yazı ve ses odaları Echo'da otomatik oluşturulur. Echo'daki kanallardan yazdığınız mesajlar Discord'daki aynı kanala, Discord'daki mesajlar da Echo'daki kanala anında iletilir.
+                    Discord sunucunuzdaki tüm yazı ve ses odaları Echo'da otomatik oluşturulur. Echo'daki kanallardan yazdığınız mesajlar Discord'daki aynı kanala iletilir. Discord'daki mesajlar Echo'ya aktarılmaz.
                   </p>
                 </div>
               </label>
