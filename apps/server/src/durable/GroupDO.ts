@@ -46,18 +46,10 @@ import {
   type Attachment,
   MusicActionSchema,
   type MusicPlaybackState,
-  ClientDiscordConfigSetPayloadSchema,
-  ClientDiscordSyncNowPayloadSchema,
-  type DiscordState,
-  type DiscordMember,
-  type DiscordVoiceChannel,
-  isE2EEMessage,
-  parseE2EEMessage,
-  deriveKeyFromSecret,
-  decryptText,
 } from '@echo/shared';
 import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
+import { hideDiscordChannels } from './discordChannels';
 
 interface WsSessionAttachment {
   userId: string;
@@ -69,7 +61,6 @@ interface WsSessionAttachment {
 }
 
 interface SqlChannelRow {
-  discord_channel_id?: string | null;
   id: string;
   name: string;
   type: 'text' | 'voice';
@@ -115,9 +106,6 @@ export class GroupDO extends DurableObject<Env> {
   private userVoiceChannel: Map<string, string> = new Map(); // userId -> channelId
   private screenShares: Map<string, Map<string, ScreenShareState>> = new Map(); // channelId -> (userId -> ScreenShareState)
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
-  private cachedDiscordState: DiscordState | null = null;
-  private discordWebhookError: string | null = null;
-  private lastDiscordSync: number = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -341,6 +329,23 @@ export class GroupDO extends DurableObject<Env> {
       console.error('[Discord Purge] Failed:', err);
     }
 
+    try {
+      this.sql.exec(`ALTER TABLE channels ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0`);
+    } catch {
+      // Column already exists
+    }
+
+    // The Discord bridge was removed; hide the channels it had created
+    try {
+      const hidden = this.ctx.storage.transactionSync(() => hideDiscordChannels(this.sql, Date.now()));
+      if (hidden > 0) {
+        console.log(`[Discord Cleanup] Hid ${hidden} channels`);
+      }
+    } catch (err) {
+      // Rolled back; retried the next time this object starts
+      console.error('[Discord Cleanup] Failed:', err);
+    }
+
     // Ensure at least one voice channel exists in existing groups
     try {
       const voiceCursor = this.sql.exec(`SELECT id FROM channels WHERE type = 'voice' LIMIT 1`);
@@ -371,22 +376,6 @@ export class GroupDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
-    const config = this.getDiscordConfig();
-    if (config && config.enabled) {
-      try {
-        await this.syncDiscordState(false);
-      } catch (err) {
-        console.warn('[Discord Alarm Sync] Hata:', err);
-      }
-    }
-
-    // While clients are connected, refresh the Discord widget and channel list once a minute
-    const hasSockets = this.ctx.getWebSockets().length > 0;
-    if (hasSockets && config && config.enabled) {
-      await this.ctx.storage.setAlarm(Date.now() + 60_000);
-      return;
-    }
-
     const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
     this.sql.exec(`DELETE FROM messages WHERE created_at < ?`, ninetyDaysAgo);
     this.sql.exec(`DELETE FROM reactions WHERE message_id NOT IN (SELECT id FROM messages)`);
@@ -802,12 +791,11 @@ export class GroupDO extends DurableObject<Env> {
         };
 
     const channelsCursor = this.sql.exec(
-      `SELECT * FROM channels ORDER BY position ASC, created_at ASC`,
+      `SELECT * FROM channels WHERE hidden = 0 ORDER BY position ASC, created_at ASC`,
     );
     const channels: Channel[] = ([...channelsCursor] as unknown as SqlChannelRow[]).map((r) => ({
       id: r.id,
       groupId: groupMeta.id,
-      discordChannelId: r.discord_channel_id || undefined,
       name: r.name,
       type: r.type,
       position: r.position,
@@ -994,12 +982,6 @@ export class GroupDO extends DurableObject<Env> {
       case WsClientEvents.MUSIC_ACTION:
         this.handleMusicAction(ws, session, envelope);
         break;
-      case WsClientEvents.DISCORD_CONFIG_SET:
-        await this.handleDiscordConfigSet(ws, session, envelope);
-        break;
-      case WsClientEvents.DISCORD_SYNC_NOW:
-        await this.handleDiscordSyncNow(ws, session, envelope);
-        break;
       default:
         this.sendError(ws, 'UNKNOWN_EVENT', `Bilinmeyen olay: ${envelope.t}`);
         break;
@@ -1074,15 +1056,9 @@ export class GroupDO extends DurableObject<Env> {
     // Send active voice participants across all voice channels
     this.sendAllVoiceParticipants(ws);
 
-    // Send discord state & config if configured
-    this.sendDiscordInfo(ws);
-
     // Broadcast presence changed to online
     this.broadcast(WsServerEvents.PRESENCE_CHANGED, { userId, status: 'online' });
 
-    // Sync Discord state asynchronously and trigger alarm loop
-    this.ctx.waitUntil(this.syncDiscordState().catch(() => {}));
-    this.ctx.storage.setAlarm(Date.now() + 1000).catch(() => {});
   }
 
   private ensureVoiceRoomsLoaded(): void {
@@ -1268,10 +1244,6 @@ export class GroupDO extends DurableObject<Env> {
       });
     }
 
-    // Forward to Discord webhook if configured for this channel
-    this.ctx.waitUntil(
-      this.forwardToDiscordWebhook(channelId, session.displayName, content, attachments).catch(() => {}),
-    );
   }
 
   private handleMessageEdit(
@@ -2463,552 +2435,4 @@ export class GroupDO extends DurableObject<Env> {
     this.send(ws, WsServerEvents.RATE_LIMITED, { retryAfterMs });
   }
 
-  // ── Discord Synchronization Handlers ─────────────────────────────────────
-
-  private getDiscordConfig(): {
-    guildId: string;
-    echoChannelId: string;
-    webhookUrl: string;
-    botToken: string;
-    discordChannelId: string;
-    syncAllChannels: boolean;
-    enabled: boolean;
-  } | null {
-    const rows = [...this.sql.exec(`SELECT * FROM discord_config LIMIT 1`)] as {
-      guild_id: string;
-      echo_channel_id: string;
-      webhook_url: string;
-      bot_token: string;
-      discord_channel_id: string;
-      sync_all_channels?: number;
-      enabled: number;
-    }[];
-    if (rows.length === 0 || !rows[0]) return null;
-    const r = rows[0];
-    return {
-      guildId: r.guild_id,
-      echoChannelId: r.echo_channel_id || '',
-      webhookUrl: r.webhook_url || '',
-      botToken: r.bot_token || '',
-      discordChannelId: r.discord_channel_id || '',
-      syncAllChannels: (r as unknown as { sync_all_channels?: number }).sync_all_channels !== 0,
-      enabled: Boolean(r.enabled),
-    };
-  }
-
-  private sendDiscordInfo(ws: WebSocket): void {
-    const config = this.getDiscordConfig();
-    if (!config || !config.enabled) return;
-
-    this.send(ws, WsServerEvents.DISCORD_CONFIG, {
-      guildId: config.guildId,
-      echoChannelId: config.echoChannelId,
-      hasWebhook: Boolean(config.webhookUrl),
-      hasBotToken: Boolean(config.botToken),
-      discordChannelId: config.discordChannelId || undefined,
-      syncAllChannels: config.syncAllChannels,
-      enabled: config.enabled,
-    });
-
-    if (this.cachedDiscordState) {
-      this.send(ws, WsServerEvents.DISCORD_STATE, this.cachedDiscordState);
-    }
-  }
-
-  private async handleDiscordConfigSet(
-    ws: WebSocket,
-    session: WsSessionAttachment,
-    envelope: WsEnvelope,
-  ): Promise<void> {
-    if (session.role !== 'owner' && session.role !== 'admin') {
-      this.sendError(ws, 'FORBIDDEN', 'Discord ayarlarını yalnızca grup yöneticileri değiştirebilir');
-      return;
-    }
-
-    const parse = ClientDiscordConfigSetPayloadSchema.safeParse(envelope.d);
-    if (!parse.success) {
-      this.sendError(ws, 'INVALID_PAYLOAD', 'Geçersiz Discord yapılandırma parametreleri');
-      return;
-    }
-
-    const { guildId, echoChannelId, webhookUrl, botToken, discordChannelId, syncAllChannels, enabled } = parse.data;
-
-    const existing = this.getDiscordConfig();
-    const finalBotToken = botToken !== undefined ? botToken : (existing?.botToken || '');
-    const finalWebhookUrl = webhookUrl !== undefined ? webhookUrl : (existing?.webhookUrl || '');
-    const finalDiscordChannelId = discordChannelId !== undefined ? discordChannelId : (existing?.discordChannelId || '');
-    const finalEchoChannelId = echoChannelId !== undefined ? echoChannelId : (existing?.echoChannelId || '');
-    const finalSyncAll = syncAllChannels !== undefined ? syncAllChannels : (existing?.syncAllChannels ?? true);
-
-    this.sql.exec(`DELETE FROM discord_config`);
-    if (guildId) {
-      this.sql.exec(
-        `INSERT INTO discord_config (guild_id, echo_channel_id, webhook_url, bot_token, discord_channel_id, last_discord_msg_id, sync_all_channels, enabled)
-         VALUES (?, ?, ?, ?, ?, '', ?, ?)`,
-        guildId,
-        finalEchoChannelId,
-        finalWebhookUrl,
-        finalBotToken,
-        finalDiscordChannelId,
-        finalSyncAll ? 1 : 0,
-        enabled ? 1 : 0,
-      );
-    }
-
-    this.broadcast(WsServerEvents.DISCORD_CONFIG, {
-      guildId,
-      echoChannelId: finalEchoChannelId || '',
-      hasWebhook: Boolean(finalWebhookUrl),
-      hasBotToken: Boolean(finalBotToken),
-      discordChannelId: finalDiscordChannelId || undefined,
-      syncAllChannels: finalSyncAll,
-      enabled,
-    });
-
-    if (guildId && enabled) {
-      if (finalBotToken && finalSyncAll) {
-        await this.syncDiscordAllChannels(guildId, finalBotToken);
-      }
-      await this.syncDiscordState(true);
-      this.ctx.storage.setAlarm(Date.now() + 1000).catch(() => {});
-    } else {
-      this.cachedDiscordState = null;
-    }
-  }
-
-  private async handleDiscordSyncNow(
-    _ws: WebSocket,
-    _session: WsSessionAttachment,
-    envelope: WsEnvelope,
-  ): Promise<void> {
-    ClientDiscordSyncNowPayloadSchema.safeParse(envelope.d);
-    await this.syncDiscordState(false);
-  }
-
-  private async syncDiscordState(force = false): Promise<void> {
-    const config = this.getDiscordConfig();
-    if (!config || !config.enabled || !config.guildId) return;
-
-    const now = Date.now();
-    if (!force && now - this.lastDiscordSync < 15_000 && this.cachedDiscordState) {
-      return;
-    }
-    this.lastDiscordSync = now;
-
-    try {
-      const widgetRes = await fetch(
-        `https://discord.com/api/guilds/${encodeURIComponent(config.guildId)}/widget.json`,
-        {
-          headers: { 'User-Agent': 'Echo-App/1.0' },
-        },
-      );
-
-      if (widgetRes.ok) {
-        const data = (await widgetRes.json()) as {
-          id?: string;
-          name?: string;
-          instant_invite?: string | null;
-          channels?: Array<{ id: string; name: string; position?: number }>;
-          members?: Array<{
-            id: string;
-            username: string;
-            discriminator?: string;
-            avatar?: string | null;
-            avatar_url?: string | null;
-            status?: 'online' | 'idle' | 'dnd' | 'offline';
-            game?: { name: string };
-            channel_id?: string | null;
-            mute?: boolean;
-            deaf?: boolean;
-            self_mute?: boolean;
-            self_deaf?: boolean;
-          }>;
-        };
-
-        const rawMembers = data.members || [];
-        const rawChannels = data.channels || [];
-
-        const onlineMembers: DiscordMember[] = [];
-        for (const m of rawMembers) {
-          onlineMembers.push({
-            id: m.id,
-            username: m.username,
-            discriminator: m.discriminator,
-            avatar: m.avatar,
-            avatarUrl: m.avatar_url,
-            status: m.status || 'online',
-            activity: m.game?.name || null,
-            channelId: m.channel_id || null,
-            mute: Boolean(m.mute),
-            deaf: Boolean(m.deaf),
-            selfMute: Boolean(m.self_mute),
-            selfDeaf: Boolean(m.self_deaf),
-          });
-        }
-
-        const voiceChannels: DiscordVoiceChannel[] = rawChannels.map((c) => ({
-          id: c.id,
-          name: c.name,
-          position: c.position || 0,
-          members: onlineMembers.filter((m) => m.channelId === c.id),
-        }));
-
-        this.cachedDiscordState = {
-          guildId: config.guildId,
-          guildName: data.name || 'Discord Sunucusu',
-          instantInvite: data.instant_invite || null,
-          onlineMembers,
-          voiceChannels,
-          lastSyncedAt: now,
-          error: this.discordWebhookError || null,
-        };
-
-        this.broadcast(WsServerEvents.DISCORD_STATE, this.cachedDiscordState);
-      } else if (widgetRes.status === 403 || widgetRes.status === 404) {
-        let guildName = 'Discord Sunucusu';
-        if (config.botToken) {
-          try {
-            const gRes = await fetch(`https://discord.com/api/v10/guilds/${encodeURIComponent(config.guildId)}`, {
-              headers: {
-                Authorization: `Bot ${config.botToken}`,
-                'User-Agent': 'Echo-App/1.0',
-              },
-            });
-            if (gRes.ok) {
-              const gData = (await gRes.json()) as { name?: string };
-              if (gData.name) guildName = gData.name;
-            }
-          } catch {
-            // ignore
-          }
-        }
-
-        this.cachedDiscordState = {
-          guildId: config.guildId,
-          guildName,
-          instantInvite: null,
-          onlineMembers: [],
-          voiceChannels: [],
-          lastSyncedAt: now,
-          error: config.botToken
-            ? null
-            : "Discord sunucu ayarlarında 'Sunucu Widget'ı' henüz etkinleştirilmemiş. Lütfen Discord Sunucu Ayarları -> Widget menüsünden 'Sunucu Widget'ını Etkinleştir' seçeneğini açın veya Bot Token girin.",
-        };
-        this.broadcast(WsServerEvents.DISCORD_STATE, this.cachedDiscordState);
-      }
-    } catch (err) {
-      console.warn('[Discord Sync] Widget sorgulama hatası:', err);
-    }
-
-    if (config.botToken && config.guildId && config.syncAllChannels) {
-      await this.syncDiscordAllChannels(config.guildId, config.botToken);
-    }
-  }
-
-  private async syncDiscordAllChannels(guildId: string, botToken: string): Promise<void> {
-    try {
-      const res = await fetch(`https://discord.com/api/v10/guilds/${encodeURIComponent(guildId)}/channels`, {
-        headers: {
-          Authorization: `Bot ${botToken}`,
-          'User-Agent': 'Echo-App/1.0',
-        },
-      });
-
-      if (!res.ok) {
-        let msg = `Discord kanalları çekilemedi (HTTP ${res.status})`;
-        if (res.status === 401) {
-          msg = 'Girdiğiniz Discord Bot Token geçersiz veya hatalı.';
-        } else if (res.status === 403) {
-          msg = 'Discord Bot henüz sunucunuza eklenmemiş veya kanalları görme yetkisi yok. Lütfen botu sunucunuza davet edin.';
-        } else if (res.status === 404) {
-          msg = 'Discord Sunucu ID (Guild ID) bulunamadı. Lütfen ID numarasını kontrol edin.';
-        }
-        if (this.cachedDiscordState) {
-          this.cachedDiscordState.error = msg;
-          this.broadcast(WsServerEvents.DISCORD_STATE, this.cachedDiscordState);
-        }
-        return;
-      }
-
-      const dcChannels = (await res.json()) as Array<{
-        id: string;
-        name: string;
-        type: number;
-        position?: number;
-      }>;
-
-      if (!Array.isArray(dcChannels)) return;
-
-      let channelsChanged = false;
-      const validChannels = dcChannels.filter((c) => c.type === 0 || c.type === 2);
-
-      for (const dc of validChannels) {
-        const existing = [
-          ...this.sql.exec(`SELECT id FROM channels WHERE discord_channel_id = ?`, dc.id),
-        ] as { id: string }[];
-
-        const chanType = dc.type === 2 ? 'voice' : 'text';
-
-        const nameMatch = [
-          ...this.sql.exec(
-            `SELECT id FROM channels WHERE LOWER(name) = LOWER(?) AND type = ? AND discord_channel_id IS NULL`,
-            dc.name,
-            chanType,
-          ),
-        ] as { id: string }[];
-
-        if (existing.length > 0 && existing[0]) {
-          this.sql.exec(`UPDATE channels SET name = ? WHERE id = ?`, dc.name, existing[0].id);
-          this.sql.exec(
-            `INSERT OR IGNORE INTO discord_channel_mappings (echo_channel_id, discord_channel_id) VALUES (?, ?)`,
-            existing[0].id,
-            dc.id,
-          );
-        } else if (nameMatch.length > 0 && nameMatch[0]) {
-          const matchedId = nameMatch[0].id;
-          this.sql.exec(
-            `UPDATE channels SET discord_channel_id = ?, position = ? WHERE id = ?`,
-            dc.id,
-            dc.position || 0,
-            matchedId,
-          );
-          this.sql.exec(
-            `INSERT OR REPLACE INTO discord_channel_mappings (echo_channel_id, discord_channel_id)
-             VALUES (?, ?)`,
-            matchedId,
-            dc.id,
-          );
-          channelsChanged = true;
-        } else {
-          const chanId = ulid();
-          this.sql.exec(
-            `INSERT INTO channels (id, name, type, position, created_at, discord_channel_id)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            chanId,
-            dc.name,
-            chanType,
-            dc.position || 0,
-            Date.now(),
-            dc.id,
-          );
-          this.sql.exec(
-            `INSERT OR REPLACE INTO discord_channel_mappings (echo_channel_id, discord_channel_id, last_discord_msg_id)
-             VALUES (?, ?, '')`,
-            chanId,
-            dc.id,
-          );
-          channelsChanged = true;
-        }
-      }
-
-      for (const dc of validChannels) {
-        if (dc.type === 0) {
-          try {
-            await this.getOrCreateChannelWebhook(dc.id, botToken);
-          } catch {
-            // ignore
-          }
-        }
-      }
-
-      if (channelsChanged) {
-        const snapshot = this.getGroupSnapshot();
-        this.broadcast(WsServerEvents.SNAPSHOT, snapshot);
-      }
-    } catch (err) {
-      console.warn('[Discord All Channels Sync] Hata:', err);
-    }
-  }
-
-  private async getOrCreateChannelWebhook(discordChannelId: string, botToken: string): Promise<string | null> {
-    const rows = [
-      ...this.sql.exec(`SELECT webhook_url FROM discord_channel_mappings WHERE discord_channel_id = ?`, discordChannelId),
-    ] as { webhook_url?: string | null }[];
-
-    if (rows[0]?.webhook_url) {
-      return rows[0].webhook_url;
-    }
-
-    try {
-      // 1. Query existing webhooks for this Discord channel
-      const getRes = await fetch(`https://discord.com/api/v10/channels/${encodeURIComponent(discordChannelId)}/webhooks`, {
-        headers: {
-          Authorization: `Bot ${botToken}`,
-          'User-Agent': 'Echo-App/1.0',
-        },
-      });
-
-      if (getRes.ok) {
-        const webhooks = (await getRes.json()) as Array<{ id: string; token?: string; name: string }>;
-        const existing = webhooks.find((w) => w.token && w.name === 'Echo Bridge') || webhooks.find((w) => w.token);
-        if (existing && existing.token) {
-          const webhookUrl = `https://discord.com/api/webhooks/${existing.id}/${existing.token}`;
-          this.sql.exec(
-            `UPDATE discord_channel_mappings SET webhook_url = ? WHERE discord_channel_id = ?`,
-            webhookUrl,
-            discordChannelId,
-          );
-          return webhookUrl;
-        }
-      }
-
-      // 2. Create an automatic webhook named "Echo Bridge" for dynamic username sending
-      const createRes = await fetch(`https://discord.com/api/v10/channels/${encodeURIComponent(discordChannelId)}/webhooks`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bot ${botToken}`,
-          'Content-Type': 'application/json',
-          'User-Agent': 'Echo-App/1.0',
-        },
-        body: JSON.stringify({ name: 'Echo Bridge' }),
-      });
-
-      if (createRes.ok) {
-        const created = (await createRes.json()) as { id: string; token?: string };
-        if (created.id && created.token) {
-          const webhookUrl = `https://discord.com/api/webhooks/${created.id}/${created.token}`;
-          this.sql.exec(
-            `UPDATE discord_channel_mappings SET webhook_url = ? WHERE discord_channel_id = ?`,
-            webhookUrl,
-            discordChannelId,
-          );
-          const mapped = [...this.sql.exec(`SELECT echo_channel_id FROM discord_channel_mappings WHERE discord_channel_id = ?`, discordChannelId)];
-          if (mapped.length === 0) {
-            const chan = [...this.sql.exec(`SELECT id FROM channels WHERE discord_channel_id = ?`, discordChannelId)] as { id: string }[];
-            if (chan.length > 0 && chan[0]) {
-              this.sql.exec(
-                `INSERT OR REPLACE INTO discord_channel_mappings (echo_channel_id, discord_channel_id, webhook_url) VALUES (?, ?, ?)`,
-                chan[0].id,
-                discordChannelId,
-                webhookUrl,
-              );
-            }
-          }
-          this.discordWebhookError = null;
-          return webhookUrl;
-        }
-      } else {
-        const errText = await createRes.text();
-        console.warn('[Discord Webhook Auto-Create Failed]:', createRes.status, errText);
-        if (createRes.status === 403) {
-          this.discordWebhookError = "Bot'un Discord'da webhook oluşturma izni yok. Mesajların doğrudan adınızla görünmesi için Discord Sunucu Ayarları -> Roller kısmından Botunuza 'Webhook'ları Yönet' (Manage Webhooks) yetkisi verin.";
-          if (this.cachedDiscordState) {
-            this.cachedDiscordState.error = this.discordWebhookError;
-            this.broadcast(WsServerEvents.DISCORD_STATE, this.cachedDiscordState);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('[Discord Webhook Auto-Create] Hata:', err);
-    }
-
-    return null;
-  }
-
-  private async forwardToDiscordWebhook(
-    channelId: string,
-    displayName: string,
-    content: string,
-    attachments: Attachment[],
-  ): Promise<void> {
-    const config = this.getDiscordConfig();
-    if (!config || !config.enabled) return;
-
-    const mappingRows = [
-      ...this.sql.exec(`SELECT discord_channel_id FROM discord_channel_mappings WHERE echo_channel_id = ?`, channelId),
-    ] as { discord_channel_id: string }[];
-
-    let discordChannelId = mappingRows[0]?.discord_channel_id || (config.echoChannelId === channelId ? config.discordChannelId : null);
-
-    if (!discordChannelId) {
-      const chanRows = [
-        ...this.sql.exec(`SELECT discord_channel_id, name FROM channels WHERE id = ?`, channelId),
-      ] as { discord_channel_id?: string; name: string }[];
-      if (chanRows[0]?.discord_channel_id) {
-        discordChannelId = chanRows[0].discord_channel_id;
-      }
-    }
-
-    if (!discordChannelId && config.discordChannelId) {
-      discordChannelId = config.discordChannelId;
-    }
-
-    let plainText = content;
-    if (isE2EEMessage(content)) {
-      try {
-        const key = await deriveKeyFromSecret(`Echo-Secret-Channel-${channelId}`);
-        const parsed = parseE2EEMessage(content);
-        if (parsed) {
-          plainText = await decryptText(parsed.cipherText, parsed.iv, key);
-        }
-      } catch {
-        // use original
-      }
-    }
-
-    if (!plainText && attachments.length === 0) return;
-    if (plainText.startsWith('!') || plainText.startsWith('/')) return;
-
-    // 1. Primary: Dynamic Webhook delivery (shows the sender's actual display name directly as author!)
-    if (config.botToken && discordChannelId) {
-      try {
-        const webhookUrl = await this.getOrCreateChannelWebhook(discordChannelId, config.botToken);
-        if (webhookUrl) {
-          const hookRes = await fetch(webhookUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'User-Agent': 'Echo-App/1.0',
-            },
-            body: JSON.stringify({
-              content: plainText || (attachments.length > 0 ? '📷 [Görsel / Ek]' : ''),
-              username: displayName,
-            }),
-          });
-          if (hookRes.ok) return;
-        }
-      } catch (err) {
-        console.warn('[Discord Dynamic Webhook Delivery] Hata:', err);
-      }
-    }
-
-    // 2. Fallback: Manual webhook URL if configured
-    if (config.webhookUrl) {
-      try {
-        const hookRes = await fetch(config.webhookUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'User-Agent': 'Echo-App/1.0',
-          },
-          body: JSON.stringify({
-            content: plainText || (attachments.length > 0 ? '📷 [Görsel / Ek]' : ''),
-            username: displayName,
-          }),
-        });
-        if (hookRes.ok) return;
-      } catch (err) {
-        console.warn('[Discord Webhook] İletim başarısız:', err);
-      }
-    }
-
-    // 3. Fallback: Bot Token direct message post (with bold name prefix)
-    if (config.botToken && discordChannelId) {
-      try {
-        await fetch(`https://discord.com/api/v10/channels/${encodeURIComponent(discordChannelId)}/messages`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bot ${config.botToken}`,
-            'Content-Type': 'application/json',
-            'User-Agent': 'Echo-App/1.0',
-          },
-          body: JSON.stringify({
-            content: `**${displayName}:** ${plainText || (attachments.length > 0 ? '📷 [Görsel / Ek]' : '')}`,
-          }),
-        });
-      } catch (err) {
-        console.warn('[Discord Bot Post] İletim başarısız:', err);
-      }
-    }
-  }
 }
