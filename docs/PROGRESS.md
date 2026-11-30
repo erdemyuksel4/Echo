@@ -1129,3 +1129,12 @@ Bu dosya her faz ve görev sonunda güncellenir.
   - `pnpm typecheck`: Monorepo genelinde sıfır hata ile geçti.
   - `pnpm lint`: Sıfır hata ile geçti.
   - `pnpm test`: 23 test dosyası, 121 testin tamamı (%100) başarıyla geçti.
+
+## Faz 15 — Discord Mesaj Yedeklemesinin Kapatılması
+
+- Discord → Echo mesaj aktarımı (geçmiş ve canlı) kaldırıldı. Echo → Discord gönderimi, widget göstergesi ve kanal eşleme çalışmaya devam ediyor.
+- Daha önce aktarılan Discord mesajları ve tepkileri her `GroupDO` ilk uyandığında bir kez siliniyor (`discordPurge.ts`). Echo mesajları silinmiyor: Discord alıntıları boşaltılıyor, alt mesajlar ana kanala taşınıyor.
+- Düzeltildi: `messages` tablosunda `thread_id`, `thread_count`, `thread_last_reply_at` sütunları hiç eklenmiyordu (Faz 14 notu eklendiğini söylüyordu; `idx_messages_thread_id` indeksi de yok).
+- Arka plan yoklaması 6 saniyeden 60 saniyeye çıkarıldı.
+- Doğrulama: typecheck, lint, test geçti; `wrangler dev` ile mesaj gönderme, geçmiş yükleme ve örnek Discord satırlarının silinmesi denendi.
+- Canlıya deploy edildi (sürüm 68812552). Açık iş: uygulamadan canlı doğrulama (mesaj gönderme, Discord mesajlarının kaybolması).
