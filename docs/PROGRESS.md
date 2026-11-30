@@ -1138,3 +1138,10 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Arka plan yoklaması 6 saniyeden 60 saniyeye çıkarıldı.
 - Doğrulama: typecheck, lint, test geçti; `wrangler dev` ile mesaj gönderme, geçmiş yükleme ve örnek Discord satırlarının silinmesi denendi.
 - Canlıya deploy edildi (sürüm 68812552). Açık iş: uygulamadan canlı doğrulama (mesaj gönderme, Discord mesajlarının kaybolması).
+
+## Faz 15 (ek) — Discord Eşlemesinin Tamamen Kaldırılması
+
+- Patron talebiyle Discord köprüsü kapatıldı: sunucudaki gönderim, widget ve kanal eşleme kodu ile masaüstündeki Discord menüsü, penceresi, ses odaları, çevrimiçi üye listesi ve rozet kaldırıldı.
+- Discord eşlemesinin oluşturduğu kanallar silinmeden gizlendi (`channels.hidden`, `discordChannels.ts`). Eski ayar tabloları (bot anahtarı dahil) ve gizli kanallardaki mesajlar veritabanında duruyor; 90 günlük temizlik mesajlara uygulanmaya devam ediyor.
+- Eski istemciler için protokol şemaları `packages/shared` içinde bırakıldı; sunucu bu olaylara `UNKNOWN_EVENT` döner.
+- Doğrulama: typecheck, lint, test geçti; `wrangler dev` ile Discord kanalının gizlendiği, mesajlaşmanın çalıştığı denendi.

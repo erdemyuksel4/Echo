@@ -59,3 +59,7 @@ Durable Object'ler tek tek listelenemez. Her grup nesnesi deploy sonrası ilk uy
 1. `pnpm typecheck`, `pnpm lint`, `pnpm test`.
 2. `wrangler dev` ile yerel çalıştırma: mesaj gönderme, geçmiş yükleme, örnek Discord satırlarının silinmesi.
 3. Deploy sonrası `wrangler tail` logu ve uygulamadan kontrol.
+
+## Ek (2026-12-01): eşlemenin tamamen kaldırılması
+
+Patron talebi: "discordla eşleme özelliği sonucu olan her şeyi pasifleştir, discord öncesi gibi olsun". Bu, yukarıdaki "Açık kalan" listesini geçersiz kılar. Hiçbir veri silinmez; Discord'un oluşturduğu kanallar gizlenir.
