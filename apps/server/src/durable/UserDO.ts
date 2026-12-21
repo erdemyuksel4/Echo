@@ -99,6 +99,11 @@ export class UserDO extends DurableObject<Env> {
         user_id   TEXT PRIMARY KEY,
         last_seen INTEGER NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS created_groups (
+        group_id   TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL
+      );
     `);
   }
 
@@ -110,23 +115,39 @@ export class UserDO extends DurableObject<Env> {
     // ── Membership ────────────────────────────────────────────────────────────
 
     if (url.pathname === '/internal/add-membership' && request.method === 'POST') {
-      const { groupId, groupName } = (await request.json()) as {
+      const { groupId, groupName, isOwner } = (await request.json()) as {
         groupId: string;
         groupName: string;
+        isOwner?: boolean;
       };
+      const now = Date.now();
       this.sql.exec(
         `INSERT OR REPLACE INTO memberships (group_id, group_name, joined_at) VALUES (?, ?, ?)`,
         groupId,
         groupName,
-        Date.now(),
+        now,
       );
+      if (isOwner) {
+        this.sql.exec(
+          `INSERT OR IGNORE INTO created_groups (group_id, created_at) VALUES (?, ?)`,
+          groupId,
+          now,
+        );
+      }
       return Response.json({ success: true });
     }
 
     if (url.pathname === '/internal/remove-membership' && request.method === 'POST') {
       const { groupId } = (await request.json()) as { groupId: string };
       this.sql.exec(`DELETE FROM memberships WHERE group_id = ?`, groupId);
+      this.sql.exec(`DELETE FROM created_groups WHERE group_id = ?`, groupId);
       return Response.json({ success: true });
+    }
+
+    if (url.pathname === '/internal/created-groups/count' && request.method === 'GET') {
+      const rows = [...this.sql.exec(`SELECT COUNT(*) as cnt FROM created_groups`)];
+      const count = Number(rows[0]?.cnt ?? 0);
+      return Response.json({ count });
     }
 
     if (url.pathname === '/internal/memberships' && request.method === 'GET') {

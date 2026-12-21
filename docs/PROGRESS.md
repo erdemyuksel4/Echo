@@ -1168,3 +1168,4 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - `apps/server/wrangler.toml`: `ENVIRONMENT = "production"` olarak güncellendi.
 - `apps/desktop/src/renderer/src/services/signedFetch.ts` ve ilgili servisler (`iceServers.ts`, `dmWebsocket.ts`, `App.tsx`, `ChannelList.tsx`) ile mobil `api_service.dart` imzalı başlık gönderecek şekilde güncellendi.
 - `apps/server/test/auth-hardening.spec.ts`, `turn.spec.ts` ve `media-endpoints.spec.ts`: Yetkisiz erişim (401/403) ve secret-only Giphy testleri eklendi.
+- Kullanıcı başına en fazla **10 grup oluşturma** sınırı (`UserDO` `created_groups` tablosu + `POST /api/groups` kotası) eklendi; grup silindiğinde hak geri açılır.
