@@ -99,9 +99,14 @@ export const App: React.FC = () => {
   useEffect(() => {
     if (!identity) return;
 
-    void fetch(`${SERVER_HTTP_URL}/api/users/${identity.userId}/groups`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((serverGroups: { id: string; name: string }[]) => {
+    void (async () => {
+      try {
+        const { getSignedAuthHeaders } = await import('./services/signedFetch');
+        const headers = await getSignedAuthHeaders('user-groups');
+        const res = await fetch(`${SERVER_HTTP_URL}/api/users/${identity.userId}/groups`, {
+          headers,
+        });
+        const serverGroups: { id: string; name: string }[] = res.ok ? await res.json() : [];
         if (serverGroups && serverGroups.length > 0) {
           const currentGroups = useChatStore.getState().groups;
           const merged = [...currentGroups];
@@ -128,13 +133,13 @@ export const App: React.FC = () => {
             wsService.connect(currentActive);
           }
         }
-      })
-      .catch(() => {
+      } catch {
         const currentActive = useChatStore.getState().activeGroupId;
         if (currentActive) {
           wsService.connect(currentActive);
         }
-      });
+      }
+    })();
   }, [identity]);
 
   if (!isLoaded) {

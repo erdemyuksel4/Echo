@@ -3,6 +3,7 @@ import {
   TurnResponseSchema,
 } from '@echo/shared';
 import { SERVER_HTTP_URL } from '../config';
+import { getSignedAuthHeaders } from './signedFetch';
 
 class IceServersService {
   private cachedIceServers: RTCIceServer[] = (DEFAULT_FALLBACK_ICE_SERVERS as unknown as RTCIceServer[]);
@@ -33,7 +34,8 @@ class IceServersService {
     this.isFetching = true;
     try {
       console.log('[Echo ICE] Fetching TURN/ICE servers from:', `${SERVER_HTTP_URL}/api/turn`);
-      const res = await fetch(`${SERVER_HTTP_URL}/api/turn`);
+      const headers = await getSignedAuthHeaders('turn');
+      const res = await fetch(`${SERVER_HTTP_URL}/api/turn`, { headers });
       if (res.ok) {
         const json = await res.json();
         const parsed = TurnResponseSchema.safeParse(json);

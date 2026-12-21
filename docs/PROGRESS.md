@@ -1160,3 +1160,11 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - `apps/desktop/src/renderer/src/services/dmWebsocket.ts`: `app.update_available` olayı geldiğinde anında `window.echoApi.checkForUpdates()` tetiklenir; arka planda delta indirme hemen başlar.
 - `scripts/bump-version.mjs`: Release yüklemesi bitince `RELEASE_NOTIFY_SECRET` tanımlıysa sunucuya otomatik bildirim atar.
 - `apps/server/test/update-announce.spec.ts`: Yetki (503/401), doğrulama (400) ve çoklu kullanıcı dağıtım (200) testleri eklendi.
+
+## Güvenlik Sertleştirmesi & Hardcoded Anahtar Temizliği
+
+- `apps/server/src/index.ts`: Hardcoded 2 adet Giphy API anahtarı kaldırıldı (`GIPHY_API_KEY` yalnızca `wrangler secret` üzerinden okunur).
+- `GET /api/turn`, `GET /api/groups/:id/invite`, `GET /api/users/:userId/groups`, `GET /api/users/:userId/dm-threads`, `POST/GET /api/groups/:id/attachments*` uç noktalarına Ed25519 imzalı kimlik doğrulama (`X-Echo-*`) ve üyelik/sahiplik kontrolü eklendi.
+- `apps/server/wrangler.toml`: `ENVIRONMENT = "production"` olarak güncellendi.
+- `apps/desktop/src/renderer/src/services/signedFetch.ts` ve ilgili servisler (`iceServers.ts`, `dmWebsocket.ts`, `App.tsx`, `ChannelList.tsx`) ile mobil `api_service.dart` imzalı başlık gönderecek şekilde güncellendi.
+- `apps/server/test/auth-hardening.spec.ts`, `turn.spec.ts` ve `media-endpoints.spec.ts`: Yetkisiz erişim (401/403) ve secret-only Giphy testleri eklendi.

@@ -73,8 +73,71 @@ app.get('/', (c) => {
   `);
 });
 
-// WebRTC ICE / TURN configuration
+// ── Signed HTTP Request Authentication Helpers ───────────────────────────────
+
+interface SignedHttpAuthResult {
+  ok: true;
+  userId: string;
+  pubkey: string;
+}
+
+interface SignedHttpAuthError {
+  ok: false;
+  status: 400 | 401;
+  error: string;
+}
+
+function verifySignedHttpRequest(
+  req: { header: (name: string) => string | undefined; query: (name: string) => string | undefined },
+  expectedTarget: string,
+): SignedHttpAuthResult | SignedHttpAuthError {
+  const userId = req.header('X-Echo-User-Id') ?? req.query('userId') ?? '';
+  const pubkey = req.header('X-Echo-Pubkey') ?? req.query('pubkey') ?? '';
+  const tsStr = req.header('X-Echo-Ts') ?? req.query('ts') ?? '';
+  const sig = req.header('X-Echo-Sig') ?? req.query('sig') ?? '';
+
+  if (!userId || !pubkey || !tsStr || !sig) {
+    return { ok: false, status: 401, error: 'İmzalı kimlik doğrulama başlıkları eksik' };
+  }
+
+  const ts = parseInt(tsStr, 10);
+  if (Number.isNaN(ts) || Math.abs(Date.now() - ts) > 60_000) {
+    return { ok: false, status: 401, error: 'İstek zaman aşımına uğradı' };
+  }
+
+  const derivedId = deriveUserId(pubkey);
+  if (derivedId !== userId) {
+    return { ok: false, status: 401, error: 'Kimlik uyuşmazlığı' };
+  }
+
+  const payload = `echo-auth|${expectedTarget}|${ts}`;
+  if (!verifySignature(payload, sig, pubkey)) {
+    return { ok: false, status: 401, error: 'Geçersiz imza' };
+  }
+
+  return { ok: true, userId, pubkey };
+}
+
+async function isUserMemberOfGroup(env: Env, userId: string, groupId: string): Promise<boolean> {
+  try {
+    const userStub = env.USER_DO.get(env.USER_DO.idFromName(userId));
+    const res = await userStub.fetch('http://do/internal/memberships');
+    if (!res.ok) return false;
+    const memberships = (await res.json()) as { group_id: string }[];
+    const normalized = groupId.toLowerCase();
+    return memberships.some((m) => m.group_id.toLowerCase() === normalized);
+  } catch {
+    return false;
+  }
+}
+
+// WebRTC ICE / TURN configuration (requires signed auth to protect TURN quota)
 app.get('/api/turn', async (c) => {
+  const auth = verifySignedHttpRequest(c.req, 'turn');
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+
   const turnKeyId = c.env?.CLOUDFLARE_TURN_KEY_ID;
   const turnApiToken = c.env?.CLOUDFLARE_TURN_API_TOKEN;
 
@@ -486,11 +549,21 @@ app.post('/api/groups/:id/leave', async (c) => {
   return c.json({ success: true, groupId });
 });
 
-// Get active invite code for group
+// Get active invite code for group (requires signed auth + group membership)
 app.get('/api/groups/:id/invite', async (c) => {
   const groupId = c.req.param('id');
   if (!groupId) {
     return c.json({ error: 'Grup ID zorunludur' }, 400);
+  }
+
+  const auth = verifySignedHttpRequest(c.req, `invite:${groupId.toLowerCase()}`);
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+
+  const isMember = await isUserMemberOfGroup(c.env, auth.userId, groupId);
+  if (!isMember) {
+    return c.json({ error: 'Bu grubun üyesi değilsiniz' }, 403);
   }
 
   const groupDoId = c.env.GROUP_DO.idFromName(groupId.toLowerCase());
@@ -503,9 +576,17 @@ app.get('/api/groups/:id/invite', async (c) => {
   return c.json({ inviteCode: snapshot.inviteCode ?? `ECHO-${groupId.toLowerCase()}` });
 });
 
-// User memberships
+// User memberships (requires signed auth matching :userId)
 app.get('/api/users/:userId/groups', async (c) => {
   const userId = c.req.param('userId');
+  const auth = verifySignedHttpRequest(c.req, 'user-groups');
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+  if (auth.userId !== userId) {
+    return c.json({ error: 'Yalnızca kendi gruplarınızı görüntüleyebilirsiniz' }, 403);
+  }
+
   const userDoId = c.env.USER_DO.idFromName(userId);
   const userStub = c.env.USER_DO.get(userDoId);
   const res = await userStub.fetch('http://do/internal/memberships');
@@ -534,11 +615,21 @@ app.get('/ws/group/:id', async (c) => {
   return groupStub.fetch(new Request(doUrl.toString(), c.req.raw));
 });
 
-// Attachment upload
+// Attachment upload (requires signed auth + group membership)
 app.post('/api/groups/:id/attachments', async (c) => {
   const groupId = c.req.param('id');
   if (!groupId) {
     return c.json({ error: 'Grup ID zorunludur' }, 400);
+  }
+
+  const auth = verifySignedHttpRequest(c.req, `attachment:${groupId.toLowerCase()}`);
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+
+  const isMember = await isUserMemberOfGroup(c.env, auth.userId, groupId);
+  if (!isMember) {
+    return c.json({ error: 'Bu grubun üyesi değilsiniz' }, 403);
   }
 
   const rawBody = await c.req.json();
@@ -562,12 +653,22 @@ app.post('/api/groups/:id/attachments', async (c) => {
   return c.json(data, res.status as 200 | 400 | 500);
 });
 
-// Attachment download / binary streaming
+// Attachment download / binary streaming (requires signed auth + group membership)
 app.get('/api/groups/:id/attachments/:attachmentId', async (c) => {
   const groupId = c.req.param('id');
   const attachmentId = c.req.param('attachmentId');
   if (!groupId || !attachmentId) {
     return c.text('Group ID and Attachment ID are required', 400);
+  }
+
+  const auth = verifySignedHttpRequest(c.req, `attachment:${groupId.toLowerCase()}`);
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+
+  const isMember = await isUserMemberOfGroup(c.env, auth.userId, groupId);
+  if (!isMember) {
+    return c.json({ error: 'Bu grubun üyesi değilsiniz' }, 403);
   }
 
   const groupDoId = c.env.GROUP_DO.idFromName(groupId.toLowerCase());
@@ -576,62 +677,59 @@ app.get('/api/groups/:id/attachments/:attachmentId', async (c) => {
   return groupStub.fetch(`http://do/internal/attachments/${attachmentId}`);
 });
 
-// Giphy Search Proxy (with active working keys & automatic fallback)
+// Giphy Search Proxy (uses GIPHY_API_KEY secret only — no hardcoded keys)
 app.get('/api/giphy/search', async (c) => {
   const q = c.req.query('q')?.trim() || '';
   const limit = Math.min(parseInt(c.req.query('limit') || '25', 10), 50);
   const offset = parseInt(c.req.query('offset') || '0', 10);
-  const keys = [
-    c.env?.GIPHY_API_KEY,
-    'sXpGFDGZs0Dv1mmNFvYaGUvYwKX0PWIh',
-    'GlVGYHkr3WSBnllca54iNt0yFbjz7L65',
-  ].filter((k): k is string => Boolean(k && k.trim().length > 0));
+  const apiKey = c.env?.GIPHY_API_KEY?.trim();
 
-  for (const apiKey of keys) {
-    try {
-      const endpoint = q
-        ? `https://api.giphy.com/v1/gifs/search?api_key=${apiKey}&q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}&rating=g&lang=tr`
-        : `https://api.giphy.com/v1/gifs/trending?api_key=${apiKey}&limit=${limit}&offset=${offset}&rating=g`;
-
-      const res = await fetch(endpoint);
-      if (!res.ok) {
-        continue;
-      }
-
-      const data = (await res.json()) as {
-        data?: Array<{
-          id: string;
-          title: string;
-          images?: {
-            original?: { url?: string; width?: string; height?: string };
-            fixed_width?: { url?: string; width?: string; height?: string };
-          };
-        }>;
-      };
-
-      const results = (data.data || [])
-        .map((item) => {
-          const original = item.images?.original;
-          const fixed = item.images?.fixed_width;
-          if (!original?.url) return null;
-          return {
-            id: item.id,
-            title: item.title || 'GIF',
-            url: original.url,
-            previewUrl: fixed?.url || original.url,
-            width: parseInt(original.width || '300', 10) || 300,
-            height: parseInt(original.height || '200', 10) || 200,
-          };
-        })
-        .filter((item): item is NonNullable<typeof item> => item !== null);
-
-      return c.json({ results });
-    } catch (err) {
-      console.warn('Giphy key attempt error:', err);
-    }
+  if (!apiKey) {
+    return c.json({ results: [], configured: false });
   }
 
-  return c.json({ results: [] });
+  try {
+    const endpoint = q
+      ? `https://api.giphy.com/v1/gifs/search?api_key=${apiKey}&q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}&rating=g&lang=tr`
+      : `https://api.giphy.com/v1/gifs/trending?api_key=${apiKey}&limit=${limit}&offset=${offset}&rating=g`;
+
+    const res = await fetch(endpoint);
+    if (!res.ok) {
+      return c.json({ results: [] });
+    }
+
+    const data = (await res.json()) as {
+      data?: Array<{
+        id: string;
+        title: string;
+        images?: {
+          original?: { url?: string; width?: string; height?: string };
+          fixed_width?: { url?: string; width?: string; height?: string };
+        };
+      }>;
+    };
+
+    const results = (data.data || [])
+      .map((item) => {
+        const original = item.images?.original;
+        const fixed = item.images?.fixed_width;
+        if (!original?.url) return null;
+        return {
+          id: item.id,
+          title: item.title || 'GIF',
+          url: original.url,
+          previewUrl: fixed?.url || original.url,
+          width: parseInt(original.width || '300', 10) || 300,
+          height: parseInt(original.height || '200', 10) || 200,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    return c.json({ results });
+  } catch (err) {
+    console.warn('Giphy proxy error:', err);
+    return c.json({ results: [] });
+  }
 });
 
 // YouTube & Spotify Music Search Proxy (Zero API keys needed, fast & resilient)
@@ -953,10 +1051,18 @@ app.post('/api/admin/announce-update', async (c) => {
   });
 });
 
-// ── DM: Get thread list ──────────────────────────────────────────────────────
+// ── DM: Get thread list (requires signed auth matching :userId) ──────────────
 
 app.get('/api/users/:userId/dm-threads', async (c) => {
   const userId = c.req.param('userId');
+  const auth = verifySignedHttpRequest(c.req, 'user-dm');
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+  if (auth.userId !== userId) {
+    return c.json({ error: 'Yalnızca kendi DM listenizi görüntüleyebilirsiniz' }, 403);
+  }
+
   const userDoId = c.env.USER_DO.idFromName(userId);
   const userStub = c.env.USER_DO.get(userDoId);
   const res = await userStub.fetch('http://do/internal/dm/threads');
