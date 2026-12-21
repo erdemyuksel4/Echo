@@ -301,6 +301,27 @@ app.post('/api/groups', async (c) => {
     }
   }
 
+  // 3b. Per-user group creation limit (max 10 groups per user)
+  const MAX_GROUPS_PER_USER = 10;
+  try {
+    const ownerDoId = c.env.USER_DO.idFromName(userId);
+    const ownerStub = c.env.USER_DO.get(ownerDoId);
+    const countRes = await ownerStub.fetch('http://do/internal/created-groups/count');
+    if (countRes.ok) {
+      const { count } = (await countRes.json()) as { count?: number };
+      if ((count ?? 0) >= MAX_GROUPS_PER_USER) {
+        return c.json(
+          {
+            error: `En fazla ${MAX_GROUPS_PER_USER} grup oluşturabilirsiniz. Yeni grup açmak için mevcut gruplarınızdan birini silin.`,
+          },
+          403,
+        );
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to check created groups limit in UserDO:', err);
+  }
+
   // 4. Generate unique Group ID and initialize GroupDO
   const groupId = ulid().toLowerCase();
   const groupDoId = c.env.GROUP_DO.idFromName(groupId);
@@ -324,13 +345,13 @@ app.post('/api/groups', async (c) => {
 
   const initData = (await initRes.json()) as { defaultInviteCode: string };
 
-  // 5. Add membership to owner's UserDO
+  // 5. Add membership to owner's UserDO (marked as owner for group creation quota)
   try {
     const userDoId = c.env.USER_DO.idFromName(userId);
     const userStub = c.env.USER_DO.get(userDoId);
     await userStub.fetch('http://do/internal/add-membership', {
       method: 'POST',
-      body: JSON.stringify({ groupId, groupName: name }),
+      body: JSON.stringify({ groupId, groupName: name, isOwner: true }),
     });
   } catch (err) {
     console.warn('Failed to register membership in UserDO:', err);
