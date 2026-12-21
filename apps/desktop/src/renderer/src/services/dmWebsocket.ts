@@ -119,6 +119,16 @@ class DmWebSocketService {
         useDmStore.getState().markThreadRead(data.peerId);
         break;
       }
+      case WsServerEvents.APP_UPDATE_AVAILABLE: {
+        const data = envelope.d as { version?: string };
+        console.log('[Echo Updater] Server pushed update notification:', data.version);
+        if (window.echoApi?.checkForUpdates) {
+          void window.echoApi.checkForUpdates().catch((err: unknown) => {
+            console.warn('[Echo Updater] Push-triggered update check failed:', err);
+          });
+        }
+        break;
+      }
       default:
         break;
     }

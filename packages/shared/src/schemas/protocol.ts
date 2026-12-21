@@ -107,7 +107,14 @@ export const WsServerEvents = {
   BOT_STATE_UPDATE: 'bot.state_update',
   DISCORD_STATE: 'discord.state',
   DISCORD_CONFIG: 'discord.config',
+  APP_UPDATE_AVAILABLE: 'app.update_available',
 } as const;
+
+export const ServerAppUpdateAvailablePayloadSchema = z.object({
+  version: z.string().min(1).max(32),
+  notes: z.string().max(500).optional(),
+});
+export type ServerAppUpdateAvailablePayload = z.infer<typeof ServerAppUpdateAvailablePayloadSchema>;
 
 // Event Payload Schemas
 export const ClientMsgSendPayloadSchema = z

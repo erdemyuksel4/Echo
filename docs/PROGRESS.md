@@ -1151,3 +1151,12 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - `apps/desktop/src/renderer/src/services/webrtc.ts`: Gereksiz `googHighpassFilter` ve `googTypingNoiseDetection` bayrakları kaldırıldı; gürültü engelleme tek `noiseSuppressionMode` (`'ai' | 'standard' | 'off'`) seçicisine indirgendi (eski `localStorage` ayarları otomatik migrate edilir).
 - Canlı ayar değişiminde `applyConstraints` çağrısının sentetik AudioWorklet çıkışı yerine doğrudan donanım mikrofon izine (`rawLocalStream` / `rawTestMicStream`) uygulanması düzeltildi.
 - `apps/desktop/src/renderer/src/components/SettingsModal.tsx`: 6 ayrı gürültü/ses anahtarı yerine Discord tarzı **Gürültü Engelleme (`Yapay Zeka` / `Standart` / `Kapalı`)**, **Yankı Engelleme** ve yalnızca AI kapalıyken görünen **Otomatik Ses Dengeleme (AGC)** olarak sadeleştirildi.
+
+## Sunucudan Anlık Güncelleme Bildirimi (Push Update Notify)
+
+- `packages/shared/src/schemas/protocol.ts`: `WsServerEvents.APP_UPDATE_AVAILABLE` (`app.update_available`) ve `ServerAppUpdateAvailablePayloadSchema` eklendi.
+- `apps/server/src/durable/UserDO.ts`: Son aktif kullanıcıları tutan `active_users` tablosu ve `/internal/active-users/register`, `/internal/active-users/list`, `/internal/notify-update` dahili uç noktaları eklendi.
+- `apps/server/src/index.ts`: `GET /ws/user` bağlantısında aktif kullanıcı kaydı (non-blocking) ve `RELEASE_NOTIFY_SECRET` ile korunan `POST /api/admin/announce-update` uç noktası eklendi.
+- `apps/desktop/src/renderer/src/services/dmWebsocket.ts`: `app.update_available` olayı geldiğinde anında `window.echoApi.checkForUpdates()` tetiklenir; arka planda delta indirme hemen başlar.
+- `scripts/bump-version.mjs`: Release yüklemesi bitince `RELEASE_NOTIFY_SECRET` tanımlıysa sunucuya otomatik bildirim atar.
+- `apps/server/test/update-announce.spec.ts`: Yetki (503/401), doğrulama (400) ve çoklu kullanıcı dağıtım (200) testleri eklendi.
