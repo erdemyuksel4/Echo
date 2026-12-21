@@ -28,7 +28,11 @@ import {
   Check,
 } from 'lucide-react';
 import { soundService } from '../services/sound';
-import { webrtcService, type AudioProcessingSettings } from '../services/webrtc';
+import {
+  webrtcService,
+  type AudioProcessingSettings,
+  type NoiseSuppressionMode,
+} from '../services/webrtc';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { deviceLinkService } from '../services/deviceLinkService';
@@ -73,8 +77,17 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
     webrtcService.getAudioProcessingSettings(),
   );
 
-  const handleAudioProcessingToggle = (key: keyof AudioProcessingSettings) => {
-    const updated = {
+  const handleNoiseSuppressionModeChange = (mode: NoiseSuppressionMode) => {
+    const updated: AudioProcessingSettings = {
+      ...audioProcessing,
+      noiseSuppressionMode: mode,
+    };
+    setAudioProcessing(updated);
+    void webrtcService.updateAudioProcessingSettings({ noiseSuppressionMode: mode });
+  };
+
+  const handleAudioProcessingToggle = (key: 'echoCancellation' | 'autoGainControl') => {
+    const updated: AudioProcessingSettings = {
       ...audioProcessing,
       [key]: !audioProcessing[key],
     };
@@ -577,116 +590,72 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                   </div>
                 </div>
 
-                {/* Advanced Audio Processing & Noise Suppression */}
+                {/* Audio Processing & Noise Suppression */}
                 <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600/20 text-emerald-400">
                       <Sparkles className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-semibold text-white">
-                          Gelişmiş Ses İşleme &amp; Gürültü Engelleme
-                        </h3>
-                        <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/20">
-                          0 ms Gecikme
-                        </span>
-                      </div>
+                      <h3 className="text-sm font-semibold text-white">
+                        Ses İşleme &amp; Gürültü Engelleme
+                      </h3>
                       <p className="text-xs text-slate-400">
-                        Chromium WebRTC DSP donanımsal filtreleriyle kristal netliğinde ses iletimi
+                        Arka plan gürültüsü ve yankı kontrolü
                       </p>
                     </div>
                   </div>
 
                   <div className="space-y-3 pt-1">
-                    {/* RNNoise AI Noise Suppression */}
-                    <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-emerald-950/40 via-slate-900/80 to-slate-900/60 border border-emerald-500/40 p-3.5 shadow-lg shadow-emerald-950/20">
-                      <div className="flex items-center justify-between">
-                        <div className="pr-4">
-                          <div className="flex items-center gap-2">
-                            <div className="text-xs font-bold text-white tracking-wide">
-                              Yapay Zeka Destekli Gürültü Engelleme (RNNoise - Standart / Derin Öğrenme)
-                            </div>
-                            <span className="relative flex h-2 w-2">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                            </span>
-                            <span className="inline-flex items-center rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400 border border-emerald-500/30">
-                              YAPAY ZEKA
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-300 mt-0.5">
-                            Klavye vuruşlarını, fare tıklamalarını ve arka plandaki tüm sesleri yapay zeka ile sıfırlar.
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleAudioProcessingToggle('rnnoise')}
-                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                            audioProcessing.rnnoise ? 'bg-emerald-500 shadow-sm shadow-emerald-500/50' : 'bg-slate-700'
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                              audioProcessing.rnnoise ? 'translate-x-6' : 'translate-x-1'
-                            }`}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Noise Suppression */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
-                      <div className="pr-4">
+                    {/* Noise Suppression Mode (AI / Standard / Off) */}
+                    <div className="rounded-lg bg-slate-900/60 border border-slate-800/80 p-3 space-y-2.5">
+                      <div>
                         <div className="text-xs font-semibold text-white">Gürültü Engelleme</div>
                         <div className="text-[11px] text-slate-400">
-                          Fan, klima ve oda arka plan uğultularını filtreler
+                          {audioProcessing.noiseSuppressionMode === 'ai'
+                            ? 'Yapay zeka (GTCRN) klavye, fan ve arka plan seslerini temizler.'
+                            : audioProcessing.noiseSuppressionMode === 'standard'
+                              ? 'Standart tarayıcı filtresi düşük CPU kullanımıyla arka plan uğultusunu azaltır.'
+                              : 'Gürültü engelleme kapalı; mikrofon sesi ham olarak iletilir.'}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAudioProcessingToggle('noiseSuppression')}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          audioProcessing.noiseSuppression ? 'bg-indigo-600' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            audioProcessing.noiseSuppression ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Typing Suppression */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
-                      <div className="pr-4">
-                        <div className="text-xs font-semibold text-white">Klavye &amp; Tıklama Filtresi</div>
-                        <div className="text-[11px] text-slate-400">
-                          Mekanik klavye tuş vuruşlarını ve fare tıklamalarını bastırır
-                        </div>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { id: 'ai', label: 'Yapay Zeka' },
+                            { id: 'standard', label: 'Standart' },
+                            { id: 'off', label: 'Kapalı' },
+                          ] as const
+                        ).map((opt) => {
+                          const active = audioProcessing.noiseSuppressionMode === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => handleNoiseSuppressionModeChange(opt.id)}
+                              className={`rounded-lg px-3 py-2 text-xs font-semibold border transition ${
+                                active
+                                  ? opt.id === 'ai'
+                                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
+                                    : 'border-indigo-500 bg-indigo-500/15 text-indigo-300'
+                                  : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAudioProcessingToggle('typingSuppression')}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          audioProcessing.typingSuppression ? 'bg-indigo-600' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            audioProcessing.typingSuppression ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
                     </div>
 
                     {/* Echo Cancellation */}
                     <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
                       <div className="pr-4">
-                        <div className="text-xs font-semibold text-white">Yankı Engelleme (Echo Cancellation)</div>
+                        <div className="text-xs font-semibold text-white">
+                          Yankı Engelleme (Echo Cancellation)
+                        </div>
                         <div className="text-[11px] text-slate-400">
-                          Hoparlörden çıkan sesin mikrofona geri sekip yankı yapmasını önler
+                          Hoparlörden çıkan sesin mikrofona geri sekmesini önler
                         </div>
                       </div>
                       <button
@@ -704,51 +673,32 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       </button>
                     </div>
 
-                    {/* Auto Gain Control */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
-                      <div className="pr-4">
-                        <div className="text-xs font-semibold text-white">Otomatik Kazanç Denetimi (AGC)</div>
-                        <div className="text-[11px] text-slate-400">
-                          Mikrofon ses seviyenizi dengeler, ani bağırma ve patlamaları yumuşatır
+                    {/* Auto Gain Control (only active when AI denoise is off) */}
+                    {audioProcessing.noiseSuppressionMode !== 'ai' && (
+                      <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
+                        <div className="pr-4">
+                          <div className="text-xs font-semibold text-white">
+                            Otomatik Ses Dengeleme (AGC)
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Mikrofon ses seviyesini otomatik dengeler
+                          </div>
                         </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAudioProcessingToggle('autoGainControl')}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          audioProcessing.autoGainControl ? 'bg-indigo-600' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            audioProcessing.autoGainControl ? 'translate-x-6' : 'translate-x-1'
+                        <button
+                          type="button"
+                          onClick={() => handleAudioProcessingToggle('autoGainControl')}
+                          className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                            audioProcessing.autoGainControl ? 'bg-indigo-600' : 'bg-slate-700'
                           }`}
-                        />
-                      </button>
-                    </div>
-
-                    {/* Highpass Filter */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
-                      <div className="pr-4">
-                        <div className="text-xs font-semibold text-white">Yüksek Geçiren Uğultu Filtresi</div>
-                        <div className="text-[11px] text-slate-400">
-                          Masa titreşimleri, vantilatör ve düşük frekanslı dip gürültüleri keser
-                        </div>
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                              audioProcessing.autoGainControl ? 'translate-x-6' : 'translate-x-1'
+                            }`}
+                          />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleAudioProcessingToggle('highpassFilter')}
-                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          audioProcessing.highpassFilter ? 'bg-indigo-600' : 'bg-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                            audioProcessing.highpassFilter ? 'translate-x-6' : 'translate-x-1'
-                          }`}
-                        />
-                      </button>
-                    </div>
+                    )}
                   </div>
                 </div>
 

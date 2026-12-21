@@ -1145,3 +1145,9 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Discord eşlemesinin oluşturduğu kanallar silinmeden gizlendi (`channels.hidden`, `discordChannels.ts`). Eski ayar tabloları (bot anahtarı dahil) ve gizli kanallardaki mesajlar veritabanında duruyor; 90 günlük temizlik mesajlara uygulanmaya devam ediyor.
 - Eski istemciler için protokol şemaları `packages/shared` içinde bırakıldı; sunucu bu olaylara `UNKNOWN_EVENT` döner.
 - Doğrulama: typecheck, lint, test geçti; `wrangler dev` ile Discord kanalının gizlendiği, mesajlaşmanın çalıştığı denendi.
+
+## Ses İşleme & Gürültü Engelleme Ayarlarının Sadeleştirilmesi
+
+- `apps/desktop/src/renderer/src/services/webrtc.ts`: Gereksiz `googHighpassFilter` ve `googTypingNoiseDetection` bayrakları kaldırıldı; gürültü engelleme tek `noiseSuppressionMode` (`'ai' | 'standard' | 'off'`) seçicisine indirgendi (eski `localStorage` ayarları otomatik migrate edilir).
+- Canlı ayar değişiminde `applyConstraints` çağrısının sentetik AudioWorklet çıkışı yerine doğrudan donanım mikrofon izine (`rawLocalStream` / `rawTestMicStream`) uygulanması düzeltildi.
+- `apps/desktop/src/renderer/src/components/SettingsModal.tsx`: 6 ayrı gürültü/ses anahtarı yerine Discord tarzı **Gürültü Engelleme (`Yapay Zeka` / `Standart` / `Kapalı`)**, **Yankı Engelleme** ve yalnızca AI kapalıyken görünen **Otomatik Ses Dengeleme (AGC)** olarak sadeleştirildi.

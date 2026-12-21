@@ -20,22 +20,18 @@ interface PreviousPeerStats {
   timestamp: number;
 }
 
+export type NoiseSuppressionMode = 'ai' | 'standard' | 'off';
+
 export interface AudioProcessingSettings {
-  rnnoise: boolean;
-  noiseSuppression: boolean;
+  noiseSuppressionMode: NoiseSuppressionMode;
   echoCancellation: boolean;
   autoGainControl: boolean;
-  highpassFilter: boolean;
-  typingSuppression: boolean;
 }
 
 const DEFAULT_AUDIO_PROCESSING_SETTINGS: AudioProcessingSettings = {
-  rnnoise: true,
-  noiseSuppression: true,
+  noiseSuppressionMode: 'ai',
   echoCancellation: true,
   autoGainControl: true,
-  highpassFilter: true,
-  typingSuppression: true,
 };
 
 class WebRTCVoiceService {
@@ -68,7 +64,36 @@ class WebRTCVoiceService {
     try {
       const saved = localStorage.getItem('echo_audio_processing');
       if (saved) {
-        return { ...DEFAULT_AUDIO_PROCESSING_SETTINGS, ...JSON.parse(saved) };
+        const parsed = JSON.parse(saved) as Partial<AudioProcessingSettings> & {
+          rnnoise?: boolean;
+          noiseSuppression?: boolean;
+        };
+        let noiseSuppressionMode: NoiseSuppressionMode =
+          DEFAULT_AUDIO_PROCESSING_SETTINGS.noiseSuppressionMode;
+        if (
+          parsed.noiseSuppressionMode === 'ai' ||
+          parsed.noiseSuppressionMode === 'standard' ||
+          parsed.noiseSuppressionMode === 'off'
+        ) {
+          noiseSuppressionMode = parsed.noiseSuppressionMode;
+        } else if (typeof parsed.rnnoise === 'boolean') {
+          noiseSuppressionMode = parsed.rnnoise
+            ? 'ai'
+            : parsed.noiseSuppression
+              ? 'standard'
+              : 'off';
+        }
+        return {
+          noiseSuppressionMode,
+          echoCancellation:
+            typeof parsed.echoCancellation === 'boolean'
+              ? parsed.echoCancellation
+              : DEFAULT_AUDIO_PROCESSING_SETTINGS.echoCancellation,
+          autoGainControl:
+            typeof parsed.autoGainControl === 'boolean'
+              ? parsed.autoGainControl
+              : DEFAULT_AUDIO_PROCESSING_SETTINGS.autoGainControl,
+        };
       }
     } catch {
       // Ignore
@@ -1279,23 +1304,22 @@ class WebRTCVoiceService {
 
   getAudioConstraints(deviceId?: string | null): MediaTrackConstraints {
     const devId = deviceId !== undefined ? deviceId : this.selectedInputDeviceId;
-    const isAiActive = this.audioProcessing.rnnoise;
+    const isAiActive = this.audioProcessing.noiseSuppressionMode === 'ai';
+    const useStandardNs = this.audioProcessing.noiseSuppressionMode === 'standard';
+    const useAgc = !isAiActive && this.audioProcessing.autoGainControl;
 
-    // When AI neural denoiser is active, DISABLE Chromium's legacy destructive NS and AGC.
-    // Legacy NS distorts phase and smears transients; AGC uncontrollably boosts room noise and cup clinks.
+    // When AI neural denoiser is active, disable Chromium's legacy NS and AGC
+    // so GTCRN receives clean, uncolored speech.
     const constraints: MediaTrackConstraints = {
       echoCancellation: this.audioProcessing.echoCancellation,
-      noiseSuppression: isAiActive ? false : this.audioProcessing.noiseSuppression,
-      autoGainControl: isAiActive ? false : this.audioProcessing.autoGainControl,
+      noiseSuppression: useStandardNs,
+      autoGainControl: useAgc,
     };
 
-    // Chromium DSP proprietary constraints
     Object.assign(constraints, {
       googEchoCancellation: this.audioProcessing.echoCancellation,
-      googAutoGainControl: isAiActive ? false : this.audioProcessing.autoGainControl,
-      googNoiseSuppression: isAiActive ? false : this.audioProcessing.noiseSuppression,
-      googHighpassFilter: this.audioProcessing.highpassFilter,
-      googTypingNoiseDetection: this.audioProcessing.typingSuppression,
+      googAutoGainControl: useAgc,
+      googNoiseSuppression: useStandardNs,
     });
 
     if (devId && devId !== 'default') {
@@ -1328,7 +1352,7 @@ class WebRTCVoiceService {
     try {
       this.rnnoiseProcessorInstance = await createRNNoiseProcessor(
         rawTrack,
-        this.audioProcessing.rnnoise,
+        this.audioProcessing.noiseSuppressionMode === 'ai',
       );
       activeTrack = this.rnnoiseProcessorInstance.destinationTrack;
       console.log('[Echo WebRTC] Attached RNNoise AI processor to microphone track.');
@@ -1346,36 +1370,34 @@ class WebRTCVoiceService {
       // Ignore
     }
 
-    if (newSettings.rnnoise !== undefined) {
-      this.rnnoiseProcessorInstance?.setEnabled(newSettings.rnnoise);
-      this.testMicRnnoiseInstance?.setEnabled(newSettings.rnnoise);
-      console.log('[Echo WebRTC] Live updated RNNoise filter state to:', newSettings.rnnoise);
+    if (newSettings.noiseSuppressionMode !== undefined) {
+      const enableAi = newSettings.noiseSuppressionMode === 'ai';
+      this.rnnoiseProcessorInstance?.setEnabled(enableAi);
+      this.testMicRnnoiseInstance?.setEnabled(enableAi);
+      console.log('[Echo WebRTC] Live updated AI denoise state to:', enableAi);
     }
 
-    // Apply live if localStream is active
-    if (this.localStream) {
-      const track = this.localStream.getAudioTracks()[0];
-      if (track) {
-        try {
-          await track.applyConstraints(this.getAudioConstraints());
-          console.log('[Echo WebRTC] Applied audio processing constraints live:', this.audioProcessing);
-        } catch (err) {
-          console.warn('[Echo WebRTC] Failed to apply audio constraints dynamically, will re-acquire:', err);
-          void this.reacquireLocalAudio();
-        }
+    // Apply constraints to the underlying hardware mic track (not the synthetic AudioWorklet output track)
+    const liveMicTrack =
+      this.rawLocalStream?.getAudioTracks()[0] ?? this.localStream?.getAudioTracks()[0];
+    if (liveMicTrack) {
+      try {
+        await liveMicTrack.applyConstraints(this.getAudioConstraints());
+        console.log('[Echo WebRTC] Applied audio processing constraints live:', this.audioProcessing);
+      } catch (err) {
+        console.warn('[Echo WebRTC] Failed to apply audio constraints dynamically, will re-acquire:', err);
+        void this.reacquireLocalAudio();
       }
     }
 
-    // Apply live to test microphone stream if running
-    if (this.testMicStream) {
-      const testTrack = this.testMicStream.getAudioTracks()[0];
-      if (testTrack) {
-        try {
-          await testTrack.applyConstraints(this.getAudioConstraints());
-          console.log('[Echo WebRTC] Applied audio processing constraints to test mic live:', this.audioProcessing);
-        } catch (err) {
-          console.warn('[Echo WebRTC] Failed to apply audio constraints to test mic dynamically:', err);
-        }
+    const testMicTrack =
+      this.rawTestMicStream?.getAudioTracks()[0] ?? this.testMicStream?.getAudioTracks()[0];
+    if (testMicTrack) {
+      try {
+        await testMicTrack.applyConstraints(this.getAudioConstraints());
+        console.log('[Echo WebRTC] Applied audio processing constraints to test mic live:', this.audioProcessing);
+      } catch (err) {
+        console.warn('[Echo WebRTC] Failed to apply audio constraints to test mic dynamically:', err);
       }
     }
   }
@@ -1658,7 +1680,7 @@ class WebRTCVoiceService {
           try {
             this.testMicRnnoiseInstance = await createRNNoiseProcessor(
               rawTrack,
-              this.audioProcessing.rnnoise,
+              this.audioProcessing.noiseSuppressionMode === 'ai',
             );
             activeStream = this.testMicRnnoiseInstance.destinationStream;
             console.log('[Echo WebRTC] Attached RNNoise AI processor to test microphone.');
