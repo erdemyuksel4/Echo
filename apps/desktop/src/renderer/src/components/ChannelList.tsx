@@ -185,7 +185,11 @@ export const ChannelList: React.FC = () => {
     let code = defaultInviteCode;
     if (!code && activeGroupMeta?.id) {
       try {
-        const res = await fetch(`${SERVER_HTTP_URL}/api/groups/${activeGroupMeta.id}/invite`);
+        const { getSignedAuthHeaders } = await import('../services/signedFetch');
+        const headers = await getSignedAuthHeaders(`invite:${activeGroupMeta.id.toLowerCase()}`);
+        const res = await fetch(`${SERVER_HTTP_URL}/api/groups/${activeGroupMeta.id}/invite`, {
+          headers,
+        });
         if (res.ok) {
           const data = (await res.json()) as { inviteCode?: string };
           if (data.inviteCode) {

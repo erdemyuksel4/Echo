@@ -3,6 +3,7 @@ import type { WsEnvelope, DmMessage, DmThread } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useDmStore } from '../stores/useDmStore';
 import { SERVER_HTTP_URL, SERVER_WS_URL } from '../config';
+import { getSignedAuthHeaders } from './signedFetch';
 
 class DmWebSocketService {
   private ws: WebSocket | null = null;
@@ -139,7 +140,10 @@ class DmWebSocketService {
     if (!identity) return;
 
     try {
-      const res = await fetch(`${SERVER_HTTP_URL}/api/users/${identity.userId}/dm-threads`);
+      const headers = await getSignedAuthHeaders('user-dm');
+      const res = await fetch(`${SERVER_HTTP_URL}/api/users/${identity.userId}/dm-threads`, {
+        headers,
+      });
       if (res.ok) {
         const threads = (await res.json()) as DmThread[];
         useDmStore.getState().setThreads(threads);

@@ -1,10 +1,30 @@
 import { describe, it, expect, vi } from 'vitest';
 import { app } from '../src/index';
-import { TurnResponseSchema } from '@echo/shared';
+import { TurnResponseSchema, generateKeyPair, deriveUserId, signMessage } from '@echo/shared';
+
+function makeSignedTurnHeaders(): Record<string, string> {
+  const kp = generateKeyPair();
+  const userId = deriveUserId(kp.publicKeyHex);
+  const ts = Date.now();
+  const sig = signMessage(`echo-auth|turn|${ts}`, kp.privateKeyHex);
+  return {
+    'X-Echo-User-Id': userId,
+    'X-Echo-Pubkey': kp.publicKeyHex,
+    'X-Echo-Ts': String(ts),
+    'X-Echo-Sig': sig,
+  };
+}
 
 describe('Server TURN Endpoint', () => {
-  it('GET /api/turn should return 200 and fallback iceServers containing reliable STUN when secrets are not set', async () => {
+  it('GET /api/turn should reject unauthenticated requests with 401', async () => {
     const res = await app.request('/api/turn');
+    expect(res.status).toBe(401);
+  });
+
+  it('GET /api/turn should return 200 and fallback iceServers containing reliable STUN when secrets are not set', async () => {
+    const res = await app.request('/api/turn', {
+      headers: makeSignedTurnHeaders(),
+    });
     expect(res.status).toBe(200);
 
     const body = await res.json();
@@ -14,7 +34,6 @@ describe('Server TURN Endpoint', () => {
     if (parsed.success) {
       expect(parsed.data.iceServers.length).toBeGreaterThanOrEqual(1);
 
-      // Verify STUN exists
       const hasStun = parsed.data.iceServers.some((s) => {
         const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
         return urls.some((u) => u.startsWith('stun:'));
@@ -53,7 +72,11 @@ describe('Server TURN Endpoint', () => {
         CLOUDFLARE_TURN_API_TOKEN: 'test-api-token',
       };
 
-      const res = await app.request('/api/turn', undefined, mockEnv);
+      const res = await app.request(
+        '/api/turn',
+        { headers: makeSignedTurnHeaders() },
+        mockEnv,
+      );
       expect(res.status).toBe(200);
 
       const body = await res.json();
