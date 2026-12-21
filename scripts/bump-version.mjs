@@ -235,6 +235,57 @@ if (!isCloud) {
     console.log('[Bilgi] GitHub token bulunamadı; derleme GitHub Actions üzerinden tamamlanacak.');
   }
 
+  // 5. Notify live Echo server so open desktop apps immediately check for the new release
+  function getReleaseNotifySecret() {
+    if (process.env.RELEASE_NOTIFY_SECRET) {
+      return process.env.RELEASE_NOTIFY_SECRET.trim();
+    }
+    const devVarsPath = resolve(rootDir, 'apps/server/.dev.vars');
+    if (existsSync(devVarsPath)) {
+      try {
+        const content = readFileSync(devVarsPath, 'utf-8');
+        const match = content.match(/^RELEASE_NOTIFY_SECRET\s*=\s*(.+)$/m);
+        if (match) {
+          return match[1].trim().replace(/^["']|["']$/g, '');
+        }
+      } catch {
+        // Ignore
+      }
+    }
+    return null;
+  }
+
+  const notifySecret = getReleaseNotifySecret();
+  const announceUrl =
+    process.env.ECHO_SERVER_URL || 'https://echo-server.erdemyuksel04.workers.dev';
+  if (notifySecret) {
+    try {
+      console.log(`\n[5/5] 📢 Açık Echo istemcilerine anlık güncelleme bildirimi gönderiliyor...`);
+      const res = await globalThis.fetch(`${announceUrl}/api/admin/announce-update`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${notifySecret}`,
+        },
+        body: JSON.stringify({ version: nextVersion }),
+      });
+      if (res.ok) {
+        const info = await res.json();
+        console.log(
+          `✓ Güncelleme bildirimi iletildi (${info.socketsNotified ?? 0} açık pencere, ${info.usersChecked ?? 0} aktif kullanıcı).`
+        );
+      } else {
+        console.warn(`[Uyarı] Sunucu bildirim yanıtı: HTTP ${res.status}`);
+      }
+    } catch (notifyErr) {
+      console.warn(`[Uyarı] Canlı güncelleme bildirimi gönderilemedi:`, notifyErr.message);
+    }
+  } else {
+    console.log(
+      '[Bilgi] RELEASE_NOTIFY_SECRET tanımlı değil; açık istemciler en geç 15 dk içinde otomatik kontrol edecek.'
+    );
+  }
+
   console.log('\n======================================================');
   console.log(`🎉 Tebrikler! ${nextTag} artık YAYINDA!`);
   console.log(`⚡ Toplam Süre: ~${buildDuration} saniye (GitHub Actions beklenmedi!)`);

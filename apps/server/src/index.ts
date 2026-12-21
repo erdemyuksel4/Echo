@@ -18,6 +18,7 @@ import {
   DeviceLinkClaimRequestSchema,
   DeviceLinkApproveRequestSchema,
   DeviceLinkRejectRequestSchema,
+  ServerAppUpdateAvailablePayloadSchema,
   type HealthResponse,
 } from '@echo/shared';
 import { GroupDO } from './durable/GroupDO';
@@ -31,6 +32,7 @@ export interface Env {
   GIPHY_API_KEY?: string;
   CLOUDFLARE_TURN_KEY_ID?: string;
   CLOUDFLARE_TURN_API_TOKEN?: string;
+  RELEASE_NOTIFY_SECRET?: string;
   GROUP_DO: DurableObjectNamespace<GroupDO>;
   USER_DO: DurableObjectNamespace<UserDO>;
 }
@@ -864,12 +866,91 @@ app.get('/ws/user', async (c) => {
   const userDoId = c.env.USER_DO.idFromName(userId);
   const userStub = c.env.USER_DO.get(userDoId);
 
+  // Register user as recently active for push update announcements (non-blocking)
+  const registerPromise = getDeviceLinkDO(c.env)
+    .fetch('http://do/internal/active-users/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    })
+    .catch(() => {
+      // Non-critical
+    });
+  try {
+    c.executionCtx.waitUntil(registerPromise);
+  } catch {
+    void registerPromise;
+  }
+
   // Build URL for UserDO WebSocket with user tags in query string
   const doUrl = new URL(c.req.url);
   doUrl.pathname = '/internal/ws';
   doUrl.search = `?userId=${encodeURIComponent(userId)}&displayName=${encodeURIComponent(displayName)}&color=${encodeURIComponent(color)}`;
 
   return userStub.fetch(new Request(doUrl.toString(), c.req.raw));
+});
+
+// ── Admin: Announce new desktop release to all connected clients ──────────────
+
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+app.post('/api/admin/announce-update', async (c) => {
+  const secret = c.env?.RELEASE_NOTIFY_SECRET;
+  if (!secret || secret.trim().length === 0) {
+    return c.json({ error: 'Update announcement secret is not configured' }, 503);
+  }
+
+  const authHeader = c.req.header('Authorization') ?? '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!token || !constantTimeEqual(token, secret)) {
+    return c.json({ error: 'Unauthorized' }, 401);
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
+
+  const parsed = ServerAppUpdateAvailablePayloadSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return c.json({ error: 'Invalid payload', details: parsed.error.flatten() }, 400);
+  }
+
+  const registryStub = getDeviceLinkDO(c.env);
+  const listRes = await registryStub.fetch('http://do/internal/active-users/list');
+  const { userIds } = (await listRes.json()) as { userIds: string[] };
+
+  let socketsNotified = 0;
+  await Promise.allSettled(
+    userIds.map(async (uid) => {
+      const uStub = c.env.USER_DO.get(c.env.USER_DO.idFromName(uid));
+      const res = await uStub.fetch('http://do/internal/notify-update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(parsed.data),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { delivered?: number };
+        socketsNotified += data.delivered ?? 0;
+      }
+    }),
+  );
+
+  return c.json({
+    ok: true,
+    version: parsed.data.version,
+    usersChecked: userIds.length,
+    socketsNotified,
+  });
 });
 
 // ── DM: Get thread list ──────────────────────────────────────────────────────

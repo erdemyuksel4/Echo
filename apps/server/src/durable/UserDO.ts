@@ -94,6 +94,11 @@ export class UserDO extends DurableObject<Env> {
         expires_at        INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_device_links_code ON device_links(link_code);
+
+      CREATE TABLE IF NOT EXISTS active_users (
+        user_id   TEXT PRIMARY KEY,
+        last_seen INTEGER NOT NULL
+      );
     `);
   }
 
@@ -351,6 +356,41 @@ export class UserDO extends DurableObject<Env> {
         send(ws, WsServerEvents.DM_NEW, msg);
       }
       return Response.json({ success: true });
+    }
+
+    // ── Active Users Registry & Update Broadcast ──────────────────────────────
+
+    if (url.pathname === '/internal/active-users/register' && request.method === 'POST') {
+      const { userId } = (await request.json()) as { userId?: string };
+      if (!userId) {
+        return Response.json({ error: 'userId required' }, { status: 400 });
+      }
+      const now = Date.now();
+      this.sql.exec(
+        `INSERT OR REPLACE INTO active_users (user_id, last_seen) VALUES (?, ?)`,
+        userId,
+        now,
+      );
+      // Prune entries older than 7 days
+      this.sql.exec(`DELETE FROM active_users WHERE last_seen < ?`, now - 7 * 24 * 60 * 60 * 1000);
+      return Response.json({ ok: true });
+    }
+
+    if (url.pathname === '/internal/active-users/list' && request.method === 'GET') {
+      const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+      const rows = [
+        ...this.sql.exec(`SELECT user_id FROM active_users WHERE last_seen >= ?`, cutoff),
+      ];
+      return Response.json({ userIds: rows.map((r) => r.user_id as string) });
+    }
+
+    if (url.pathname === '/internal/notify-update' && request.method === 'POST') {
+      const payload = (await request.json()) as { version: string; notes?: string };
+      const sockets = this.ctx.getWebSockets();
+      for (const ws of sockets) {
+        send(ws, WsServerEvents.APP_UPDATE_AVAILABLE, payload);
+      }
+      return Response.json({ ok: true, delivered: sockets.length });
     }
 
     // ── DM: Thread list ───────────────────────────────────────────────────────
