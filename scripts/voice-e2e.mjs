@@ -94,6 +94,25 @@ function pageHooks() {
     }
     return peak;
   };
+  // Average level and highest sample over a period, i.e. how loud it is and whether it clips
+  window.__loudness = async (ms) => {
+    let sum = 0;
+    let count = 0;
+    let max = 0;
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      const { analyser } = window.__taps.at(-1);
+      const buf = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(buf);
+      for (const v of buf) {
+        sum += v * v;
+        max = Math.max(max, Math.abs(v));
+      }
+      count += buf.length;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    return { rms: Math.sqrt(sum / count), max };
+  };
   window.__type = (placeholder, value) => {
     const el = document.querySelector(`input[placeholder="${placeholder}"]`);
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, value);
@@ -349,6 +368,35 @@ const scenarios = {
     check('blocked network: not shown as connected', !status);
     await Promise.all([a, b].map((c) => c.eval('window.__blockIce = false')));
     await checkBothHear(a, b, 'after network returns', 40_000);
+  },
+
+  // The per-user volume slider must make a clear difference, also above 100%.
+  async volume(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+    await b.eval(`[...document.querySelectorAll('span, div')]
+      .filter((el) => el.textContent.trim() === 'Test A').at(-1)
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }))`);
+    await b.until(`!!document.querySelector('input[type="range"][max="200"]')`, 'volume slider');
+    const levels = {};
+    for (const percent of [100, 200, 50]) {
+      await b.eval(`(() => {
+        const el = document.querySelector('input[type="range"][max="200"]');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '${percent}');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      })()`);
+      await sleep(300);
+      // One full loop of the speech file, so every setting is measured on the same words
+      levels[percent] = await b.eval('__loudness(13800)');
+      const { rms, max } = levels[percent];
+      console.log(`      %${percent}: rms ${(20 * Math.log10(rms)).toFixed(1)} dB, max ${max.toFixed(2)}`);
+    }
+    const db = (x, y) => 20 * Math.log10(levels[x].rms / levels[y].rms);
+    check('volume: 200% is clearly louder than 100%', db(200, 100) > 4.5, `${db(200, 100).toFixed(1)} dB`);
+    check('volume: 50% is quieter than 100%', db(50, 100) < -4.5, `${db(50, 100).toFixed(1)} dB`);
+    check('volume: 200% does not clip', levels[200].max < 1, levels[200].max.toFixed(2));
   },
 
   // Leaving before the microphone is ready must not leave a ghost in the channel.

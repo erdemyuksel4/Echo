@@ -40,6 +40,29 @@ const PEER_CONNECT_TIMEOUT_MS = 15_000;
 const PEER_RETRY_DELAY_MS = 1_000;
 const PEER_BACKUP_EXTRA_MS = 5_000;
 
+// Doubling the amplitude is barely noticeable for someone with a quiet microphone, so the
+// upper half of the 0-200% slider goes further: 200% is eight times the amplitude (+18 dB).
+const MAX_PEER_BOOST = 8;
+
+function peerVolumeToGain(volume: number): number {
+  return volume <= 1 ? volume : 1 + (volume - 1) * (MAX_PEER_BOOST - 1);
+}
+
+/** Plays a peer through a limiter, so that boosted voices do not clip. */
+function connectPeerOutput(gainNode: GainNode, context: AudioContext): void {
+  const limiter = new DynamicsCompressorNode(context, {
+    threshold: -8,
+    knee: 0,
+    ratio: 20,
+    attack: 0,
+    release: 0.1,
+  });
+  // The compressor always adds make-up gain, (1 / gain at full scale) ^ 0.6 = 4.56 dB with
+  // these settings. Undo it to keep 100% at the original level and leave room for peaks.
+  const makeupCompensation = new GainNode(context, { gain: 10 ** (-4.56 / 20) });
+  gainNode.connect(limiter).connect(makeupCompensation).connect(context.destination);
+}
+
 /** The DTLS fingerprint identifies the RTCPeerConnection that produced an SDP. */
 function sdpFingerprint(sdp: string): string | undefined {
   return /^a=fingerprint:(.+)$/m.exec(sdp)?.[1]?.trim();
@@ -926,7 +949,7 @@ class WebRTCVoiceService {
           const source = this.peerAudioContext.createMediaStreamSource(remoteStream);
           gainNode = this.peerAudioContext.createGain();
           source.connect(gainNode);
-          gainNode.connect(this.peerAudioContext.destination);
+          connectPeerOutput(gainNode, this.peerAudioContext);
           this.peerGainNodes.set(peerId, gainNode);
         } catch (err) {
           console.warn('[Echo WebRTC] createMediaStreamSource failed, falling back to audio element:', err);
@@ -1635,7 +1658,7 @@ class WebRTCVoiceService {
     const isPeerMuted = Boolean(store.peerMuted[peerId]);
     const userVolumeMultiplier = store.peerVolumes[peerId] ?? 1.0; // 0.0 to 2.0 (0% to 200%)
 
-    const targetGain = (isDeafened || isPeerMuted) ? 0.0 : userVolumeMultiplier * this.outputVolume;
+    const targetGain = (isDeafened || isPeerMuted) ? 0.0 : peerVolumeToGain(userVolumeMultiplier) * this.outputVolume;
 
     if (gainNode) {
       try {
