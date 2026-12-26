@@ -290,8 +290,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
 
   setSpeaking: (isSpeaking, myUserId) => {
     const current = get().audioState;
-    // Conflict prevention: cannot transition to speaking if muted or deafened
-    if (isSpeaking && (current === UserAudioState.MUTED || current === UserAudioState.DEAFENED || get().isMuted || get().isDeafened)) {
+    // Speaking updates must never change a muted or deafened state, in either direction
+    if ((current === UserAudioState.MUTED || current === UserAudioState.DEAFENED || get().isMuted || get().isDeafened)) {
       return;
     }
     const nextState = isSpeaking ? UserAudioState.SPEAKING : UserAudioState.IDLE;

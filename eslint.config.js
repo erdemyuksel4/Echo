@@ -59,6 +59,7 @@ export default [
       '**/node_modules/**',
       '**/dist/**',
       '**/out/**',
+      '**/out-e2e/**',
       '**/.wrangler/**',
       '**/coverage/**',
     ],

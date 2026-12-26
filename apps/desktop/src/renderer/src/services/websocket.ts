@@ -65,10 +65,10 @@ class EchoWebSocketService {
           }
           this.syncVoiceParticipants(groupId);
 
-          // If user is currently in a voice channel in this group, re-assert voice presence
+          // The socket never dropped, so the server still has us in the voice channel.
+          // Joining again here would needlessly rebuild every peer connection.
           const voiceState = useVoiceStore.getState();
           if (voiceState.currentGroupId === groupId && voiceState.currentChannelId) {
-            this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId: voiceState.currentChannelId });
             this.sendVoiceState(voiceState.currentChannelId, {
               muted: voiceState.isMuted,
               deafened: voiceState.isDeafened,
@@ -204,6 +204,7 @@ class EchoWebSocketService {
     switch (envelope.t) {
       case WsServerEvents.AUTH_OK: {
         const managed = this.sockets.get(groupId);
+        const joinIsQueued = managed?.pendingQueue.some((e) => e.t === WsClientEvents.VOICE_JOIN);
         if (managed) {
           managed.isAuthenticated = true;
           if (managed.pendingQueue.length > 0) {
@@ -221,8 +222,14 @@ class EchoWebSocketService {
 
         // If user is currently in a voice channel in this group, re-assert voice presence
         const voiceState = useVoiceStore.getState();
-        if (voiceState.currentGroupId === groupId && voiceState.currentChannelId) {
-          this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId: voiceState.currentChannelId });
+        if (
+          voiceState.currentGroupId === groupId &&
+          voiceState.currentChannelId &&
+          webrtcService.isInChannel()
+        ) {
+          if (!joinIsQueued) {
+            this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId: voiceState.currentChannelId });
+          }
           this.sendVoiceState(voiceState.currentChannelId, {
             muted: voiceState.isMuted,
             deafened: voiceState.isDeafened,

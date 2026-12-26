@@ -5,6 +5,7 @@ node_modules/
 # Build outputs
 dist/
 out/
+out-e2e/
 build/
 .cache/
 *.tsbuildinfo

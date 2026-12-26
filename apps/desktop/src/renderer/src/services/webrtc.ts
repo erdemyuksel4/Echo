@@ -34,6 +34,17 @@ const DEFAULT_AUDIO_PROCESSING_SETTINGS: AudioProcessingSettings = {
   autoGainControl: true,
 };
 
+// A peer that is not connected after this long is rebuilt. Both sides may notice the failure,
+// so one of them waits longer and only acts if the other did not.
+const PEER_CONNECT_TIMEOUT_MS = 15_000;
+const PEER_RETRY_DELAY_MS = 1_000;
+const PEER_BACKUP_EXTRA_MS = 5_000;
+
+/** The DTLS fingerprint identifies the RTCPeerConnection that produced an SDP. */
+function sdpFingerprint(sdp: string): string | undefined {
+  return /^a=fingerprint:(.+)$/m.exec(sdp)?.[1]?.trim();
+}
+
 class WebRTCVoiceService {
   private localStream: MediaStream | null = null;
   private rawLocalStream: MediaStream | null = null;
@@ -52,6 +63,10 @@ class WebRTCVoiceService {
   private peerDisplayNames: Map<string, string> = new Map();
   private pendingCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
   private prevStats: Map<string, PreviousPeerStats> = new Map();
+  private peerRecoveryTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  /** Changes on every join and leave, so an unfinished join can tell it was superseded. */
+  private joinAttempt = 0;
+  private isReacquiringMic = false;
 
   private iceServers: RTCIceServer[] = iceServersService.getIceServers();
 
@@ -135,7 +150,8 @@ class WebRTCVoiceService {
       navigator.mediaDevices.ondevicechange = () => {
         console.log('[Echo WebRTC] Audio/Video device change detected.');
         if (this.currentChannelId) {
-          const liveMicTracks = this.localStream?.getAudioTracks().filter((t) => t.readyState === 'live');
+          // The processed track in localStream never ends, only the hardware track does
+          const liveMicTracks = this.rawLocalStream?.getAudioTracks().filter((t) => t.readyState === 'live');
           if (!liveMicTracks || liveMicTracks.length === 0) {
             void this.reacquireLocalAudio();
           }
@@ -157,6 +173,7 @@ class WebRTCVoiceService {
       this.leave();
     }
 
+    const attempt = ++this.joinAttempt;
     this.currentGroupId = groupId;
     this.currentChannelId = channelId;
     voiceStore.setConnecting(groupId, groupName, channelId, channelName);
@@ -168,6 +185,7 @@ class WebRTCVoiceService {
     } catch (e) {
       console.warn('[Echo WebRTC] Failed to refresh ICE servers on join:', e);
     }
+    if (attempt !== this.joinAttempt) return;
 
     try {
       // 1. Get microphone stream with configured Audio Processing
@@ -196,32 +214,14 @@ class WebRTCVoiceService {
         }
       }
 
-      const micTrack = await this.attachRNNoiseToLocalStream(rawStream);
-      this.localStream = new MediaStream([micTrack]);
-
-      // Check if muted by hardware switch or OS
-      if (micTrack.muted) {
-        console.warn('[Echo WebRTC] Local microphone track is muted by hardware or OS!');
-        voiceStore.setIsMicUnavailable(true);
-      } else {
-        voiceStore.setIsMicUnavailable(false);
+      // The user left (or switched channels) while the microphone was opening
+      if (attempt !== this.joinAttempt) {
+        rawStream.getTracks().forEach((t) => t.stop());
+        return;
       }
 
-      micTrack.onmute = () => {
-        console.warn('[Echo WebRTC] Local microphone track muted by hardware or OS!');
-        useVoiceStore.getState().setIsMicUnavailable(true);
-      };
-      micTrack.onunmute = () => {
-        console.log('[Echo WebRTC] Local microphone track unmuted.');
-        useVoiceStore.getState().setIsMicUnavailable(false);
-      };
-
-      micTrack.onended = () => {
-        console.warn('[Echo WebRTC] Local microphone track ended, attempting re-acquire...');
-        if (this.currentChannelId) {
-          void this.reacquireLocalAudio();
-        }
-      };
+      const micTrack = await this.attachRNNoiseToLocalStream(rawStream);
+      this.localStream = new MediaStream([micTrack]);
 
       // Apply current mute / PTT state
       this.updateAudioTrackState();
@@ -239,12 +239,14 @@ class WebRTCVoiceService {
       this.updateConnectionStatusGate();
 
     } catch (err) {
+      if (attempt !== this.joinAttempt) return;
       console.error('Failed to get user media or join voice channel:', err);
       this.leave();
     }
   }
 
   leave(): void {
+    this.joinAttempt++;
     const voiceStore = useVoiceStore.getState();
     const myUserId = useAuthStore.getState().identity?.userId;
 
@@ -328,6 +330,9 @@ class WebRTCVoiceService {
       this.localCameraStream = null;
     }
 
+    this.peerRecoveryTimers.forEach((timer) => clearTimeout(timer));
+    this.peerRecoveryTimers.clear();
+
     // Close all peer connections and detach handlers
     for (const [peerId, pc] of this.peers.entries()) {
       try {
@@ -410,6 +415,11 @@ class WebRTCVoiceService {
     useVoiceStore.getState().setDisconnected();
   }
 
+  /** True once the microphone is ready, i.e. the server may be told that we are in the channel. */
+  isInChannel(): boolean {
+    return this.currentChannelId !== null && this.localStream !== null;
+  }
+
   // Called when someone (including self) joins or existing participants are provided
   handleUserJoined(
     channelId: string,
@@ -430,6 +440,9 @@ class WebRTCVoiceService {
             const isHost = currentPlayback?.hostUserId === myUserId;
             if (isHost) continue;
           }
+          // Others dropped their side when our signaling connection was lost, so a leftover
+          // connection from before the reconnect is unusable: always start fresh.
+          this.closePeer(peer.userId);
           void this.initiateOffer(peer.userId, peer.displayName);
         }
       }
@@ -501,7 +514,22 @@ class WebRTCVoiceService {
   handleUserLeft(channelId: string, leftUserId: string): void {
     if (channelId !== this.currentChannelId) return;
 
-    const pc = this.peers.get(leftUserId);
+    this.closePeer(leftUserId);
+    this.peerDisplayNames.delete(leftUserId);
+
+    // Remove from diagnostics
+    const currentDiag = { ...useVoiceStore.getState().diagnostics };
+    delete currentDiag[leftUserId];
+    useVoiceStore.getState().setDiagnostics(currentDiag);
+
+    this.updateConnectionStatusGate();
+  }
+
+  /** Closes one peer connection and everything that plays its media. */
+  private closePeer(peerId: string): void {
+    this.clearPeerRecovery(peerId);
+
+    const pc = this.peers.get(peerId);
     if (pc) {
       try {
         pc.ontrack = null;
@@ -511,10 +539,10 @@ class WebRTCVoiceService {
       } catch {
         // Ignore
       }
-      this.peers.delete(leftUserId);
+      this.peers.delete(peerId);
     }
 
-    const audio = this.peerAudioElements.get(leftUserId);
+    const audio = this.peerAudioElements.get(peerId);
     if (audio) {
       try {
         audio.pause();
@@ -532,30 +560,53 @@ class WebRTCVoiceService {
       } catch {
         // Ignore
       }
-      this.peerAudioElements.delete(leftUserId);
+      this.peerAudioElements.delete(peerId);
     }
 
-    const gainNode = this.peerGainNodes.get(leftUserId);
+    const gainNode = this.peerGainNodes.get(peerId);
     if (gainNode) {
       try {
         gainNode.disconnect();
       } catch {
         // Ignore
       }
-      this.peerGainNodes.delete(leftUserId);
+      this.peerGainNodes.delete(peerId);
     }
 
-    this.peerDisplayNames.delete(leftUserId);
-    this.pendingCandidates.delete(leftUserId);
-    this.prevStats.delete(leftUserId);
-    useVoiceStore.getState().removePeerCameraStream(leftUserId);
+    this.pendingCandidates.delete(peerId);
+    this.prevStats.delete(peerId);
+    useVoiceStore.getState().removePeerCameraStream(peerId);
+  }
 
-    // Remove from diagnostics
-    const currentDiag = { ...useVoiceStore.getState().diagnostics };
-    delete currentDiag[leftUserId];
-    useVoiceStore.getState().setDiagnostics(currentDiag);
+  private clearPeerRecovery(peerId: string): void {
+    const timer = this.peerRecoveryTimers.get(peerId);
+    if (timer) {
+      clearTimeout(timer);
+      this.peerRecoveryTimers.delete(peerId);
+    }
+  }
 
-    this.updateConnectionStatusGate();
+  /** The user with the smaller id leads: it retries first and its offer wins a collision. */
+  private isLeadingPeer(peerId: string): boolean {
+    return (useAuthStore.getState().identity?.userId ?? '') < peerId;
+  }
+
+  /** Replaces the connection with a new one unless it gets connected within the delay. */
+  private schedulePeerRecovery(peerId: string, pc: RTCPeerConnection, delayMs: number): void {
+    if (peerId.startsWith('bot-')) return;
+    this.clearPeerRecovery(peerId);
+    const delay = delayMs + (this.isLeadingPeer(peerId) ? 0 : PEER_BACKUP_EXTRA_MS);
+    this.peerRecoveryTimers.set(
+      peerId,
+      setTimeout(() => {
+        this.peerRecoveryTimers.delete(peerId);
+        if (this.peers.get(peerId) !== pc || pc.connectionState === 'connected') return;
+        console.warn(`[Echo WebRTC] Peer ${peerId} is not connected, rebuilding the connection.`);
+        const displayName = this.peerDisplayNames.get(peerId) || 'Kullanıcı';
+        this.closePeer(peerId);
+        void this.initiateOffer(peerId, displayName);
+      }, delay),
+    );
   }
 
   async handleSignal(fromUserId: string, signal: VoiceSignalData, channelId?: string): Promise<void> {
@@ -660,6 +711,17 @@ class WebRTCVoiceService {
     if (!this.currentChannelId) return;
     const displayName = this.peerDisplayNames.get(peerId) || 'Kullanıcı';
 
+    const existing = this.peers.get(peerId);
+    // Both sides sent an offer at once: the leading side ignores the other one
+    const isCollision = existing?.signalingState === 'have-local-offer';
+    if (isCollision && this.isLeadingPeer(peerId)) return;
+
+    // The other side rebuilt its connection, so ours has nothing to talk to anymore
+    const knownSdp = existing?.remoteDescription?.sdp;
+    if (knownSdp && sdpFingerprint(knownSdp) !== sdpFingerprint(sdp)) {
+      this.closePeer(peerId);
+    }
+
     let pc: RTCPeerConnection;
     try {
       pc = this.getOrCreatePeerConnection(peerId, displayName);
@@ -710,6 +772,9 @@ class WebRTCVoiceService {
           sdp: pc.localDescription.sdp,
         });
       }
+
+      // Our own offer was rolled back; send it again so its changes (e.g. camera) are not lost
+      if (isCollision) await this.initiateOffer(peerId, displayName);
     } catch (err) {
       console.error(`Failed to handle offer from ${peerId}:`, err);
     }
@@ -717,7 +782,7 @@ class WebRTCVoiceService {
 
   private async handleAnswer(peerId: string, sdp: string): Promise<void> {
     const pc = this.peers.get(peerId);
-    if (!pc) return;
+    if (!pc || pc.signalingState !== 'have-local-offer') return;
 
     try {
       await pc.setRemoteDescription(new RTCSessionDescription({ type: 'answer', sdp }));
@@ -788,6 +853,7 @@ class WebRTCVoiceService {
 
     this.peers.set(peerId, pc);
     this.peerDisplayNames.set(peerId, displayName);
+    this.schedulePeerRecovery(peerId, pc, PEER_CONNECT_TIMEOUT_MS);
 
     // Synchronize local tracks (audio and camera video)
     this.syncTracks(pc);
@@ -896,27 +962,17 @@ class WebRTCVoiceService {
     pc.onconnectionstatechange = () => {
       console.log(`[Echo WebRTC] Peer ${peerId} connectionState:`, pc?.connectionState);
       this.updateConnectionStatusGate();
-      if (pc?.connectionState === 'failed') {
-        console.warn(`[Echo WebRTC] Peer ${peerId} connection failed, attempting ICE restart...`);
-        try {
-          pc.restartIce();
-        } catch (e) {
-          console.warn(`[Echo WebRTC] restartIce failed for ${peerId}:`, e);
-        }
+      if (!pc) return;
+      if (pc.connectionState === 'connected') {
+        this.clearPeerRecovery(peerId);
+      } else if (pc.connectionState === 'failed') {
+        this.schedulePeerRecovery(peerId, pc, PEER_RETRY_DELAY_MS);
       }
     };
 
     pc.oniceconnectionstatechange = () => {
       console.log(`[Echo WebRTC] Peer ${peerId} iceConnectionState:`, pc?.iceConnectionState);
       this.updateConnectionStatusGate();
-      if (pc?.iceConnectionState === 'failed') {
-        console.warn(`[Echo WebRTC] Peer ${peerId} ICE connection failed, attempting ICE restart...`);
-        try {
-          pc.restartIce();
-        } catch (e) {
-          console.warn(`[Echo WebRTC] restartIce failed for ${peerId}:`, e);
-        }
-      }
     };
 
     return pc;
@@ -926,11 +982,6 @@ class WebRTCVoiceService {
     if (!this.currentChannelId) return;
     const voiceStore = useVoiceStore.getState();
 
-    // If already connected, NEVER downgrade back to connecting!
-    if (voiceStore.connectionStatus === 'connected') {
-      return;
-    }
-
     const participants = voiceStore.channelParticipants[this.currentChannelId] || [];
     const myUserId = useAuthStore.getState().identity?.userId;
     // Filter out self and any bot accounts (bots must never affect room connection state)
@@ -938,7 +989,7 @@ class WebRTCVoiceService {
       (p) => p.userId !== myUserId && !p.isBot && !p.userId.startsWith('bot-'),
     );
 
-    // If nobody else is in the room or we have active mic stream, mark connected
+    // If nobody else is in the room, an active mic stream is all we need
     if (otherHumans.length === 0) {
       if (this.localStream) {
         voiceStore.setConnected(this.currentChannelId);
@@ -946,16 +997,17 @@ class WebRTCVoiceService {
       return;
     }
 
-    // If other participants exist, check if at least one peer connection has successfully connected
-    const anyConnected = Array.from(this.peers.values()).some(
-      (pc) =>
-        pc.connectionState === 'connected' ||
-        pc.iceConnectionState === 'connected' ||
-        pc.iceConnectionState === 'completed',
-    );
-
-    if (anyConnected || this.localStream) {
+    // With others in the room, "connected" must mean that audio can actually reach someone
+    const humanPeers = Array.from(this.peers.entries())
+      .filter(([peerId]) => !peerId.startsWith('bot-'))
+      .map(([, pc]) => pc);
+    if (humanPeers.some((pc) => pc.connectionState === 'connected')) {
       voiceStore.setConnected(this.currentChannelId);
+    } else if (
+      voiceStore.connectionStatus === 'connected' &&
+      humanPeers.some((pc) => pc.connectionState === 'failed')
+    ) {
+      useVoiceStore.setState({ connectionStatus: 'connecting' });
     }
   }
 
@@ -1045,10 +1097,7 @@ class WebRTCVoiceService {
 
     // Mute/unmute all remote audio elements
     const shouldMutePeers = nextAudioState === UserAudioState.DEAFENED;
-    this.peerAudioElements.forEach((audio) => {
-      audio.muted = shouldMutePeers;
-    });
-    this.peerGainNodes.forEach((_, peerId) => {
+    this.peerAudioElements.forEach((_, peerId) => {
       this.applyPeerGain(peerId);
     });
 
@@ -1348,17 +1397,34 @@ class WebRTCVoiceService {
       throw new Error('Mikrofon ses izi (audio track) bulunamadı');
     }
 
-    let activeTrack = rawTrack;
+    // Hardware events fire on the raw track, never on the processed one
+    useVoiceStore.getState().setIsMicUnavailable(rawTrack.muted);
+    rawTrack.onmute = () => useVoiceStore.getState().setIsMicUnavailable(true);
+    rawTrack.onunmute = () => useVoiceStore.getState().setIsMicUnavailable(false);
+    rawTrack.onended = () => {
+      console.warn('[Echo WebRTC] Microphone was lost, switching to an available one...');
+      if (this.rawLocalStream === rawStream) void this.reacquireLocalAudio();
+    };
+
+    let processor: RNNoiseProcessorInstance | null = null;
     try {
-      this.rnnoiseProcessorInstance = await createRNNoiseProcessor(
+      processor = await createRNNoiseProcessor(
         rawTrack,
         this.audioProcessing.noiseSuppressionMode === 'ai',
       );
-      activeTrack = this.rnnoiseProcessorInstance.destinationTrack;
       console.log('[Echo WebRTC] Attached RNNoise AI processor to microphone track.');
     } catch (rnnoiseErr) {
       console.warn('[Echo WebRTC] Failed to initialize RNNoise processor, falling back to raw audio:', rnnoiseErr);
     }
+
+    // The call ended or another microphone was opened while the processor was loading
+    if (this.rawLocalStream !== rawStream) {
+      processor?.destroy();
+      rawStream.getTracks().forEach((t) => t.stop());
+      throw new Error('Microphone setup was superseded');
+    }
+    this.rnnoiseProcessorInstance = processor;
+    const activeTrack = processor?.destinationTrack ?? rawTrack;
     return activeTrack;
   }
 
@@ -1403,7 +1469,8 @@ class WebRTCVoiceService {
   }
 
   private async reacquireLocalAudio(): Promise<void> {
-    if (!this.currentChannelId) return;
+    if (!this.currentChannelId || this.isReacquiringMic) return;
+    this.isReacquiringMic = true;
     try {
       const audioConstraints = this.getAudioConstraints();
 
@@ -1447,14 +1514,11 @@ class WebRTCVoiceService {
       this.updateAudioTrackState();
       this.setupVAD(this.localStream);
 
-      rawTrack.onended = () => {
-        if (this.currentChannelId) {
-          void this.reacquireLocalAudio();
-        }
-      };
       console.log('[Echo WebRTC] Successfully re-acquired local audio stream.');
     } catch (err) {
       console.error('[Echo WebRTC] Failed to re-acquire local audio:', err);
+    } finally {
+      this.isReacquiringMic = false;
     }
   }
 
@@ -1500,12 +1564,6 @@ class WebRTCVoiceService {
           this.localStream = new MediaStream([newTrack]);
           this.updateAudioTrackState();
           this.setupVAD(this.localStream);
-
-          rawTrack.onended = () => {
-            if (this.currentChannelId) {
-              void this.reacquireLocalAudio();
-            }
-          };
         }
       } catch (err) {
         console.warn('Failed to switch input device:', err);
@@ -1590,7 +1648,8 @@ class WebRTCVoiceService {
     }
 
     if (audio) {
-      audio.muted = isDeafened || isPeerMuted || targetGain === 0;
+      // The gain node already plays this peer; an unmuted element would play it a second time
+      audio.muted = Boolean(gainNode) || targetGain === 0;
       audio.volume = Math.max(0, Math.min(1.0, targetGain));
     }
 

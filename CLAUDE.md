@@ -38,7 +38,7 @@ pnpm --filter @echo/shared exec vitest run src/__tests__/voice.test.ts
 pnpm --filter @echo/server exec vitest run test/group.spec.ts -t "invalid signature"
 ```
 
-The desktop app has no test suite.
+The desktop app has no unit tests. `pnpm test:voice` runs two hidden Electron clients against a local server (`pnpm dev:server` must be running) and measures what each one hears; set `ECHO_E2E_WAV` to a WAV file with speech.
 
 **The desktop app talks to the production Worker by default**, even under `pnpm dev` (`apps/desktop/src/renderer/src/config.ts`). To use the local server:
 

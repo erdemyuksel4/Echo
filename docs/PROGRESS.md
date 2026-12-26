@@ -1169,3 +1169,16 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - `apps/desktop/src/renderer/src/services/signedFetch.ts` ve ilgili servisler (`iceServers.ts`, `dmWebsocket.ts`, `App.tsx`, `ChannelList.tsx`) ile mobil `api_service.dart` imzalı başlık gönderecek şekilde güncellendi.
 - `apps/server/test/auth-hardening.spec.ts`, `turn.spec.ts` ve `media-endpoints.spec.ts`: Yetkisiz erişim (401/403) ve secret-only Giphy testleri eklendi.
 - Kullanıcı başına en fazla **10 grup oluşturma** sınırı (`UserDO` `created_groups` tablosu + `POST /api/groups` kotası) eklendi; grup silindiğinde hak geri açılır.
+
+## Sesli Sohbet Uçtan Uca Testi ve Düzeltmeler
+
+- `scripts/voice-e2e.mjs` (`pnpm test:voice`): iki gizli Electron istemcisi, yerel sunucu ve konuşma kaydıyla her tarafın hoparlörüne giden sesi ölçer. Senaryolar: `basic`, `socketdrop`, `netloss`, `quickleave`, `micunplug`.
+- Düzeltildi (`webrtc.ts`, `websocket.ts`, `useVoiceStore.ts`):
+  - Konuşurken susturunca/sağırlaştırınca mikrofon kapanıyor ama arayüz açık gösteriyordu.
+  - Karşı tarafın sesi hem `<audio>` hem WebAudio üzerinden iki kez çalınıyordu.
+  - Kanala girip hemen çıkınca mikrofon açık kalıyor ve kullanıcı kanalda görünmeye devam ediyordu.
+  - Mikrofon çıkarılınca başka mikrofona geçilmiyordu.
+  - Kurulamayan eş bağlantısı artık yeniden kuruluyor (önceki `restartIce()` çağrısı yeni teklif göndermiyordu).
+  - Kimseyle ses bağlantısı yokken "Ses Bağlandı" gösterilmiyor.
+- Canlı TURN denendi: UDP, TCP ve TLS üzerinden yalnızca röle ile veri aktarıldı.
+- Açık: gerçek farklı ağlarda ve 3+ kişiyle deneme yapılmadı; mikrofonu olmayan kullanıcı kanala giremiyor ve uyarı görmüyor.
