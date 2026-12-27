@@ -20,6 +20,7 @@ import { APP_NAME, PROTOCOL_VERSION, type TransferredIdentity } from '@echo/shar
 import { IdentityManager } from './identity';
 import { initAutoUpdater } from './updater';
 import { musicPlayerManager } from './musicPlayer';
+import { OverlayController } from './overlay';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -45,7 +46,11 @@ if (profileName) {
   app.setPath('userData', customUserData);
 }
 
+// Passed by the Windows login item so that starting with the system stays silent.
+const HIDDEN_ARG = '--hidden';
+
 let mainWindow: BrowserWindow | null = null;
+let overlay: OverlayController | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 
@@ -108,6 +113,20 @@ function getAppIcon(): Electron.NativeImage {
   );
 }
 
+/** The browser would open underneath the always-on-top panels, so they are closed first. */
+function openInBrowser(url: string): void {
+  void overlay?.close();
+  void shell.openExternal(url);
+}
+
+/** Login items created before the overlay existed lack the argument that keeps startup silent. */
+function migrateLoginItem(): void {
+  if (process.platform !== 'win32' || !app.isPackaged) return;
+  if (app.getLoginItemSettings().openAtLogin) {
+    app.setLoginItemSettings({ openAtLogin: true, args: [HIDDEN_ARG] });
+  }
+}
+
 function createTray(): void {
   const icon = getAppIcon();
   tray = new Tray(icon);
@@ -117,11 +136,14 @@ function createTray(): void {
     {
       label: `${APP_NAME} Aç`,
       click: () => {
-        if (mainWindow) {
-          if (mainWindow.isMinimized()) mainWindow.restore();
-          mainWindow.show();
-          mainWindow.focus();
-        }
+        void overlay?.open();
+      },
+    },
+    {
+      label: 'Ayarlar',
+      click: () => {
+        void overlay?.open();
+        mainWindow?.webContents.send('overlay:openSettings');
       },
     },
     { type: 'separator' },
@@ -136,24 +158,24 @@ function createTray(): void {
 
   tray.setContextMenu(contextMenu);
   tray.on('double-click', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    void overlay?.open();
   });
 }
 
 function createWindow(): void {
   mainWindow = new BrowserWindow({
-    width: 900,
-    height: 680,
-    minWidth: 700,
-    minHeight: 500,
-    x: profileName === 'user2' ? 940 : profileName ? 980 : 30,
-    y: 50,
+    width: 320,
+    height: 320,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
     show: false,
-    autoHideMenuBar: true,
     title: profileName ? `${APP_NAME} (${profileName})` : APP_NAME,
     icon: getAppIcon(),
     webPreferences: {
@@ -163,6 +185,8 @@ function createWindow(): void {
       nodeIntegration: false,
       webSecurity: true,
       backgroundThrottling: false,
+      // Full-screen video fills the overlay instead of resizing the transparent window.
+      disableHtmlFullscreenWindowResize: true,
     },
   });
 
@@ -170,17 +194,17 @@ function createWindow(): void {
     console.error('[Echo Main] PRELOAD SCRIPT ERROR at:', preloadPath, error);
   });
 
-  mainWindow.on('ready-to-show', () => {
-    if (mainWindow) {
-      mainWindow.show();
-    }
+  overlay?.attach(mainWindow);
+  const startHidden = process.argv.includes(HIDDEN_ARG);
+  mainWindow.once('ready-to-show', () => {
+    if (!startHidden) void overlay?.open();
   });
 
-  // Minimize to tray on close if not quitting
+  // Closing returns to the passive widget; quitting is done from the tray
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
-      mainWindow?.hide();
+      void overlay?.close();
     }
   });
 
@@ -189,7 +213,7 @@ function createWindow(): void {
     try {
       const url = new URL(details.url);
       if (url.protocol === 'https:') {
-        void shell.openExternal(details.url);
+        openInBrowser(details.url);
       }
     } catch {
       // Ignore invalid URLs
@@ -214,11 +238,7 @@ if (!gotTheLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-    }
+    void overlay?.open();
   });
 
   app.on('before-quit', () => {
@@ -336,7 +356,7 @@ if (!gotTheLock) {
       try {
         const parsed = new URL(url);
         if (parsed.protocol === 'https:') {
-          await shell.openExternal(url);
+          openInBrowser(url);
           return true;
         }
       } catch {
@@ -387,11 +407,7 @@ if (!gotTheLock) {
             silent: Boolean(silent),
           });
           notification.on('click', () => {
-            if (mainWindow) {
-              if (mainWindow.isMinimized()) mainWindow.restore();
-              mainWindow.show();
-              mainWindow.focus();
-            }
+            void overlay?.open();
           });
           notification.show();
         }
@@ -430,7 +446,7 @@ if (!gotTheLock) {
 
     // Handle Auto-Start (Windows Login Item)
     ipcMain.handle('desktop:getLoginItemSettings', () => {
-      const settings = app.getLoginItemSettings();
+      const settings = app.getLoginItemSettings({ args: [HIDDEN_ARG] });
       return { openAtLogin: settings.openAtLogin };
     });
 
@@ -439,7 +455,7 @@ if (!gotTheLock) {
       (_, { openAtLogin }: { openAtLogin: boolean }) => {
         app.setLoginItemSettings({
           openAtLogin,
-          openAsHidden: true,
+          args: [HIDDEN_ARG],
         });
         return true;
       },
@@ -449,8 +465,9 @@ if (!gotTheLock) {
     ipcMain.handle(
       'recording:saveFile',
       async (_, { defaultName, buffer }: { defaultName: string; buffer: Uint8Array }) => {
+        if (!mainWindow) return { canceled: true, filePath: null };
         try {
-          const { canceled, filePath } = await dialog.showSaveDialog({
+          const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
             title: 'Ekran Kaydını Kaydet',
             defaultPath: defaultName || `Echo-Kayit-${Date.now()}.webm`,
             filters: [
@@ -472,6 +489,8 @@ if (!gotTheLock) {
       },
     );
 
+    migrateLoginItem();
+    overlay = new OverlayController();
     createTray();
     createWindow();
 

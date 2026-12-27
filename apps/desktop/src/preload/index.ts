@@ -1,5 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { UserProfile, ScreenShareSource, TransferredIdentity } from '@echo/shared';
+import type {
+  UserProfile,
+  ScreenShareSource,
+  TransferredIdentity,
+  OverlayPlacement,
+  OverlayState,
+  OverlayWidgetSize,
+} from '@echo/shared';
 
 export interface AppInfo {
   appName: string;
@@ -61,6 +68,17 @@ export interface EchoApi {
     defaultName?: string;
     buffer: Uint8Array;
   }) => Promise<{ canceled: boolean; filePath: string | null; error?: string }>;
+  overlay: {
+    getState: () => Promise<OverlayState>;
+    onState: (cb: (state: OverlayState) => void) => () => void;
+    onOpenSettings: (cb: () => void) => () => void;
+    notifyRendered: () => Promise<void>;
+    close: () => Promise<void>;
+    setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
+    setPlacement: (placement: OverlayPlacement) => Promise<void>;
+    setHotkey: (hotkey: string) => Promise<boolean>;
+    setIntroSeen: () => Promise<void>;
+  };
   music: {
     loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
     pause: () => Promise<boolean>;
@@ -202,6 +220,29 @@ const echoApi: EchoApi = {
     buffer: Uint8Array;
   }): Promise<{ canceled: boolean; filePath: string | null; error?: string }> => {
     return ipcRenderer.invoke('recording:saveFile', options);
+  },
+  overlay: {
+    getState: () => ipcRenderer.invoke('overlay:getState'),
+    onState: (cb) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: OverlayState): void => cb(state);
+      ipcRenderer.on('overlay:state', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:state', handler);
+      };
+    },
+    onOpenSettings: (cb) => {
+      const handler = (): void => cb();
+      ipcRenderer.on('overlay:openSettings', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:openSettings', handler);
+      };
+    },
+    notifyRendered: () => ipcRenderer.invoke('overlay:rendered'),
+    close: () => ipcRenderer.invoke('overlay:close'),
+    setWidgetSize: (size) => ipcRenderer.invoke('overlay:setWidgetSize', size),
+    setPlacement: (placement) => ipcRenderer.invoke('overlay:setPlacement', placement),
+    setHotkey: (hotkey) => ipcRenderer.invoke('overlay:setHotkey', hotkey),
+    setIntroSeen: () => ipcRenderer.invoke('overlay:setIntroSeen'),
   },
   music: {
     loadTrack: (videoId: string, startSeconds?: number): Promise<boolean> => {

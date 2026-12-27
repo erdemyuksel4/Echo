@@ -1,0 +1,243 @@
+import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { join } from 'path';
+import { app, globalShortcut, ipcMain, screen, type BrowserWindow, type Display } from 'electron';
+import {
+  computeWidgetBounds,
+  normalizeOverlayHotkey,
+  OverlayPlacementSchema,
+  OverlaySettingsSchema,
+  OverlayWidgetSizeSchema,
+  type OverlayMode,
+  type OverlaySettings,
+  type OverlayState,
+  type OverlayWidgetSize,
+} from '@echo/shared';
+
+// Above the taskbar, so the widget and panels are not covered by it.
+const TOP_LEVEL = 'screen-saver';
+const RENDER_TIMEOUT_MS = 250;
+
+/**
+ * Switches Echo's single window between a small click-through widget and the full set of
+ * panels. It is an ordinary top-level window: nothing is injected into other processes,
+ * no keyboard hook is installed, and it is not hidden from capture or process lists.
+ */
+export class OverlayController {
+  private readonly settingsPath = join(app.getPath('userData'), 'overlay.json');
+  private settings: OverlaySettings = this.loadSettings();
+  private window: BrowserWindow | null = null;
+  private mode: OverlayMode = 'passive';
+  private widgetSize: OverlayWidgetSize = { width: 0, height: 0 };
+  private hotkeyRegistered = false;
+  private transition = 0;
+  private resolveRendered: (() => void) | null = null;
+
+  constructor() {
+    this.hotkeyRegistered = this.registerHotkey(this.settings.hotkey);
+    app.on('will-quit', () => globalShortcut.unregisterAll());
+
+    const reposition = (): void => this.applyBounds();
+    screen.on('display-removed', reposition);
+    screen.on('display-metrics-changed', reposition);
+
+    this.registerIpc();
+  }
+
+  attach(window: BrowserWindow): void {
+    this.window = window;
+    window.setAlwaysOnTop(true, TOP_LEVEL);
+    window.on('closed', () => {
+      if (this.window === window) this.window = null;
+    });
+  }
+
+  get hotkey(): string {
+    return this.settings.hotkey;
+  }
+
+  toggle(): void {
+    if (this.mode === 'open') void this.close();
+    else void this.open();
+  }
+
+  async open(): Promise<void> {
+    const window = this.window;
+    if (!window) return;
+    if (this.mode === 'open') {
+      window.show();
+      window.focus();
+      return;
+    }
+
+    if (!(await this.switchMode('open', this.displayUnderCursor()))) return;
+    window.setIgnoreMouseEvents(false);
+    window.setFocusable(true);
+    // Windows re-adds the taskbar button when a window becomes focusable.
+    window.setSkipTaskbar(true);
+    window.show();
+    window.focus();
+  }
+
+  async close(): Promise<void> {
+    const window = this.window;
+    if (!window || this.mode === 'passive') return;
+    if (!(await this.switchMode('passive', this.widgetDisplay()))) return;
+    window.setFocusable(false);
+    window.setSkipTaskbar(true);
+    window.setIgnoreMouseEvents(true);
+    this.showWidgetIfAny();
+  }
+
+  /** Hides the window first: this returns focus to the game and avoids a stretched frame. */
+  private async switchMode(mode: OverlayMode, display: Display): Promise<boolean> {
+    const window = this.window;
+    if (!window) return false;
+    const id = ++this.transition;
+    this.mode = mode;
+    window.hide();
+    window.setBounds(
+      mode === 'open'
+        ? display.bounds
+        : computeWidgetBounds(this.settings.placement, this.visibleWidgetSize(), display.bounds),
+    );
+
+    const rendered = new Promise<void>((resolve) => {
+      this.resolveRendered = resolve;
+      setTimeout(resolve, RENDER_TIMEOUT_MS);
+    });
+    this.sendState();
+    await rendered;
+    // A second key press during the wait has already started its own transition.
+    return id === this.transition && !window.isDestroyed();
+  }
+
+  private showWidgetIfAny(): void {
+    if (this.widgetSize.width > 0 && this.widgetSize.height > 0) this.window?.showInactive();
+    else this.window?.hide();
+  }
+
+  private visibleWidgetSize(): OverlayWidgetSize {
+    return {
+      width: Math.max(1, this.widgetSize.width),
+      height: Math.max(1, this.widgetSize.height),
+    };
+  }
+
+  private applyBounds(): void {
+    const window = this.window;
+    if (!window) return;
+    if (this.mode === 'open') {
+      window.setBounds(screen.getDisplayMatching(window.getBounds()).bounds);
+      return;
+    }
+    window.setBounds(
+      computeWidgetBounds(
+        this.settings.placement,
+        this.visibleWidgetSize(),
+        this.widgetDisplay().bounds,
+      ),
+    );
+  }
+
+  private displayUnderCursor(): Display {
+    return screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  }
+
+  private widgetDisplay(): Display {
+    return (
+      screen.getAllDisplays().find((d) => d.id === this.settings.displayId) ??
+      screen.getPrimaryDisplay()
+    );
+  }
+
+  private registerHotkey(hotkey: string): boolean {
+    try {
+      return globalShortcut.register(hotkey, () => this.toggle());
+    } catch (error) {
+      console.warn('[Echo Overlay] Hotkey could not be registered:', hotkey, error);
+      return false;
+    }
+  }
+
+  private state(): OverlayState {
+    return {
+      mode: this.mode,
+      hotkey: this.settings.hotkey,
+      hotkeyRegistered: this.hotkeyRegistered,
+      placement: this.settings.placement,
+      introSeen: this.settings.introSeen,
+    };
+  }
+
+  private sendState(): void {
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.webContents.send('overlay:state', this.state());
+    }
+  }
+
+  private registerIpc(): void {
+    ipcMain.handle('overlay:getState', () => this.state());
+    ipcMain.handle('overlay:close', () => this.close());
+    ipcMain.handle('overlay:rendered', () => {
+      this.resolveRendered?.();
+      this.resolveRendered = null;
+    });
+
+    ipcMain.handle('overlay:setWidgetSize', (_, input: unknown) => {
+      const parsed = OverlayWidgetSizeSchema.safeParse(input);
+      if (!parsed.success) return;
+      this.widgetSize = parsed.data;
+      if (this.mode !== 'passive') return;
+      this.applyBounds();
+      this.showWidgetIfAny();
+    });
+
+    ipcMain.handle('overlay:setPlacement', (_, input: unknown) => {
+      const parsed = OverlayPlacementSchema.safeParse(input);
+      if (!parsed.success || !this.window) return;
+      // The widget is dragged on the open overlay, so it belongs to that screen.
+      const display = screen.getDisplayMatching(this.window.getBounds());
+      this.updateSettings({ placement: parsed.data, displayId: display.id });
+    });
+
+    ipcMain.handle('overlay:setIntroSeen', () => this.updateSettings({ introSeen: true }));
+
+    ipcMain.handle('overlay:setHotkey', (_, input: unknown): boolean => {
+      const next = typeof input === 'string' ? normalizeOverlayHotkey(input) : null;
+      if (!next) return false;
+      const previous = this.settings.hotkey;
+      if (next === previous && this.hotkeyRegistered) return true;
+
+      if (this.hotkeyRegistered) globalShortcut.unregister(previous);
+      if (this.registerHotkey(next)) {
+        this.hotkeyRegistered = true;
+        this.updateSettings({ hotkey: next });
+        return true;
+      }
+      if (this.hotkeyRegistered) this.hotkeyRegistered = this.registerHotkey(previous);
+      this.sendState();
+      return false;
+    });
+  }
+
+  private updateSettings(patch: Partial<OverlaySettings>): void {
+    this.settings = { ...this.settings, ...patch };
+    try {
+      writeFileSync(this.settingsPath, JSON.stringify(this.settings, null, 2));
+    } catch (error) {
+      console.error('[Echo Overlay] Settings could not be saved:', error);
+    }
+    this.sendState();
+  }
+
+  private loadSettings(): OverlaySettings {
+    let raw: unknown = {};
+    try {
+      if (existsSync(this.settingsPath)) raw = JSON.parse(readFileSync(this.settingsPath, 'utf8'));
+    } catch (error) {
+      console.warn('[Echo Overlay] Settings file is unreadable, using defaults:', error);
+    }
+    const parsed = OverlaySettingsSchema.safeParse(raw);
+    return parsed.success ? parsed.data : OverlaySettingsSchema.parse({});
+  }
+}

@@ -1,4 +1,4 @@
-import type { UserProfile, ScreenShareSource, TransferredIdentity } from '@echo/shared';
+import type { UserProfile, ScreenShareSource, TransferredIdentity, OverlayPlacement, OverlayState, OverlayWidgetSize } from '@echo/shared';
 export interface AppInfo {
     appName: string;
     protocolVersion: number;
@@ -67,6 +67,17 @@ export interface EchoApi {
         filePath: string | null;
         error?: string;
     }>;
+    overlay: {
+        getState: () => Promise<OverlayState>;
+        onState: (cb: (state: OverlayState) => void) => () => void;
+        onOpenSettings: (cb: () => void) => () => void;
+        notifyRendered: () => Promise<void>;
+        close: () => Promise<void>;
+        setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
+        setPlacement: (placement: OverlayPlacement) => Promise<void>;
+        setHotkey: (hotkey: string) => Promise<boolean>;
+        setIntroSeen: () => Promise<void>;
+    };
     music: {
         loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
         pause: () => Promise<boolean>;
