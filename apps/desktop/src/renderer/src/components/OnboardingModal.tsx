@@ -1,5 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { QrCode, UserPlus, Copy, Check, RefreshCw, Smartphone, ShieldCheck, AlertCircle } from 'lucide-react';
+import {
+  QrCode,
+  UserPlus,
+  Copy,
+  Check,
+  RefreshCw,
+  Smartphone,
+  ShieldCheck,
+  AlertCircle,
+} from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { deviceLinkService, type DeviceLinkInitResult } from '../services/deviceLinkService';
 import type { DeviceLinkSessionState } from '@echo/shared';
@@ -136,17 +145,17 @@ export const OnboardingModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md animate-fade-in">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
+      <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
         {/* Tab Selection */}
-        <div className="flex rounded-xl bg-slate-950/80 p-1 mb-6 border border-slate-800/80">
+        <div className="flex rounded-xl bg-ink p-1 mb-6 border border-line">
           <button
             type="button"
             onClick={() => setActiveTab('create')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${
               activeTab === 'create'
-                ? 'bg-indigo-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                ? 'bg-accent text-white shadow-md'
+                : 'text-fg-mute hover:text-fg hover:bg-raised'
             }`}
           >
             <UserPlus className="w-4 h-4" />
@@ -157,8 +166,8 @@ export const OnboardingModal: React.FC = () => {
             onClick={() => setActiveTab('link')}
             className={`flex-1 flex items-center justify-center gap-2 py-2 text-xs font-semibold rounded-lg transition ${
               activeTab === 'link'
-                ? 'bg-indigo-600 text-white shadow-md'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                ? 'bg-accent text-white shadow-md'
+                : 'text-fg-mute hover:text-fg hover:bg-raised'
             }`}
           >
             <QrCode className="w-4 h-4" />
@@ -170,35 +179,33 @@ export const OnboardingModal: React.FC = () => {
           <div>
             <div className="text-center">
               <div
-                className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-bold text-white shadow-lg transition-colors"
+                className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-semibold text-white shadow-lg transition-colors"
                 style={{ backgroundColor: selectedColor }}
               >
                 {displayName.trim() ? displayName.trim().charAt(0).toUpperCase() : 'E'}
               </div>
-              <h2 className="mt-4 text-xl font-bold text-white">Echo&apos;ya Hoş Geldiniz</h2>
-              <p className="mt-1 text-xs text-slate-400">
+              <h2 className="mt-4 text-xl font-semibold text-white">Echo&apos;ya Hoş Geldiniz</h2>
+              <p className="mt-1 text-xs text-fg-mute">
                 Kullanıcı adı ve avatar renginizi seçerek hemen başlayın.
               </p>
             </div>
 
             <form onSubmit={handleCreateSubmit} className="mt-6 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-                  Görünen Ad
-                </label>
+                <label className="block text-xs font-semibold text-fg-soft mb-1">Görünen Ad</label>
                 <input
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   placeholder="Örn: Erdem"
                   maxLength={32}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                  className="w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-white placeholder-fg-faint focus:border-accent focus:outline-none"
                   autoFocus
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                <label className="block text-xs font-semibold text-fg-soft mb-2">
                   Avatar Rengi
                 </label>
                 <div className="flex gap-2 justify-center">
@@ -209,7 +216,7 @@ export const OnboardingModal: React.FC = () => {
                       onClick={() => setSelectedColor(color)}
                       className={`h-8 w-8 rounded-full transition-transform ${
                         selectedColor === color
-                          ? 'scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900'
+                          ? 'scale-125 ring-2 ring-white ring-offset-2 ring-offset-panel'
                           : 'hover:scale-110'
                       }`}
                       style={{ backgroundColor: color }}
@@ -219,18 +226,20 @@ export const OnboardingModal: React.FC = () => {
               </div>
 
               {/* Privacy Notice Required by Architecture Doc */}
-              <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200">
+              <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 p-3 text-[12px] leading-relaxed text-amber-200">
                 <span className="font-semibold text-amber-300">Gizlilik Notu: </span>
-                Ses ve ekran akışları WebRTC (DTLS-SRTP) ile uçtan uca şifreli iletilir. Yazılı mesajlar
-                ve grup verileri Cloudflare sunucusunda düz metin olarak saklanır.
+                Ses ve ekran akışları WebRTC (DTLS-SRTP) ile uçtan uca şifreli iletilir. Yazılı
+                mesajlar ve grup verileri Cloudflare sunucusunda düz metin olarak saklanır.
               </div>
 
-              {createError && <div className="text-xs text-rose-400 text-center">{createError}</div>}
+              {createError && (
+                <div className="text-xs text-rose-400 text-center">{createError}</div>
+              )}
 
               <button
                 type="submit"
                 disabled={createLoading || !displayName.trim()}
-                className="w-full rounded-lg bg-indigo-600 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                className="w-full rounded-lg bg-accent py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hi disabled:opacity-50"
               >
                 {createLoading ? 'Oluşturuluyor...' : 'Hesap Oluştur ve Başla'}
               </button>
@@ -239,19 +248,20 @@ export const OnboardingModal: React.FC = () => {
         ) : (
           /* Device Link (QR & Code) Tab */
           <div className="text-center">
-            <h2 className="text-lg font-bold text-white flex items-center justify-center gap-2">
-              <Smartphone className="w-5 h-5 text-indigo-400" />
+            <h2 className="text-lg font-semibold text-white flex items-center justify-center gap-2">
+              <Smartphone className="w-5 h-5 text-accent-soft" />
               Diğer Cihazınızla Giriş Yapın
             </h2>
-            <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+            <p className="mt-1 text-xs text-fg-mute leading-relaxed">
               Zaten giriş yapmış olduğunuz bilgisayar veya telefondan{' '}
-              <span className="text-indigo-300 font-medium">Ayarlar &gt; Cihaz Eşle</span> bölümüne gidin.
+              <span className="text-accent-soft font-medium">Ayarlar &gt; Cihaz Eşle</span> bölümüne
+              gidin.
             </p>
 
             {linkLoading ? (
               <div className="my-8 flex flex-col items-center justify-center gap-3">
-                <RefreshCw className="w-8 h-8 animate-spin text-indigo-500" />
-                <span className="text-xs text-slate-400">Güvenli oturum oluşturuluyor...</span>
+                <RefreshCw className="w-8 h-8 animate-spin text-accent-soft" />
+                <span className="text-xs text-fg-mute">Güvenli oturum oluşturuluyor...</span>
               </div>
             ) : linkError ? (
               <div className="my-6 p-4 rounded-xl border border-rose-500/30 bg-rose-500/10 text-xs text-rose-300">
@@ -259,7 +269,7 @@ export const OnboardingModal: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void startLinkSession()}
-                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-lg font-medium transition"
+                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-full font-medium transition"
                 >
                   Tekrar Dene
                 </button>
@@ -267,38 +277,40 @@ export const OnboardingModal: React.FC = () => {
             ) : linkSession ? (
               <div className="mt-4 space-y-4">
                 {/* QR Code Card */}
-                <div className="relative mx-auto w-48 h-48 rounded-2xl border-2 border-indigo-500/30 bg-slate-950 p-2 shadow-inner flex items-center justify-center group overflow-hidden">
+                <div className="relative mx-auto w-48 h-48 rounded-2xl border-2 border-accent/30 bg-ink p-2 shadow-inner flex items-center justify-center group overflow-hidden">
                   <img
                     src={linkSession.qrDataUrl}
                     alt="Echo Cihaz Bağlantı QR Kodu"
                     className="w-full h-full rounded-xl object-contain"
                   />
                   {linkState?.status === 'claimed' && (
-                    <div className="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-3 text-center animate-fade-in">
+                    <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center p-3 text-center ">
                       <RefreshCw className="w-6 h-6 animate-spin text-amber-400 mb-2" />
                       <span className="text-xs font-semibold text-amber-300">İzin Bekleniyor</span>
-                      <span className="text-[11px] text-slate-400 mt-1">
+                      <span className="text-[12px] text-fg-mute mt-1">
                         {linkState.claimerDisplayName || 'Diğer cihazınız'} onay ekranını açtı.
                       </span>
                     </div>
                   )}
                   {linkState?.status === 'approved' && (
-                    <div className="absolute inset-0 bg-emerald-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-3 text-center animate-fade-in">
+                    <div className="absolute inset-0 bg-emerald-950/90 flex flex-col items-center justify-center p-3 text-center ">
                       <ShieldCheck className="w-8 h-8 text-emerald-400 mb-1" />
-                      <span className="text-xs font-bold text-emerald-300">İzin Verildi!</span>
-                      <span className="text-[11px] text-slate-300 mt-1">Hesap aktarılıyor...</span>
+                      <span className="text-xs font-semibold text-emerald-300">İzin Verildi!</span>
+                      <span className="text-[12px] text-fg-soft mt-1">Hesap aktarılıyor...</span>
                     </div>
                   )}
-                  {(linkState?.status === 'rejected' || linkState?.status === 'expired' || timeLeft <= 0) && (
-                    <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-sm flex flex-col items-center justify-center p-3 text-center animate-fade-in">
+                  {(linkState?.status === 'rejected' ||
+                    linkState?.status === 'expired' ||
+                    timeLeft <= 0) && (
+                    <div className="absolute inset-0 bg-ink flex flex-col items-center justify-center p-3 text-center ">
                       <AlertCircle className="w-7 h-7 text-rose-400 mb-1" />
-                      <span className="text-xs font-bold text-rose-300">
+                      <span className="text-xs font-semibold text-rose-300">
                         {linkState?.status === 'rejected' ? 'İstek Reddedildi' : 'Süre Doldu'}
                       </span>
                       <button
                         type="button"
                         onClick={() => void startLinkSession()}
-                        className="mt-2 text-xs text-indigo-400 hover:text-indigo-300 font-semibold underline"
+                        className="mt-2 text-xs text-accent-soft hover:text-accent-soft font-semibold underline"
                       >
                         Yeniden Başlat
                       </button>
@@ -308,58 +320,67 @@ export const OnboardingModal: React.FC = () => {
 
                 {/* 6 Digit Code Box */}
                 <div>
-                  <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                  <span className="block text-[12px] font-semibold text-fg-mute mb-1.5">
                     VEYA BU KODU GİRİN
                   </span>
                   <div className="flex items-center justify-center gap-2">
-                    <div className="flex items-center justify-center px-4 py-2.5 rounded-xl bg-slate-950 border border-indigo-500/40 text-xl font-mono font-bold tracking-widest text-indigo-300 shadow-sm">
+                    <div className="flex items-center justify-center px-4 py-2.5 rounded-xl bg-ink border border-accent/40 text-xl font-mono font-semibold tracking-widest text-accent-soft shadow-sm">
                       {linkSession.linkCode}
                     </div>
                     <button
                       type="button"
                       onClick={handleCopyCode}
-                      className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                      className="p-2.5 rounded-xl bg-raised hover:bg-raised-hi text-fg-soft transition"
                       title="Kodu Kopyala"
                     >
-                      {copied ? <Check className="w-5 h-5 text-emerald-400" /> : <Copy className="w-5 h-5" />}
+                      {copied ? (
+                        <Check className="w-5 h-5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-5 h-5" />
+                      )}
                     </button>
                   </div>
                 </div>
 
                 {/* Status Bar & Timer */}
-                <div className="rounded-xl bg-slate-950/60 border border-slate-800/80 px-3 py-2 flex items-center justify-between text-xs">
+                <div className="rounded-xl bg-card border border-line px-3 py-2 flex items-center justify-between text-xs">
                   <div className="flex items-center gap-2">
                     <span className="relative flex h-2 w-2">
-                      <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                        linkState?.status === 'claimed'
-                          ? 'bg-amber-400'
-                          : linkState?.status === 'approved'
-                          ? 'bg-emerald-400'
-                          : 'bg-indigo-400'
-                      }`} />
-                      <span className={`relative inline-flex rounded-full h-2 w-2 ${
-                        linkState?.status === 'claimed'
-                          ? 'bg-amber-500'
-                          : linkState?.status === 'approved'
-                          ? 'bg-emerald-500'
-                          : 'bg-indigo-500'
-                      }`} />
+                      <span
+                        className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                          linkState?.status === 'claimed'
+                            ? 'bg-amber-400'
+                            : linkState?.status === 'approved'
+                              ? 'bg-emerald-400'
+                              : 'bg-accent-hi'
+                        }`}
+                      />
+                      <span
+                        className={`relative inline-flex rounded-full h-2 w-2 ${
+                          linkState?.status === 'claimed'
+                            ? 'bg-amber-500'
+                            : linkState?.status === 'approved'
+                              ? 'bg-emerald-500'
+                              : 'bg-accent-hi'
+                        }`}
+                      />
                     </span>
-                    <span className="text-slate-300 font-medium">
+                    <span className="text-fg-soft font-medium">
                       {linkState?.status === 'claimed'
                         ? 'Diğer cihazda izin bekleniyor...'
                         : linkState?.status === 'approved'
-                        ? 'Giriş başarılı!'
-                        : 'Eşleme kodu dinleniyor...'}
+                          ? 'Giriş başarılı!'
+                          : 'Eşleme kodu dinleniyor...'}
                     </span>
                   </div>
-                  <span className="font-mono text-slate-400 text-[11px]">
+                  <span className="font-mono text-fg-mute text-[12px]">
                     {formatSeconds(timeLeft)}
                   </span>
                 </div>
 
-                <div className="text-[11px] text-slate-500 text-center leading-normal">
-                  Kişisel kimlik anahtarınız cihazlar arasında uçtan uca şifrelenir (E2EE AES-GCM 256). Sunucu özel anahtarınızı asla göremez.
+                <div className="text-[12px] text-fg-faint text-center leading-normal">
+                  Kişisel kimlik anahtarınız cihazlar arasında uçtan uca şifrelenir (E2EE AES-GCM
+                  256). Sunucu özel anahtarınızı asla göremez.
                 </div>
               </div>
             ) : null}

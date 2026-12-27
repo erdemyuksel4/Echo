@@ -1,17 +1,7 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
-import {
-  Pen,
-  ArrowRight,
-  Square as RectIcon,
-  Trash2,
-  Undo2,
-  X,
-} from 'lucide-react';
+import { Pen, ArrowRight, Square as RectIcon, Trash2, Undo2, X } from 'lucide-react';
 import type { AnnotationStroke, AnnotationPoint } from '@echo/shared';
-import {
-  useAnnotationStore,
-  PRESET_COLORS,
-} from '../stores/useAnnotationStore';
+import { useAnnotationStore, PRESET_COLORS } from '../stores/useAnnotationStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { wsService } from '../services/websocket';
 
@@ -21,10 +11,7 @@ interface Props {
   isLocal: boolean;
 }
 
-export const ScreenAnnotationOverlay: React.FC<Props> = ({
-  channelId,
-  streamUserId,
-}) => {
+export const ScreenAnnotationOverlay: React.FC<Props> = ({ channelId, streamUserId }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -250,23 +237,21 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseUp}
-        className={`w-full h-full ${
-          isDrawingOpen ? 'cursor-crosshair' : 'pointer-events-none'
-        }`}
+        className={`w-full h-full ${isDrawingOpen ? 'cursor-crosshair' : 'pointer-events-none'}`}
       />
 
       {/* Floating Drawing Toolbar (visible only when drawing mode is toggled on) */}
       {isDrawingOpen && (
-        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-2xl bg-slate-900/95 backdrop-blur-md px-3 py-2 border border-slate-700/80 shadow-2xl pointer-events-auto z-30 select-none animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex items-center gap-2 rounded-2xl bg-panel px-3 py-2 border border-line shadow-2xl pointer-events-auto z-30 select-none fade-in ">
           {/* Tool selection buttons */}
-          <div className="flex items-center gap-1 border-r border-slate-700/60 pr-2">
+          <div className="flex items-center gap-1 border-r border-line pr-2">
             <button
               type="button"
               onClick={() => setTool('pen')}
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 activeTool === 'pen'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? 'bg-accent text-white shadow'
+                  : 'text-fg-mute hover:text-white hover:bg-raised'
               }`}
               title="Serbest Kalem"
             >
@@ -277,8 +262,8 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
               onClick={() => setTool('arrow')}
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 activeTool === 'arrow'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? 'bg-accent text-white shadow'
+                  : 'text-fg-mute hover:text-white hover:bg-raised'
               }`}
               title="Yön Oku"
             >
@@ -289,8 +274,8 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
               onClick={() => setTool('rect')}
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 activeTool === 'rect'
-                  ? 'bg-indigo-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                  ? 'bg-accent text-white shadow'
+                  : 'text-fg-mute hover:text-white hover:bg-raised'
               }`}
               title="Dikdörtgen Çerçeve"
             >
@@ -299,14 +284,16 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
           </div>
 
           {/* Color palette */}
-          <div className="flex items-center gap-1.5 border-r border-slate-700/60 pr-2">
+          <div className="flex items-center gap-1.5 border-r border-line pr-2">
             {PRESET_COLORS.map((col) => (
               <button
                 key={col}
                 type="button"
                 onClick={() => setColor(col)}
                 className={`h-5 w-5 rounded-full transition-transform cursor-pointer ${
-                  strokeColor === col ? 'scale-125 ring-2 ring-white ring-offset-2 ring-offset-slate-900' : 'hover:scale-110 opacity-80 hover:opacity-100'
+                  strokeColor === col
+                    ? 'scale-125 ring-2 ring-white ring-offset-2 ring-offset-panel'
+                    : 'hover:scale-110 opacity-80 hover:opacity-100'
                 }`}
                 style={{ backgroundColor: col }}
                 title={col}
@@ -315,16 +302,16 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
           </div>
 
           {/* Stroke width selector */}
-          <div className="flex items-center gap-1 border-r border-slate-700/60 pr-2">
+          <div className="flex items-center gap-1 border-r border-line pr-2">
             {[2, 4, 6].map((w) => (
               <button
                 key={w}
                 type="button"
                 onClick={() => setWidth(w)}
-                className={`flex h-6 w-6 items-center justify-center rounded-md text-xs font-bold transition cursor-pointer ${
+                className={`flex h-6 w-6 items-center justify-center rounded-md text-xs font-semibold transition cursor-pointer ${
                   strokeWidth === w
-                    ? 'bg-indigo-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                    ? 'bg-accent text-white shadow'
+                    : 'text-fg-mute hover:text-white hover:bg-raised'
                 }`}
                 title={`Kalınlık: ${w}px`}
               >
@@ -338,7 +325,7 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleUndo}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              className="p-1.5 rounded-lg text-fg-mute hover:text-white hover:bg-raised transition cursor-pointer"
               title="Geri Al"
             >
               <Undo2 className="h-4 w-4" />
@@ -346,7 +333,7 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 transition cursor-pointer"
+              className="p-1.5 rounded-lg text-fg-mute hover:text-rose-400 hover:bg-rose-950/40 transition cursor-pointer"
               title="Tüm Çizimleri Temizle"
             >
               <Trash2 className="h-4 w-4" />
@@ -354,7 +341,7 @@ export const ScreenAnnotationOverlay: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => setDrawingOpen(false)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+              className="p-1.5 rounded-lg text-fg-mute hover:text-white hover:bg-raised transition cursor-pointer"
               title="Çizim Aracını Kapat"
             >
               <X className="h-4 w-4" />

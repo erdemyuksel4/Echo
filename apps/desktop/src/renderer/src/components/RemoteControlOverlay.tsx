@@ -9,11 +9,7 @@ interface Props {
   isLocal: boolean;
 }
 
-export const RemoteControlOverlay: React.FC<Props> = ({
-  channelId,
-  streamUserId,
-  isLocal,
-}) => {
+export const RemoteControlOverlay: React.FC<Props> = ({ channelId, streamUserId, isLocal }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const {
@@ -77,7 +73,8 @@ export const RemoteControlOverlay: React.FC<Props> = ({
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        // Exit remote control
+        // Exit remote control without also closing the overlay
+        e.preventDefault();
         handleStopControl();
         return;
       }
@@ -131,12 +128,12 @@ export const RemoteControlOverlay: React.FC<Props> = ({
         >
           {/* Laser Cursor Point */}
           <div className="relative flex items-center">
-            <MousePointer2 className="h-5 w-5 text-indigo-400 fill-indigo-500 drop-shadow-md" />
-            <span className="ml-1.5 rounded bg-indigo-600/90 text-[10px] font-bold text-white px-1.5 py-0.5 shadow-md whitespace-nowrap">
+            <MousePointer2 className="h-5 w-5 text-accent-soft fill-indigo-500 drop-shadow-md" />
+            <span className="ml-1.5 rounded bg-accent/90 text-[11px] font-semibold text-white px-1.5 py-0.5 shadow-md whitespace-nowrap">
               {virtualCursor.displayName}
             </span>
             {virtualCursor.isDown && (
-              <span className="absolute -inset-1 rounded-full bg-indigo-400/40 animate-ping" />
+              <span className="absolute -inset-1 rounded-full bg-accent/40 animate-ping" />
             )}
           </div>
         </div>
@@ -144,13 +141,13 @@ export const RemoteControlOverlay: React.FC<Props> = ({
 
       {/* Streamer Banner when screen is being remotely controlled */}
       {isLocal && isControlled && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-xl bg-rose-600/95 text-white px-3 py-1.5 text-xs font-bold shadow-xl border border-rose-400/50 pointer-events-auto select-none animate-pulse">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-xl bg-rose-600/95 text-white px-3 py-1.5 text-xs font-semibold shadow-xl border border-rose-400/50 pointer-events-auto select-none animate-pulse">
           <ShieldAlert className="h-4 w-4" />
           <span>Ekranınız {controlledByDisplayName} tarafından kontrol ediliyor</span>
           <button
             type="button"
             onClick={handleStreamerDisconnectControl}
-            className="ml-2 rounded-lg bg-black/40 hover:bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white transition cursor-pointer"
+            className="ml-2 rounded-lg bg-black/40 hover:bg-black/60 px-2 py-0.5 text-[12px] font-semibold text-white transition cursor-pointer"
           >
             Kontrolü Kes
           </button>
@@ -159,13 +156,13 @@ export const RemoteControlOverlay: React.FC<Props> = ({
 
       {/* Controller (Viewer) Banner when actively controlling */}
       {isCurrentController && (
-        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-xl bg-indigo-600/95 text-white px-3 py-1.5 text-xs font-bold shadow-xl border border-indigo-400/50 pointer-events-auto select-none">
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2 rounded-xl bg-accent/95 text-white px-3 py-1.5 text-xs font-semibold shadow-xl border border-accent/50 pointer-events-auto select-none">
           <MousePointer2 className="h-4 w-4 animate-bounce" />
           <span>Uzaktan Kontrol Ediyorsunuz (Çıkmak için ESC)</span>
           <button
             type="button"
             onClick={handleStopControl}
-            className="ml-2 flex items-center gap-1 rounded-lg bg-black/40 hover:bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white transition cursor-pointer"
+            className="ml-2 flex items-center gap-1 rounded-lg bg-black/40 hover:bg-black/60 px-2 py-0.5 text-[12px] font-semibold text-white transition cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
             <span>Bitir</span>

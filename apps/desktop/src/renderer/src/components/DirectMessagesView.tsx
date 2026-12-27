@@ -1,113 +1,123 @@
 import React from 'react';
-import { MessageSquare, Users, Sparkles, ShieldCheck } from 'lucide-react';
+import { ShieldCheck, X } from 'lucide-react';
+import type { DmThread } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { DmChatArea } from './DmChatArea';
+import { Avatar } from './ui/Avatar';
+
+const RECENT_LIMIT = 6;
+
+function formatWhen(timestamp: number): string {
+  const date = new Date(timestamp);
+  const time = date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+  if (date.toDateString() === new Date().toDateString()) return `Bugün ${time}`;
+  return `${date.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} ${time}`;
+}
+
+const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
+  const { setActivePeer, clearUnread } = useDmStore();
+  const isUnread = thread.unreadCount > 0;
+
+  return (
+    <div className="flex items-center rounded-2xl bg-card transition-colors hover:bg-raised">
+      <button
+        type="button"
+        onClick={() =>
+          setActivePeer({
+            peerId: thread.peerId,
+            peerName: thread.peerName,
+            peerColor: thread.peerColor,
+          })
+        }
+        className="flex min-w-0 flex-1 items-center gap-4 rounded-2xl p-4 text-left"
+      >
+        <Avatar id={thread.peerId} name={thread.peerName} color={thread.peerColor} size={42} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-baseline gap-2">
+            <span className="truncate text-sm font-semibold text-white">{thread.peerName}</span>
+            <span className="shrink-0 text-xs text-fg-mute">
+              {formatWhen(thread.lastMessageAt)}
+            </span>
+          </span>
+          <span className={`block truncate text-xs ${isUnread ? 'text-fg' : 'text-fg-mute'}`}>
+            {thread.lastMessagePreview || 'Mesaj yok'}
+          </span>
+        </span>
+        {isUnread && <span className="count-badge">{thread.unreadCount}</span>}
+      </button>
+      {isUnread && (
+        <button
+          type="button"
+          title="Okundu say"
+          aria-label={`${thread.peerName} mesajlarını okundu say`}
+          onClick={() => clearUnread(thread.peerId)}
+          className="mr-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-fg-soft transition-colors hover:text-white"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      )}
+    </div>
+  );
+};
 
 export const DirectMessagesView: React.FC = () => {
   const { identity } = useAuthStore();
-  const { groups } = useChatStore();
-  const { activePeer, threads, setActivePeer } = useDmStore();
+  const { activePeer, threads, clearUnread } = useDmStore();
 
   if (activePeer) {
     return <DmChatArea peer={activePeer} />;
   }
 
+  const unread = threads.filter((t) => t.unreadCount > 0);
+  const recent = threads.filter((t) => t.unreadCount === 0).slice(0, RECENT_LIMIT);
+
   return (
-    <div className="flex flex-1 flex-col h-full bg-slate-900 select-none">
-      {/* Top Header */}
-      <div className="flex h-14 items-center justify-between border-b border-slate-800/80 px-6 shadow-sm">
-        <div className="flex items-center gap-2.5">
-          <MessageSquare className="h-5 w-5 text-indigo-400" />
-          <span className="font-bold text-white text-sm">Direkt Mesajlar &amp; Ana Sayfa</span>
-        </div>
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <span>Uçtan Uca Doğrulanmış Kimlik</span>
+    <div className="panel flex h-full min-w-0 flex-1 select-none flex-col">
+      <div className="panel-header">
+        <h1 className="panel-title">Gelen kutusu</h1>
+        {unread.length > 0 && (
+          <button
+            type="button"
+            className="pill-quiet"
+            onClick={() => unread.forEach((t) => clearUnread(t.peerId))}
+          >
+            Tümünü temizle
+          </button>
+        )}
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-5">
+        <div className="mx-auto max-w-2xl space-y-3">
+          {unread.length === 0 && (
+            <div className="px-1 py-6">
+              <h2 className="text-lg font-semibold text-white">
+                Merhaba {identity?.displayName}, okunmamış mesajın yok
+              </h2>
+              <p className="mt-1 text-xs text-fg-mute">
+                Yeni özel mesajlar burada toplanır. Birine yazmak için grubundaki üye listesini
+                kullan.
+              </p>
+            </div>
+          )}
+          {unread.map((thread) => (
+            <ThreadCard key={thread.peerId} thread={thread} />
+          ))}
+
+          {recent.length > 0 && (
+            <>
+              <div className="section-label px-1 pt-4">Son görüşülenler</div>
+              {recent.map((thread) => (
+                <ThreadCard key={thread.peerId} thread={thread} />
+              ))}
+            </>
+          )}
         </div>
       </div>
 
-      {/* Main Content Body */}
-      <div className="flex-1 overflow-y-auto p-8 flex flex-col items-center justify-center text-center">
-        <div className="w-full max-w-md space-y-6">
-          <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-3xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 shadow-xl shadow-indigo-500/10">
-            <MessageSquare className="h-10 w-10" />
-          </div>
-
-          <div>
-            <h2 className="text-xl font-bold text-white">Hoş Geldin, {identity?.displayName}!</h2>
-            <p className="mt-2 text-xs text-slate-400 leading-relaxed">
-              Burası senin direkt mesajlar merkezin. Sol menüdeki listeden bir arkadaşını seçerek
-              özel mesajlaşabilir ya da üyesi olduğun grupların üye listesinden birine mesaj
-              atabilirsin.
-            </p>
-          </div>
-
-          {/* Quick Stats / Info Cards */}
-          <div className="grid grid-cols-2 gap-3 text-left">
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-              <div className="flex items-center gap-2 text-indigo-400 mb-1">
-                <Users className="h-4 w-4" />
-                <span className="text-xs font-semibold">Aktif Grupların</span>
-              </div>
-              <div className="text-lg font-bold text-white">{groups.length} Grup</div>
-              <div className="text-[10px] text-slate-500 mt-0.5">Soldaki listeden erişilebilir</div>
-            </div>
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4">
-              <div className="flex items-center gap-2 text-emerald-400 mb-1">
-                <Sparkles className="h-4 w-4" />
-                <span className="text-xs font-semibold">Özel DM Sohbetleri</span>
-              </div>
-              <div className="text-lg font-bold text-white">{threads.length} Sohbet</div>
-              <div className="text-[10px] text-slate-500 mt-0.5">Sol panelden birine tıkla</div>
-            </div>
-          </div>
-
-          {/* Recent DM Threads Quick Links if available */}
-          {threads.length > 0 && (
-            <div className="rounded-xl border border-slate-800/80 bg-slate-950/40 p-4 text-left">
-              <div className="text-xs font-semibold text-slate-400 mb-2">Son Görüşülenler</div>
-              <div className="space-y-1.5">
-                {threads.slice(0, 5).map((t) => (
-                  <button
-                    key={t.peerId}
-                    onClick={() => {
-                      useChatStore.getState().setActiveGroup(null);
-                      setActivePeer({
-                        peerId: t.peerId,
-                        peerName: t.peerName,
-                        peerColor: t.peerColor,
-                      });
-                    }}
-                    className="w-full flex items-center justify-between rounded-lg p-2 hover:bg-slate-800/60 transition text-left"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="flex h-7 w-7 items-center justify-center rounded-lg text-xs font-bold text-white"
-                        style={{ backgroundColor: t.peerColor || '#6366f1' }}
-                      >
-                        {t.peerName.charAt(0).toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="text-xs font-medium text-white">{t.peerName}</div>
-                        <div className="text-[10px] text-slate-500 truncate max-w-[200px]">
-                          {t.lastMessagePreview || 'Mesaj yok'}
-                        </div>
-                      </div>
-                    </div>
-                    {t.unreadCount > 0 && (
-                      <span className="rounded-full bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                        {t.unreadCount}
-                      </span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+      <div className="flex items-center justify-center gap-2 pb-4 text-xs text-fg-mute">
+        <ShieldCheck className="h-4 w-4 text-emerald-400" />
+        Mesajlar cihazındaki kimlikle doğrulanır
       </div>
     </div>
   );

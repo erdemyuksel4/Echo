@@ -17,7 +17,6 @@ import {
   Eye,
   EyeOff,
   Loader2,
-  Music,
   Circle,
   Square,
   Pen,
@@ -41,6 +40,9 @@ import { screenRecorderService } from '../services/screenRecorder';
 import { wsService } from '../services/websocket';
 import { webrtcService } from '../services/webrtc';
 import { useScreenShareViewerDucking } from '../hooks/useScreenShareViewerDucking';
+import { MemberListToggle } from './MemberListToggle';
+import { Avatar } from './ui/Avatar';
+import { colorFor } from './ui/colors';
 import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
 import { ScreenAnnotationOverlay } from './ScreenAnnotationOverlay';
 import { RemoteControlOverlay } from './RemoteControlOverlay';
@@ -74,6 +76,8 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
   onContextMenu,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const ownColor = useAuthStore((state) => state.identity?.avatarColor);
+  const avatarColor = isLocal ? ownColor : undefined;
 
   const attachVideo = (el: HTMLVideoElement | null) => {
     videoRef.current = el;
@@ -99,10 +103,8 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
   return (
     <div
       onContextMenu={onContextMenu}
-      className={`group relative flex flex-col items-center justify-center rounded-2xl bg-slate-950/80 border overflow-hidden aspect-video shadow-lg transition-all duration-200 cursor-pointer ${
-        isSpeaking
-          ? 'border-emerald-500/80 ring-2 ring-emerald-500/50 shadow-emerald-500/10'
-          : 'border-slate-800/80 hover:border-slate-700'
+      className={`group relative flex flex-col items-center justify-center rounded-2xl bg-card border-[3px] overflow-hidden aspect-video cursor-pointer transition-colors ${
+        isSpeaking ? 'border-emerald-400' : 'border-transparent'
       }`}
       title={isLocal ? 'Senin kartın' : `${participant.displayName} (Sağ tıklayarak ses ayarla)`}
     >
@@ -117,70 +119,56 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
       ) : (
         <div className="flex flex-col items-center justify-center gap-3">
           <div className="relative flex items-center justify-center">
-            {participant.isBot ? (
-              <div
-                className={`flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-800 text-white shadow-xl transition-all duration-200 ${
-                  isSpeaking
-                    ? 'ring-4 ring-emerald-400 ring-offset-4 ring-offset-slate-950 scale-105 shadow-emerald-500/30'
-                    : 'ring-2 ring-indigo-500/40'
-                }`}
-              >
-                <Music className={`h-9 w-9 ${isSpeaking ? 'text-emerald-300 animate-pulse' : 'text-white'}`} />
-              </div>
-            ) : (
-              <div
-                className={`flex h-20 w-20 items-center justify-center rounded-full text-2xl font-black text-white shadow-xl transition-all duration-200 ${
-                  isSpeaking
-                    ? 'ring-4 ring-emerald-400 ring-offset-4 ring-offset-slate-950 scale-105 shadow-emerald-500/30'
-                    : 'ring-2 ring-slate-700'
-                }`}
-                style={{ backgroundColor: '#4f46e5' }}
-              >
-                {participant.displayName.charAt(0).toUpperCase()}
-              </div>
-            )}
-            {isSpeaking && (
-              <span className="absolute -inset-2 rounded-full bg-emerald-400/20 animate-ping" />
-            )}
+            <Avatar
+              id={participant.userId}
+              name={participant.displayName}
+              color={avatarColor}
+              size={84}
+              isBot={participant.isBot}
+              isSpeaking={isSpeaking}
+            />
           </div>
         </div>
       )}
 
       {/* Top badges (Live Camera badge) */}
       {hasVideo && (
-        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-md bg-slate-950/70 backdrop-blur px-2 py-0.5 border border-slate-800 text-[11px] font-medium text-slate-300">
+        <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 rounded-md bg-card px-2 py-0.5 border border-line text-[12px] font-medium text-fg-soft">
           <Video className="h-3 w-3 text-emerald-400" />
           <span>Kamera</span>
         </div>
       )}
 
       {/* Bottom info bar */}
-      <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between rounded-xl bg-slate-950/80 backdrop-blur px-3 py-1.5 border border-slate-800/60 transition-opacity duration-150">
+      <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between rounded-xl bg-ink px-3 py-1.5 border border-line transition-opacity ">
         <div className="flex items-center gap-1.5 min-w-0">
           <span
             className={`truncate text-xs font-semibold ${
-              isSpeaking ? 'text-emerald-300' : 'text-slate-200'
+              isSpeaking ? 'text-emerald-300' : 'text-fg'
             }`}
           >
             {participant.displayName}
           </span>
           {participant.isBot && (
-            <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-white shadow-sm shadow-indigo-600/50">
+            <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm shadow-accent/50">
               BOT
             </span>
           )}
           {isLocal && (
-            <span className="shrink-0 rounded bg-indigo-500/20 px-1.5 py-0.2 text-[10px] font-medium text-indigo-300 border border-indigo-500/30">
+            <span className="shrink-0 rounded bg-accent/20 px-1.5 py-0.5 text-[11px] font-medium text-accent-soft border border-accent/30">
               Sen
             </span>
           )}
           {!isLocal && isPeerMuted && (
-            <span className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.2 text-[9px] font-bold text-rose-300 border border-rose-500/30">
+            <span className="shrink-0 rounded bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300 border border-rose-500/30">
               Susturdun
             </span>
           )}
           {!isLocal && !isPeerMuted && peerVolume !== undefined && peerVolume !== 1.0 && (
-            <span className="shrink-0 rounded bg-indigo-500/20 px-1.5 py-0.2 text-[9px] font-mono font-bold text-indigo-300 border border-indigo-500/30" title={`Özel Ses Seviyesi: %${Math.round(peerVolume * 100)}`}>
+            <span
+              className="shrink-0 rounded bg-accent/20 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-accent-soft border border-accent/30"
+              title={`Özel Ses Seviyesi: %${Math.round(peerVolume * 100)}`}
+            >
               %{Math.round(peerVolume * 100)}
             </span>
           )}
@@ -299,16 +287,16 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
   return (
     <div
       ref={containerRef}
-      className={`group relative flex flex-col items-center justify-center rounded-2xl bg-slate-950 border border-slate-800/90 overflow-hidden aspect-video shadow-xl transition-all duration-200 hover:border-slate-700 ${
+      className={`group relative flex flex-col items-center justify-center rounded-2xl bg-ink border border-line overflow-hidden aspect-video shadow-xl transition-all duration-200 hover:border-line ${
         isFullscreen ? 'w-full h-full rounded-none' : ''
       }`}
     >
       {isCurrentlyViewing ? (
         <>
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center gap-3 text-slate-400">
-              <Loader2 className="h-8 w-8 animate-spin text-indigo-500" />
-              <span className="text-xs font-semibold text-slate-300">
+            <div className="flex flex-col items-center justify-center gap-3 text-fg-mute">
+              <Loader2 className="h-8 w-8 animate-spin text-accent-soft" />
+              <span className="text-xs font-semibold text-fg-soft">
                 {share.displayName} kullanıcısının yayınına bağlanılıyor...
               </span>
             </div>
@@ -333,26 +321,26 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
               />
             </>
           ) : (
-            <div className="flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
-              <Monitor className="h-8 w-8 text-slate-600" />
+            <div className="flex flex-col items-center justify-center gap-2 text-fg-faint text-xs">
+              <Monitor className="h-8 w-8 text-fg-faint" />
               <span>Yayın hazırlanıyor...</span>
             </div>
           )}
 
           {/* Top Bar Hover Overlay */}
-          <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between z-10 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between z-10 opacity-0 group-hover:opacity-100 transition-opacity ">
             <div className="flex items-center gap-2">
-              <div className="flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white shadow">
+              <div className="flex items-center gap-1.5 rounded-full bg-rose-600 px-2 py-0.5 text-[12px] font-semibold text-white shadow">
                 <Radio className="h-3 w-3 animate-pulse" />
                 <span>CANLI</span>
               </div>
               {isThisRecording && (
-                <div className="flex items-center gap-1.5 rounded-md bg-rose-700/90 text-white px-2 py-0.5 text-[11px] font-mono font-bold shadow border border-rose-500 animate-pulse">
+                <div className="flex items-center gap-1.5 rounded-md bg-rose-700/90 text-white px-2 py-0.5 text-[12px] font-mono font-semibold shadow border border-rose-500 animate-pulse">
                   <span className="h-2 w-2 rounded-full bg-white" />
                   <span>REC {formatRecordingDuration(durationSeconds)}</span>
                 </div>
               )}
-              <span className="rounded-md bg-slate-950/80 backdrop-blur px-2 py-0.5 text-[11px] font-medium text-slate-300 border border-slate-800">
+              <span className="rounded-md bg-ink px-2 py-0.5 text-[12px] font-medium text-fg-soft border border-line">
                 {isLocal ? 'Senin Ekranın' : `${share.displayName} kullanıcısının ekranı`}
               </span>
             </div>
@@ -361,15 +349,19 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
               <button
                 type="button"
                 onClick={toggleTileFullscreen}
-                className="rounded-lg bg-slate-950/80 backdrop-blur p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 transition border border-slate-800"
+                className="rounded-lg bg-ink p-1.5 text-fg-soft hover:text-white hover:bg-raised transition border border-line"
                 title={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
               >
-                {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                {isFullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
               </button>
               <button
                 type="button"
                 onClick={openModalViewer}
-                className="rounded-lg bg-slate-950/80 backdrop-blur p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 transition border border-slate-800"
+                className="rounded-lg bg-ink p-1.5 text-fg-soft hover:text-white hover:bg-raised transition border border-line"
                 title="Ayrı Pencerede Büyüt"
               >
                 <Maximize2 className="h-3.5 w-3.5" />
@@ -379,16 +371,16 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
 
           {/* Always visible REC indicator when recording */}
           {isThisRecording && (
-            <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md bg-rose-600/90 text-white px-2.5 py-1 text-xs font-mono font-bold shadow-lg border border-rose-400 group-hover:hidden">
+            <div className="absolute top-2.5 left-2.5 z-20 flex items-center gap-1.5 rounded-md bg-rose-600/90 text-white px-2.5 py-1 text-xs font-mono font-semibold shadow-lg border border-rose-400 group-hover:hidden">
               <span className="h-2 w-2 rounded-full bg-white animate-ping" />
               <span>REC {formatRecordingDuration(durationSeconds)}</span>
             </div>
           )}
 
           {/* Bottom Bar Controls Overlay */}
-          <div className="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between rounded-xl bg-slate-950/85 backdrop-blur px-3 py-1.5 border border-slate-800/80 opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+          <div className="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between rounded-xl bg-ink px-3 py-1.5 border border-line opacity-0 group-hover:opacity-100 transition-opacity ">
             <div className="flex items-center gap-2 min-w-0">
-              <Monitor className="h-3.5 w-3.5 text-indigo-400 shrink-0" />
+              <Monitor className="h-3.5 w-3.5 text-accent-soft shrink-0" />
               <span className="text-xs font-semibold text-white truncate">
                 {isLocal ? 'Ekran Paylaşımın' : share.displayName}
               </span>
@@ -396,13 +388,13 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
 
             <div className="flex items-center gap-2">
               {/* Screen Stream Recording Button */}
-              {stream && (
-                isThisRecording ? (
+              {stream &&
+                (isThisRecording ? (
                   <button
                     type="button"
                     disabled={isSaving}
                     onClick={() => void screenRecorderService.stopRecording()}
-                    className="flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 text-xs font-semibold shadow transition cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 text-xs font-semibold shadow transition cursor-pointer"
                     title="Kaydı Durdur ve Bilgisayarına Kaydet"
                   >
                     {isSaving ? (
@@ -410,21 +402,28 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
                     ) : (
                       <Square className="h-3.5 w-3.5 fill-current" />
                     )}
-                    <span>{isSaving ? 'Kaydediliyor...' : `Kaydı Bitir (${formatRecordingDuration(durationSeconds)})`}</span>
+                    <span>
+                      {isSaving
+                        ? 'Kaydediliyor...'
+                        : `Kaydı Bitir (${formatRecordingDuration(durationSeconds)})`}
+                    </span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     disabled={isRecording}
                     onClick={() => screenRecorderService.startRecording(stream, targetId)}
-                    className="flex items-center gap-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-slate-200 hover:text-white px-2.5 py-1 text-xs font-semibold border border-slate-700/60 shadow transition disabled:opacity-40 cursor-pointer"
-                    title={isRecording ? 'Şu anda başka bir kayıt yapılıyor' : 'Bu yayını bilgisayarına kaydet (.webm)'}
+                    className="flex items-center gap-1.5 rounded-lg bg-panel hover:bg-raised text-fg hover:text-white px-2.5 py-1 text-xs font-semibold border border-line shadow transition disabled:opacity-40 cursor-pointer"
+                    title={
+                      isRecording
+                        ? 'Şu anda başka bir kayıt yapılıyor'
+                        : 'Bu yayını bilgisayarına kaydet (.webm)'
+                    }
                   >
                     <Circle className="h-3 w-3 text-rose-500 fill-rose-500" />
                     <span>Kaydet</span>
                   </button>
-                )
-              )}
+                ))}
 
               {/* Screen Annotation / Drawing Tool Toggle */}
               {stream && (
@@ -433,8 +432,8 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
                   onClick={() => useAnnotationStore.getState().toggleDrawingOpen()}
                   className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold border shadow transition cursor-pointer ${
                     isDrawingOpen
-                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/20'
-                      : 'bg-slate-900/90 hover:bg-slate-800 text-slate-200 hover:text-white border-slate-700/60'
+                      ? 'bg-accent text-white border-accent shadow-accent/20'
+                      : 'bg-panel hover:bg-raised text-fg hover:text-white border-line'
                   }`}
                   title={isDrawingOpen ? 'Çizim Aracını Kapat' : 'Ekrana Çizim Yap'}
                 >
@@ -444,15 +443,16 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
               )}
 
               {/* Remote Control Button for Viewers */}
-              {!isLocal && stream && (
-                isControllingThis ? (
+              {!isLocal &&
+                stream &&
+                (isControllingThis ? (
                   <button
                     type="button"
                     onClick={() => {
                       wsService.sendRemoteControlStop(channelId, share.userId);
                       useRemoteControlStore.getState().reset();
                     }}
-                    className="flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 text-xs font-semibold shadow transition cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 text-xs font-semibold shadow transition cursor-pointer"
                     title="Uzaktan Kontrolü Bırak (veya ESC)"
                   >
                     <MousePointer2 className="h-3.5 w-3.5" />
@@ -462,28 +462,27 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
                   <button
                     type="button"
                     onClick={() => wsService.sendRemoteControlRequest(channelId, share.userId)}
-                    className="flex items-center gap-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 text-slate-200 hover:text-white px-2.5 py-1 text-xs font-semibold border border-slate-700/60 shadow transition cursor-pointer"
+                    className="flex items-center gap-1.5 rounded-lg bg-panel hover:bg-raised text-fg hover:text-white px-2.5 py-1 text-xs font-semibold border border-line shadow transition cursor-pointer"
                     title="Yayıncının bilgisayarını kontrol etmek için izin iste"
                   >
-                    <MousePointer2 className="h-3.5 w-3.5 text-indigo-400" />
+                    <MousePointer2 className="h-3.5 w-3.5 text-accent-soft" />
                     <span>Kontrol İste</span>
                   </button>
-                )
-              )}
+                ))}
 
               {/* Audio Volume Controls for Viewers */}
               {!isLocal && (
-                <div className="flex items-center gap-1.5 rounded-lg bg-slate-900/90 backdrop-blur px-2 py-1 border border-slate-700/60 shadow">
+                <div className="flex items-center gap-1.5 rounded-lg bg-panel px-2 py-1 border border-line shadow">
                   <button
                     type="button"
                     onClick={() => setIsViewerMuted(!isViewerMuted)}
-                    className="text-slate-300 hover:text-white transition"
+                    className="text-fg-soft hover:text-white transition"
                     title={isViewerMuted ? 'Yayın Sesini Aç' : 'Yayın Sesini Sustur'}
                   >
                     {isViewerMuted || viewerVolume === 0 ? (
                       <VolumeX className="h-3.5 w-3.5 text-rose-400" />
                     ) : (
-                      <Volume2 className="h-3.5 w-3.5 text-slate-200" />
+                      <Volume2 className="h-3.5 w-3.5 text-fg" />
                     )}
                   </button>
                   <input
@@ -496,12 +495,12 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
                       setViewerVolume(parseFloat(e.target.value));
                       if (isViewerMuted) setIsViewerMuted(false);
                     }}
-                    className="w-16 h-1 accent-indigo-500 cursor-pointer bg-slate-700 rounded-lg"
+                    className="w-16 h-1 accent-accent-hi cursor-pointer bg-raised-hi rounded-lg"
                     title={`Yayın Sesi: %${Math.round((isViewerMuted ? 0 : viewerVolume) * 100)}`}
                   />
                   {isDucked && (
                     <span
-                      className="text-[10px] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.2 rounded animate-pulse"
+                      className="text-[11px] font-semibold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 rounded animate-pulse"
                       title="Konuştuğunuz için sesiniz yayından yankılanmasın diye yayın sesi otomatik olarak kısıldı"
                     >
                       Yankı Koruması
@@ -514,7 +513,7 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
                 <button
                   type="button"
                   onClick={() => stopSharing(channelId)}
-                  className="flex items-center gap-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 text-xs font-semibold shadow transition"
+                  className="flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white px-2.5 py-1 text-xs font-semibold shadow transition"
                 >
                   <MonitorOff className="h-3.5 w-3.5" />
                   <span>Yayını Durdur</span>
@@ -523,7 +522,7 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
                 <button
                   type="button"
                   onClick={() => stopWatching()}
-                  className="flex items-center gap-1.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white px-2.5 py-1 text-xs font-semibold border border-slate-700/60 transition"
+                  className="flex items-center gap-1.5 rounded-lg bg-raised hover:bg-rose-600 text-fg hover:text-white px-2.5 py-1 text-xs font-semibold border border-line transition"
                 >
                   <EyeOff className="h-3.5 w-3.5" />
                   <span>İzlemeyi Bırak</span>
@@ -534,31 +533,26 @@ const ScreenShareTile: React.FC<ScreenShareTileProps> = ({ share, isLocal, chann
         </>
       ) : (
         /* Remote preview card: Click to watch */
-        <div className="flex flex-col items-center justify-center p-6 text-center select-none w-full h-full bg-gradient-to-b from-slate-900/90 to-slate-950">
-          <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white shadow-md">
+        <div className="flex flex-col items-center justify-center p-6 text-center select-none w-full h-full bg-gradient-to-b from-panel to-ink">
+          <div className="absolute top-3 left-3 flex items-center gap-1.5 rounded-full bg-rose-600 px-2 py-0.5 text-[12px] font-semibold text-white shadow-md">
             <Radio className="h-3 w-3 animate-pulse" />
             <span>CANLI YAYIN</span>
           </div>
 
           <div className="relative mb-3">
-            <div
-              className="flex h-16 w-16 items-center justify-center rounded-full text-xl font-black text-white shadow-xl ring-2 ring-indigo-500/50"
-              style={{ backgroundColor: '#6366f1' }}
-            >
-              {share.displayName.charAt(0).toUpperCase()}
-            </div>
+            <Avatar id={share.userId} name={share.displayName} size={64} />
             <div className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-rose-600 text-white shadow">
               <Monitor className="h-3.5 w-3.5" />
             </div>
           </div>
 
-          <h3 className="text-sm font-bold text-white">{share.displayName}</h3>
-          <p className="text-xs text-slate-400 mt-0.5">ekranını paylaşıyor</p>
+          <h3 className="text-sm font-semibold text-white">{share.displayName}</h3>
+          <p className="text-xs text-fg-mute mt-0.5">ekranını paylaşıyor</p>
 
           <button
             type="button"
             onClick={() => watchStream(share.userId, share.displayName, channelId)}
-            className="mt-4 flex items-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white px-4 py-2 text-xs font-bold transition shadow-lg shadow-indigo-600/30 cursor-pointer"
+            className="mt-4 flex items-center gap-2 rounded-full bg-accent hover:bg-accent-hi active:scale-95 text-white px-4 py-2 text-xs font-semibold transition shadow-lg shadow-accent/30 cursor-pointer"
           >
             <Eye className="h-4 w-4" />
             <span>Yayını İzle</span>
@@ -596,8 +590,6 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
 
   const isCurrentChannel = currentChannelId === channel.id;
   const participants = channelParticipants[channel.id] ?? [];
-
-
 
   // Active screen shares for this channel
   const channelShares = activeShares.filter((s) => s.channelId === channel.id);
@@ -674,24 +666,22 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
   return (
     <div
       ref={containerRef}
-      className="flex-1 flex flex-col h-full bg-slate-900 select-none overflow-hidden relative"
+      className="panel relative flex h-full min-w-0 flex-1 select-none flex-col"
     >
       {/* Header bar */}
-      <div className="flex h-14 items-center justify-between border-b border-slate-800/80 px-4 bg-slate-900/90 backdrop-blur z-10 shadow-sm">
+      <div className="panel-header z-10">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600/20 text-emerald-400 border border-emerald-500/30">
-            <Volume2 className="h-5 w-5" />
-          </div>
+          <Volume2 className="h-5 w-5 shrink-0 text-emerald-400" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="font-bold text-white text-sm truncate">{channel.name}</h1>
+              <h1 className="panel-title !text-base">{channel.name}</h1>
               {isCurrentChannel && pingMs > 0 && (
-                <span className="text-[10px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.2 rounded font-semibold">
+                <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 rounded font-semibold">
                   {pingMs}ms
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-400 font-medium">
+            <div className="flex items-center gap-1.5 text-xs text-fg-mute font-medium">
               <Users className="h-3.5 w-3.5" />
               <span>{participants.length} Katılımcı</span>
             </div>
@@ -703,33 +693,32 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
           <button
             type="button"
             onClick={handleToggleFullscreen}
-            className="flex items-center justify-center rounded-lg p-2 text-slate-300 hover:bg-slate-800 hover:text-white transition border border-slate-800"
+            className="icon-button"
             title={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
           >
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </button>
-
-
+          <MemberListToggle />
         </div>
       </div>
 
       {/* Main Video Stage Area */}
       <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-center">
         {participants.length === 0 && effectiveShares.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-4 text-center max-w-sm p-8 rounded-3xl bg-slate-950/40 border border-slate-800/60">
+          <div className="flex flex-col items-center justify-center gap-4 text-center max-w-sm p-8 rounded-3xl bg-card">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-lg shadow-emerald-500/10">
               <Radio className="h-8 w-8 animate-pulse" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-white mb-1">Kanalda Kimse Yok</h2>
-              <p className="text-xs text-slate-400 leading-relaxed">
+              <h2 className="text-base font-semibold text-white mb-1">Kanalda kimse yok</h2>
+              <p className="text-xs text-fg-mute leading-relaxed">
                 Bu ses kanalında henüz kimse bulunmuyor. Konuşmayı başlatmak veya kamera açmak için
                 aşağıdaki düğmeyle katılın.
               </p>
             </div>
             <button
               onClick={handleJoinOrLeave}
-              className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 transition shadow-lg shadow-emerald-600/20"
+              className="flex items-center gap-2 rounded-full bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-500 transition shadow-lg shadow-emerald-600/20"
             >
               <Volume2 className="h-4 w-4" />
               <span>Kanala Katıl</span>
@@ -738,150 +727,151 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
         ) : (
           <>
             <div className={`grid w-full gap-3.5 my-auto ${gridLayoutClass}`}>
-            {/* Screen share tiles in stage center */}
-            {effectiveShares.map((s) => (
-              <ScreenShareTile
-                key={`share-${s.userId}`}
-                share={s}
-                isLocal={s.userId === identity?.userId}
-                channelId={channel.id}
-              />
-            ))}
-
-            {/* Participant camera/voice tiles */}
-            {participants.map((p) => {
-              const isLocal = p.userId === identity?.userId;
-              const stream = isLocal
-                ? cameraStreams['local'] || cameraStreams[p.userId]
-                : cameraStreams[p.userId];
-              const pAudioState = isLocal
-                ? audioState
-                : computeAudioState({ muted: p.muted, deafened: p.deafened, speaking: p.speaking });
-              const speaking = pAudioState === UserAudioState.SPEAKING;
-              const muted = pAudioState === UserAudioState.MUTED;
-              const deafened = pAudioState === UserAudioState.DEAFENED;
-
-              return (
-                <ParticipantTile
-                  key={p.userId}
-                  participant={p}
-                  isLocal={isLocal}
-                  stream={stream}
-                  isSpeaking={speaking}
-                  isMuted={muted}
-                  isDeafened={deafened}
-                  peerVolume={peerVolumes[p.userId]}
-                  isPeerMuted={peerMuted[p.userId]}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setContextMenu({
-                      user: {
-                        userId: p.userId,
-                        displayName: p.displayName,
-                        avatarColor: p.isBot ? '#4f46e5' : '#6366f1',
-                        isLocal,
-                      },
-                      position: { x: e.clientX, y: e.clientY },
-                    });
-                  }}
+              {/* Screen share tiles in stage center */}
+              {effectiveShares.map((s) => (
+                <ScreenShareTile
+                  key={`share-${s.userId}`}
+                  share={s}
+                  isLocal={s.userId === identity?.userId}
+                  channelId={channel.id}
                 />
-              );
-            })}
-          </div>
-        </>
+              ))}
+
+              {/* Participant camera/voice tiles */}
+              {participants.map((p) => {
+                const isLocal = p.userId === identity?.userId;
+                const stream = isLocal
+                  ? cameraStreams['local'] || cameraStreams[p.userId]
+                  : cameraStreams[p.userId];
+                const pAudioState = isLocal
+                  ? audioState
+                  : computeAudioState({
+                      muted: p.muted,
+                      deafened: p.deafened,
+                      speaking: p.speaking,
+                    });
+                const speaking = pAudioState === UserAudioState.SPEAKING;
+                const muted = pAudioState === UserAudioState.MUTED;
+                const deafened = pAudioState === UserAudioState.DEAFENED;
+
+                return (
+                  <ParticipantTile
+                    key={p.userId}
+                    participant={p}
+                    isLocal={isLocal}
+                    stream={stream}
+                    isSpeaking={speaking}
+                    isMuted={muted}
+                    isDeafened={deafened}
+                    peerVolume={peerVolumes[p.userId]}
+                    isPeerMuted={peerMuted[p.userId]}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setContextMenu({
+                        user: {
+                          userId: p.userId,
+                          displayName: p.displayName,
+                          avatarColor: colorFor(p.userId),
+                          isLocal,
+                        },
+                        position: { x: e.clientX, y: e.clientY },
+                      });
+                    }}
+                  />
+                );
+              })}
+            </div>
+          </>
         )}
       </div>
 
       {/* Bottom Floating Controls Toolbar */}
-      {isCurrentChannel && (() => {
-        const isMuted = audioState === UserAudioState.MUTED || audioState === UserAudioState.DEAFENED;
-        const isDeafened = audioState === UserAudioState.DEAFENED;
+      {isCurrentChannel &&
+        (() => {
+          const isMuted =
+            audioState === UserAudioState.MUTED || audioState === UserAudioState.DEAFENED;
+          const isDeafened = audioState === UserAudioState.DEAFENED;
 
-        return (
-          <div className="p-3 flex justify-center z-10">
-            <div className="flex items-center gap-2 rounded-2xl bg-slate-950/90 backdrop-blur-md px-4 py-2 border border-slate-800 shadow-2xl">
-              {/* Camera Toggle Button */}
-              <button
-                type="button"
-                onClick={handleToggleCamera}
-                disabled={isTogglingCamera}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition border ${
-                  isCameraActive
-                    ? 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-500 shadow-sm shadow-emerald-500/20'
-                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
-                }`}
-                title={isCameraActive ? 'Kamerayı Kapat' : 'Kamerayı Aç'}
-              >
-                {isCameraActive ? (
-                  <Video className="h-4 w-4" />
-                ) : (
-                  <VideoOff className="h-4 w-4 text-slate-400" />
-                )}
-                <span className="hidden sm:inline">
-                  {isCameraActive ? 'Kamera Açık' : 'Kamera Aç'}
-                </span>
-              </button>
+          return (
+            <div className="p-3 flex justify-center z-10">
+              <div className="flex items-center gap-2 rounded-full bg-ink p-2">
+                {/* Camera Toggle Button */}
+                <button
+                  type="button"
+                  onClick={handleToggleCamera}
+                  disabled={isTogglingCamera}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                    isCameraActive
+                      ? 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-500 shadow-sm shadow-emerald-500/20'
+                      : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
+                  }`}
+                  title={isCameraActive ? 'Kamerayı Kapat' : 'Kamerayı Aç'}
+                >
+                  {isCameraActive ? (
+                    <Video className="h-4 w-4" />
+                  ) : (
+                    <VideoOff className="h-4 w-4 text-fg-mute" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {isCameraActive ? 'Kamera Açık' : 'Kamera Aç'}
+                  </span>
+                </button>
 
-              {/* Microphone Mute Button */}
-              <button
-                type="button"
-                onClick={() => webrtcService.toggleMute()}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition border ${
-                  isMuted
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30'
-                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
-                }`}
-                title={isMuted ? 'Mikrofonu Aç' : 'Mikrofonu Sustur'}
-              >
-                {isMuted ? (
-                  <MicOff className="h-4 w-4 text-rose-400" />
-                ) : (
-                  <Mic className="h-4 w-4 text-emerald-400" />
-                )}
-                <span className="hidden sm:inline">
-                  {isMuted ? 'Susturuldu' : 'Sustur'}
-                </span>
-              </button>
+                {/* Microphone Mute Button */}
+                <button
+                  type="button"
+                  onClick={() => webrtcService.toggleMute()}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                    isMuted
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30'
+                      : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
+                  }`}
+                  title={isMuted ? 'Mikrofonu Aç' : 'Mikrofonu Sustur'}
+                >
+                  {isMuted ? (
+                    <MicOff className="h-4 w-4 text-rose-400" />
+                  ) : (
+                    <Mic className="h-4 w-4 text-emerald-400" />
+                  )}
+                  <span className="hidden sm:inline">{isMuted ? 'Susturuldu' : 'Sustur'}</span>
+                </button>
 
-              {/* Deafen Button */}
-              <button
-                type="button"
-                onClick={() => webrtcService.toggleDeafen()}
-                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition border ${
-                  isDeafened
-                    ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30'
-                    : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800 hover:text-white'
-                }`}
-                title={isDeafened ? 'Sağırlaştırmayı Kaldır' : 'Sağırlaştır'}
-              >
-                {isDeafened ? (
-                  <VolumeX className="h-4 w-4 text-rose-400" />
-                ) : (
-                  <Headphones className="h-4 w-4 text-indigo-400" />
-                )}
-                <span className="hidden sm:inline">{isDeafened ? 'Sağır' : 'Kulaklık'}</span>
-              </button>
+                {/* Deafen Button */}
+                <button
+                  type="button"
+                  onClick={() => webrtcService.toggleDeafen()}
+                  className={`flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors ${
+                    isDeafened
+                      ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 hover:bg-rose-500/30'
+                      : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
+                  }`}
+                  title={isDeafened ? 'Sağırlaştırmayı Kaldır' : 'Sağırlaştır'}
+                >
+                  {isDeafened ? (
+                    <VolumeX className="h-4 w-4 text-rose-400" />
+                  ) : (
+                    <Headphones className="h-4 w-4 text-accent-soft" />
+                  )}
+                  <span className="hidden sm:inline">{isDeafened ? 'Sağır' : 'Kulaklık'}</span>
+                </button>
 
+                <div className="h-6 w-px bg-raised mx-1" />
 
-
-
-              <div className="h-6 w-px bg-slate-800 mx-1" />
-
-              {/* Disconnect Button */}
-              <button
-                type="button"
-                onClick={handleJoinOrLeave}
-                className="flex items-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 transition shadow-lg shadow-rose-600/20"
-                title="Ses Kanalından Ayrıl"
-              >
-                <PhoneOff className="h-4 w-4" />
-                <span className="hidden sm:inline">Ayrıl</span>
-              </button>
+                {/* Disconnect Button */}
+                <button
+                  type="button"
+                  onClick={handleJoinOrLeave}
+                  className="flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500 transition shadow-lg shadow-rose-600/20"
+                  title="Ses Kanalından Ayrıl"
+                >
+                  <PhoneOff className="h-4 w-4" />
+                  <span className="hidden sm:inline">Ayrıl</span>
+                </button>
+              </div>
             </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
       {contextMenu && (
         <UserContextMenu
           user={contextMenu.user}

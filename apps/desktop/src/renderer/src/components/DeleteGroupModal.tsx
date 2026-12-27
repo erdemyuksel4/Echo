@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 import { AlertTriangle, Trash2, LogOut, Loader2, X } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
@@ -23,6 +24,8 @@ export const DeleteGroupModal: React.FC<Props> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEscapeClose(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -86,16 +89,16 @@ export const DeleteGroupModal: React.FC<Props> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm select-none p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 select-none p-4"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-xl bg-slate-900 border border-slate-800 shadow-2xl p-6 relative animate-in fade-in zoom-in-95 duration-150"
+        className="w-full max-w-md rounded-xl bg-panel border border-line shadow-2xl p-6 relative fade-in "
         onClick={(e) => e.stopPropagation()}
       >
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 text-slate-400 hover:text-white transition"
+          className="absolute right-4 top-4 text-fg-mute hover:text-white transition"
         >
           <X className="h-5 w-5" />
         </button>
@@ -109,10 +112,10 @@ export const DeleteGroupModal: React.FC<Props> = ({
             {isOwner ? <Trash2 className="h-5 w-5" /> : <LogOut className="h-5 w-5" />}
           </div>
           <div>
-            <h2 className="text-base font-bold text-white">
+            <h2 className="text-base font-semibold text-white">
               {isOwner ? 'Grubu Kalıcı Olarak Sil' : 'Gruptan Ayrıl'}
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-fg-mute">
               {isOwner ? 'Bu işlem geri alınamaz' : 'Tekrar katılmak için davet gerekir'}
             </p>
           </div>
@@ -124,14 +127,14 @@ export const DeleteGroupModal: React.FC<Props> = ({
           </div>
         )}
 
-        <div className="mb-6 rounded-lg bg-slate-950/60 border border-slate-800 p-4 text-xs leading-relaxed text-slate-300">
+        <div className="mb-6 rounded-lg bg-card border border-line p-4 text-xs leading-relaxed text-fg-soft">
           {isOwner ? (
             <div className="space-y-2">
               <p>
                 <strong className="text-white font-semibold">"{groupName}"</strong> grubunu silmek
                 istediğinizden emin misiniz?
               </p>
-              <div className="flex items-start gap-2 text-rose-400/90 text-[11px] mt-2">
+              <div className="flex items-start gap-2 text-rose-400/90 text-[12px] mt-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                 <span>
                   Tüm kanallar, ses odaları, davet kodları ve mesaj geçmişi kalıcı olarak yok
@@ -152,7 +155,7 @@ export const DeleteGroupModal: React.FC<Props> = ({
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="rounded-lg px-4 py-2 text-xs font-medium text-slate-300 hover:bg-slate-800 transition disabled:opacity-50"
+            className="rounded-lg px-4 py-2 text-xs font-medium text-fg-soft hover:bg-raised transition disabled:opacity-50"
           >
             Vazgeç
           </button>

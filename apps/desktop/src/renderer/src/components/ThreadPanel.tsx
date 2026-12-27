@@ -1,10 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  X,
-  Send,
-  MessageSquare,
-  Smile,
-} from 'lucide-react';
+import { X, Send, MessageSquare, Smile } from 'lucide-react';
 import { type Message, type GroupMember } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
@@ -66,6 +61,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       e.preventDefault();
       handleSend();
     } else if (e.key === 'Escape') {
+      e.preventDefault();
       onClose();
     }
   };
@@ -79,23 +75,20 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   const getMember = (authorId: string) => members.find((m) => m.userId === authorId);
 
   return (
-    <div className="flex h-full w-96 flex-col border-l border-slate-800 bg-slate-900 shadow-2xl z-20 flex-shrink-0 animate-in slide-in-from-right duration-200">
+    <div className="panel flex h-full w-80 flex-shrink-0 flex-col xl:w-96">
       {/* Panel Header */}
-      <div className="flex h-12 items-center justify-between border-b border-slate-800/80 px-4 bg-slate-900/90 backdrop-blur select-none">
+      <div className="panel-header">
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-indigo-600/20 text-indigo-400">
-            <MessageSquare className="h-3.5 w-3.5" />
-          </div>
           <div className="flex flex-col min-w-0">
-            <span className="text-xs font-bold text-white truncate">Alt Başlık</span>
-            <span className="text-[10px] text-slate-400 truncate">#{channelName} kanalında</span>
+            <span className="truncate text-base font-semibold text-white">Alt Başlık</span>
+            <span className="text-[11px] text-fg-mute truncate">#{channelName} kanalında</span>
           </div>
         </div>
 
         <button
           type="button"
           onClick={onClose}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
+          className="icon-button"
           title="Alt Başlığı Kapat (Esc)"
         >
           <X className="h-4 w-4" />
@@ -103,11 +96,11 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       </div>
 
       {/* Root Message Box (Sticky Preview) */}
-      <div className="p-3 bg-slate-950/60 border-b border-slate-800/60">
-        <div className="text-[10px] uppercase font-bold text-slate-400 mb-1 flex items-center gap-1 select-none">
-          <span>Kök Mesaj</span>
+      <div className="p-3">
+        <div className="section-label mb-1 px-1">
+          <span>İlk mesaj</span>
         </div>
-        <div className="bg-slate-900/80 rounded-xl p-2.5 border border-slate-800">
+        <div>
           <ChatMessageItem
             message={rootMessage}
             channelId={channelId}
@@ -119,14 +112,14 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       </div>
 
       {/* Thread Messages List */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 space-y-2 overflow-y-auto p-3">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center p-6 select-none">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-600/10 text-indigo-400 mb-3 border border-indigo-500/20">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/10 text-accent-soft mb-3 border border-accent/20">
               <MessageSquare className="h-6 w-6" />
             </div>
-            <h4 className="text-xs font-semibold text-slate-200">Henüz yanıt yok</h4>
-            <p className="mt-1 text-[11px] text-slate-400 max-w-xs leading-relaxed">
+            <h4 className="text-xs font-semibold text-fg">Henüz yanıt yok</h4>
+            <p className="mt-1 text-[12px] text-fg-mute max-w-xs leading-relaxed">
               Bu alt başlıkta ilk mesajı göndererek sohbeti başlatın.
             </p>
           </div>
@@ -146,16 +139,16 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       </div>
 
       {/* Thread Input Area */}
-      <div className="p-3 border-t border-slate-800 bg-slate-900/90 relative">
+      <div className="relative p-3">
         {/* Emoji Popover */}
         {showEmojiPicker && (
-          <div className="absolute left-3 bottom-14 z-30 flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl backdrop-blur-md">
+          <div className="absolute left-3 bottom-14 z-30 flex items-center gap-1 rounded-2xl bg-ink p-2 shadow-panel">
             {QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => handleAddEmoji(emoji)}
-                className="rounded-lg p-1.5 text-base hover:bg-slate-800 hover:scale-125 transition-transform"
+                className="rounded-lg p-1.5 text-base hover:bg-raised hover:scale-125 transition-transform"
               >
                 {emoji}
               </button>
@@ -173,12 +166,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
               onKeyDown={handleKeyDown}
               placeholder="Alt mesaja yanıt yaz..."
               maxLength={4000}
-              className="w-full rounded-xl bg-slate-800/90 border border-slate-700/80 px-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-indigo-500 transition pr-9"
+              className="h-10 w-full rounded-full bg-ink pl-4 pr-10 text-xs text-white placeholder-fg-mute"
             />
             <button
               type="button"
               onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-              className="absolute right-2 text-slate-400 hover:text-white transition p-1 rounded-md"
+              className="absolute right-2 text-fg-mute hover:text-white transition p-1 rounded-md"
               title="Emoji Ekle"
             >
               <Smile className="h-4 w-4" />
@@ -188,7 +181,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
           <button
             type="submit"
             disabled={!content.trim()}
-            className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40 disabled:hover:bg-indigo-600 transition shadow-sm flex-shrink-0"
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-hi disabled:opacity-40 disabled:hover:bg-accent transition shadow-sm flex-shrink-0"
             title="Gönder (Enter)"
           >
             <Send className="h-3.5 w-3.5" />

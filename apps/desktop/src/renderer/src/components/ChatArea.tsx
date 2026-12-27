@@ -4,10 +4,13 @@ import type { Attachment, GiphyItem, MusicTrack } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useMusicStore } from '../stores/useMusicStore';
 import { e2eeService } from '../services/e2eeService';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
+import { Avatar } from './ui/Avatar';
+import { MemberListToggle } from './MemberListToggle';
 import { ThreadPanel } from './ThreadPanel';
 import { GiphyPicker } from './GiphyPicker';
 import { uploadImageAttachment } from '../services/imageCompression';
@@ -61,17 +64,20 @@ export const ChatArea: React.FC = () => {
     }
   }, [currentMessages]);
 
-  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
-    const { scrollTop } = e.currentTarget;
-    if (scrollTop < 40 && !isLoadingHistory && currentMessages.length > 0 && activeChannelId) {
-      const oldestMsg = currentMessages[0];
-      if (oldestMsg) {
-        setIsLoadingHistory(true);
-        wsService.fetchHistory(activeChannelId, oldestMsg.id);
-        setTimeout(() => setIsLoadingHistory(false), 1500);
+  const handleScroll = useCallback(
+    (e: React.UIEvent<HTMLDivElement>) => {
+      const { scrollTop } = e.currentTarget;
+      if (scrollTop < 40 && !isLoadingHistory && currentMessages.length > 0 && activeChannelId) {
+        const oldestMsg = currentMessages[0];
+        if (oldestMsg) {
+          setIsLoadingHistory(true);
+          wsService.fetchHistory(activeChannelId, oldestMsg.id);
+          setTimeout(() => setIsLoadingHistory(false), 1500);
+        }
       }
-    }
-  }, [isLoadingHistory, currentMessages, activeChannelId]);
+    },
+    [isLoadingHistory, currentMessages, activeChannelId],
+  );
 
   // Fetch channel history on channel change or connection
   useEffect(() => {
@@ -254,9 +260,7 @@ export const ChatArea: React.FC = () => {
         return;
       }
       try {
-        const res = await fetch(
-          `${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(arg)}`,
-        );
+        const res = await fetch(`${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(arg)}`);
         if (!res.ok) {
           wsService.sendMessage(chatChannelId, `❌ Şarkı aranamadı (HTTP ${res.status}).`);
           return;
@@ -373,9 +377,7 @@ export const ChatArea: React.FC = () => {
       });
     }
 
-    const matchedMembers = members.filter((m) =>
-      m.displayName.toLowerCase().includes(query),
-    );
+    const matchedMembers = members.filter((m) => m.displayName.toLowerCase().includes(query));
     for (const m of matchedMembers) {
       items.push({
         id: m.userId,
@@ -483,9 +485,11 @@ export const ChatArea: React.FC = () => {
     setStagedAttachments((prev) => prev.filter((a) => a.id !== id));
   };
 
+  useEscapeClose(Boolean(replyingTo), () => setReplyingTo(null));
+
   if (!activeChannel) {
     return (
-      <div className="flex flex-1 items-center justify-center bg-slate-900 text-slate-500">
+      <div className="panel flex flex-1 items-center justify-center text-fg-mute">
         <div className="text-center">
           <Hash className="mx-auto h-12 w-12 opacity-40 mb-2" />
           <p className="text-sm">Bir kanal seçin</p>
@@ -495,337 +499,334 @@ export const ChatArea: React.FC = () => {
   }
 
   return (
-    <div className="flex flex-1 h-full w-full overflow-hidden">
+    <div className="flex h-full min-w-0 flex-1 gap-3">
       <div
-        className="flex flex-1 flex-col h-full bg-slate-900 relative min-w-0"
-      onDragEnter={handleDragEnter}
-      onDragLeave={handleDragLeave}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
-    >
-      {/* Drag Overlay */}
-      {isDraggingOver && (
-        <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-indigo-950/80 border-4 border-dashed border-indigo-400 rounded-xl m-2 pointer-events-none">
-          <Image className="h-14 w-14 text-indigo-300 mb-3 opacity-90" />
-          <p className="text-lg font-bold text-white">Dosyayı buraya bırak</p>
-          <p className="text-sm text-indigo-300 mt-1">Görsel veya dosya yüklemek için</p>
-        </div>
-      )}
-
-      {/* Top Indeterminate Progress Line when connecting */}
-      {connectionStatus === 'connecting' && (
-        <div className="h-0.5 w-full bg-slate-800/80 overflow-hidden absolute top-0 left-0 right-0 z-10">
-          <div className="h-full w-1/3 bg-gradient-to-r from-indigo-500 via-purple-500 to-indigo-400 rounded-full animate-indeterminate" />
-        </div>
-      )}
-
-      {/* Top Header */}
-      <div className="flex h-14 items-center justify-between border-b border-slate-800/80 px-4 shadow-sm select-none">
-        <div className="flex items-center gap-2">
-          <Hash className="h-5 w-5 text-slate-400" />
-          <span className="font-bold text-white text-sm">{activeChannel.name}</span>
-        </div>
-
-        {/* Connection Status */}
-        <div className="flex items-center gap-2">
-          {connectionStatus === 'connected' && (
-            <div className="flex items-center gap-1.5 rounded-full bg-emerald-950/40 border border-emerald-500/20 px-2.5 py-0.5 text-xs text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              <span className="font-medium text-[11px]">Bağlı</span>
-            </div>
-          )}
-          {connectionStatus === 'connecting' && (
-            <div className="flex items-center gap-2 rounded-full bg-amber-950/60 border border-amber-500/30 px-2.5 py-1 text-xs text-amber-400 shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
-              <span className="font-semibold text-[11px] tracking-wide">Bağlanıyor...</span>
-            </div>
-          )}
-          {connectionStatus === 'disconnected' && (
-            <div className="flex items-center gap-2 rounded-full bg-rose-950/60 border border-rose-500/30 px-2.5 py-1 text-xs text-rose-400 shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-rose-500" />
-              <span className="font-semibold text-[11px] tracking-wide">Çevrimdışı</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Message History */}
-      <div onScroll={handleScroll} className="flex-1 overflow-y-auto p-4 space-y-4">
-        {isLoadingHistory && (
-          <div className="flex justify-center py-2 text-xs text-indigo-400 font-medium animate-pulse">
-            Daha eski mesajlar yükleniyor...
+        className="panel relative flex h-full min-w-0 flex-1 flex-col"
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
+        onDrop={handleDrop}
+      >
+        {/* Drag Overlay */}
+        {isDraggingOver && (
+          <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-ink/90 m-3 rounded-2xl border-2 border-dashed border-accent-soft pointer-events-none">
+            <Image className="h-14 w-14 text-accent-soft mb-3 opacity-90" />
+            <p className="text-lg font-semibold text-white">Dosyayı buraya bırak</p>
+            <p className="text-sm text-accent-soft mt-1">Görsel veya dosya yüklemek için</p>
           </div>
         )}
-        {currentMessages.length === 0 ? (
-          <div className="flex h-full flex-col justify-end p-6 pb-8 select-none">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-800 border border-slate-700/60 text-white mb-4 shadow-lg shadow-slate-950/40">
-              <Hash className="h-9 w-9 text-indigo-400" />
-            </div>
-            <h2 className="text-2xl font-black text-white tracking-tight mb-2">
-              #{activeChannel.name} kanalına hoş geldin!
-            </h2>
-            <p className="text-xs text-slate-400 max-w-lg leading-relaxed">
-              Burası <span className="font-semibold text-slate-200">#{activeChannel.name}</span>{' '}
-              kanalının başlangıcı. Arkadaşlarınla sohbet etmeye başlamak için ilk mesajı gönder
-              veya görsel paylaş!
-            </p>
-          </div>
-        ) : (
-          currentMessages.map((msg) => {
-            const member = members.find((m) => m.userId === msg.authorId);
-            return (
-              <ChatMessageItem
-                key={msg.id}
-                message={msg}
-                channelId={activeChannel.id}
-                member={member}
-                currentUserRole={myMember?.role ?? 'member'}
-                onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
-              />
-            );
-          })
-        )}
-        <div ref={messagesEndRef} />
-      </div>
 
-      {/* Typing Indicator */}
-      <div className="h-5 px-4 text-[11px] text-slate-400 italic flex items-center">
-        {currentTyping.length > 0 && (
-          <div className="flex items-center gap-1.5 text-indigo-400/90 not-italic">
-            <span className="flex gap-0.5 items-center">
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.3s]" />
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.15s]" />
-              <span className="h-1.5 w-1.5 rounded-full bg-indigo-400 animate-bounce" />
-            </span>
-            <span className="text-[11px] font-medium text-slate-300">
-              {currentTyping.join(', ')}{' '}
-              {currentTyping.length === 1 ? 'yazıyor...' : 'yazıyorlar...'}
-            </span>
+        {/* Top Indeterminate Progress Line when connecting */}
+        {connectionStatus === 'connecting' && (
+          <div className="h-0.5 w-full bg-card overflow-hidden absolute top-0 left-0 right-0 z-10">
+            <div className="h-full w-1/3 bg-gradient-to-r from-accent via-purple-500 to-accent rounded-full animate-indeterminate" />
           </div>
         )}
-      </div>
 
-      {/* Input Form */}
-      <div className="p-4 pt-1 relative">
-        {/* Mention Autocomplete Popover */}
-        {showMentionPopup && mentionItems.length > 0 && (
-          <div className="absolute bottom-full left-4 right-4 mb-2 z-50 rounded-xl border border-slate-800 bg-slate-950/95 backdrop-blur-md shadow-2xl p-1.5 max-h-56 overflow-y-auto">
-            <div className="flex items-center justify-between px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-800/80 mb-1">
-              <span>Etiketlenecek Kişi veya Grup</span>
-              <span className="text-[9px] font-mono text-slate-500">Tab / Enter ile seç</span>
+        {/* Top Header */}
+        <div className="panel-header">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Hash className="h-5 w-5 shrink-0 text-fg-mute" />
+            <h1 className="panel-title">{activeChannel.name}</h1>
+          </div>
+
+          {/* Connection Status */}
+          <div className="flex items-center gap-2">
+            {connectionStatus === 'connecting' && (
+              <div className="flex items-center gap-2 rounded-full bg-amber-950/60 border border-amber-500/30 px-2.5 py-1 text-xs text-amber-400 shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-amber-400 animate-ping" />
+                <span className="font-semibold text-[12px] tracking-wide">Bağlanıyor...</span>
+              </div>
+            )}
+            {connectionStatus === 'disconnected' && (
+              <div className="flex items-center gap-2 rounded-full bg-rose-950/60 border border-rose-500/30 px-2.5 py-1 text-xs text-rose-400 shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                <span className="font-semibold text-[12px] tracking-wide">Çevrimdışı</span>
+              </div>
+            )}
+            <MemberListToggle />
+          </div>
+        </div>
+
+        {/* Message History */}
+        <div onScroll={handleScroll} className="flex-1 space-y-2 overflow-y-auto p-4">
+          {isLoadingHistory && (
+            <div className="flex justify-center py-2 text-xs text-accent-soft font-medium animate-pulse">
+              Daha eski mesajlar yükleniyor...
             </div>
-            <div className="space-y-0.5">
-              {mentionItems.map((item, idx) => {
-                const isSelected = idx === mentionIndex;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => insertMention(item)}
-                    onMouseEnter={() => setMentionIndex(idx)}
-                    className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
-                      isSelected
-                        ? 'bg-indigo-600/30 text-white font-medium border border-indigo-500/40'
-                        : 'text-slate-300 hover:bg-slate-900 border border-transparent'
-                    }`}
-                  >
-                    {item.isEveryone ? (
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 shrink-0">
-                        <Users className="h-4 w-4" />
-                      </div>
-                    ) : (
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-indigo-600 text-white font-bold text-xs shrink-0 shadow">
-                        {item.displayName.charAt(0).toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-semibold truncate">
-                          {item.isEveryone ? '@herkes' : `@${item.displayName}`}
-                        </span>
-                        {item.isEveryone && (
-                          <span className="rounded bg-amber-500/20 px-1 py-0.2 text-[9px] font-bold text-amber-300 border border-amber-500/30">
-                            Herkes
+          )}
+          {currentMessages.length === 0 ? (
+            <div className="flex h-full flex-col justify-end p-6 pb-8 select-none">
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card text-white">
+                <Hash className="h-9 w-9 text-accent-soft" />
+              </div>
+              <h2 className="mb-2 text-2xl font-semibold text-white">
+                #{activeChannel.name} kanalına hoş geldin!
+              </h2>
+              <p className="text-xs text-fg-mute max-w-lg leading-relaxed">
+                Burası <span className="font-semibold text-fg">#{activeChannel.name}</span>{' '}
+                kanalının başlangıcı. Arkadaşlarınla sohbet etmeye başlamak için ilk mesajı gönder
+                veya görsel paylaş!
+              </p>
+            </div>
+          ) : (
+            currentMessages.map((msg) => {
+              const member = members.find((m) => m.userId === msg.authorId);
+              return (
+                <ChatMessageItem
+                  key={msg.id}
+                  message={msg}
+                  channelId={activeChannel.id}
+                  member={member}
+                  currentUserRole={myMember?.role ?? 'member'}
+                  onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
+                />
+              );
+            })
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* Typing Indicator */}
+        <div className="h-5 px-4 text-[12px] text-fg-mute italic flex items-center">
+          {currentTyping.length > 0 && (
+            <div className="flex items-center gap-1.5 text-accent-soft not-italic">
+              <span className="flex gap-0.5 items-center">
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-hi animate-bounce [animation-delay:-0.3s]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-hi animate-bounce [animation-delay:-0.15s]" />
+                <span className="h-1.5 w-1.5 rounded-full bg-accent-hi animate-bounce" />
+              </span>
+              <span className="text-[12px] font-medium text-fg-soft">
+                {currentTyping.join(', ')}{' '}
+                {currentTyping.length === 1 ? 'yazıyor...' : 'yazıyorlar...'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Input Form */}
+        <div className="p-4 pt-1 relative">
+          {/* Mention Autocomplete Popover */}
+          {showMentionPopup && mentionItems.length > 0 && (
+            <div className="absolute bottom-full left-4 right-4 mb-2 z-50 rounded-2xl bg-ink shadow-panel p-2 max-h-56 overflow-y-auto">
+              <div className="flex items-center justify-between px-3 py-1 text-[12px] font-semibold text-fg-mute mb-1">
+                <span>Etiketlenecek Kişi veya Grup</span>
+                <span className="text-[10px] font-mono text-fg-faint">Tab / Enter ile seç</span>
+              </div>
+              <div className="space-y-0.5">
+                {mentionItems.map((item, idx) => {
+                  const isSelected = idx === mentionIndex;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => insertMention(item)}
+                      onMouseEnter={() => setMentionIndex(idx)}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-xs transition ${
+                        isSelected
+                          ? 'bg-accent/30 text-white font-medium border border-accent/40'
+                          : 'text-fg-soft hover:bg-raised border border-transparent'
+                      }`}
+                    >
+                      {item.isEveryone ? (
+                        <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 shrink-0">
+                          <Users className="h-4 w-4" />
+                        </div>
+                      ) : (
+                        <Avatar id={item.id} name={item.displayName} size={28} />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold truncate">
+                            {item.isEveryone ? '@herkes' : `@${item.displayName}`}
                           </span>
+                          {item.isEveryone && (
+                            <span className="rounded bg-amber-500/20 px-1 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/30">
+                              Herkes
+                            </span>
+                          )}
+                        </div>
+                        {item.subtitle && (
+                          <p className="text-[11px] text-fg-mute truncate">{item.subtitle}</p>
                         )}
                       </div>
-                      {item.subtitle && (
-                        <p className="text-[10px] text-slate-400 truncate">{item.subtitle}</p>
-                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* GIF Picker */}
+          {showGiphyPicker && (
+            <GiphyPicker onSelect={handleGifSelect} onClose={() => setShowGiphyPicker(false)} />
+          )}
+
+          {/* Reply Preview Bar */}
+          {replyingTo && (
+            <div className="flex items-center justify-between mb-2 rounded-2xl bg-ink px-4 py-2.5 text-xs text-fg-soft">
+              <div className="flex items-center gap-2 truncate">
+                <CornerUpLeft className="h-3.5 w-3.5 text-accent-soft flex-shrink-0" />
+                <span>
+                  <strong className="text-white">@{replyingTo.authorName}</strong> kullanıcısına
+                  yanıt veriliyor:
+                </span>
+                <span className="truncate italic text-fg-mute max-w-sm">
+                  "{replyingTo.content}"
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReplyingTo(null)}
+                className="ml-2 rounded p-1 text-fg-mute hover:text-white transition"
+                title="Yanıtı İptal Et"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Staged Attachment Tray */}
+          {stagedAttachments.length > 0 && (
+            <div
+              className={`flex flex-wrap gap-2 mb-2 rounded-2xl bg-ink px-3 py-3 ${replyingTo ? '' : ''}`}
+            >
+              {stagedAttachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="relative group flex items-center gap-2 rounded-lg bg-panel border border-line px-2 py-1.5"
+                >
+                  {att.type === 'image' || att.type === 'gif' ? (
+                    <img
+                      src={att.url.startsWith('/') ? `${SERVER_HTTP_URL}${att.url}` : att.url}
+                      alt={att.name}
+                      className="h-10 w-10 object-cover rounded"
+                    />
+                  ) : (
+                    <div className="h-10 w-10 flex items-center justify-center rounded bg-accent/20 border border-accent/30">
+                      <Paperclip className="h-5 w-5 text-accent-soft" />
                     </div>
+                  )}
+                  <span className="text-[11px] text-fg-soft max-w-[80px] truncate">{att.name}</span>
+                  <button
+                    onClick={() => removeStagedAttachment(att.id)}
+                    className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-500 transition"
+                  >
+                    <X className="h-2.5 w-2.5" />
                   </button>
-                );
-              })}
+                </div>
+              ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* GIF Picker */}
-        {showGiphyPicker && (
-          <GiphyPicker onSelect={handleGifSelect} onClose={() => setShowGiphyPicker(false)} />
-        )}
+          {/* Input Row */}
+          <form
+            onSubmit={handleSendMessage}
+            className="relative flex items-center gap-1 rounded-full bg-ink p-1.5"
+          >
+            {/* Hidden file input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                if (e.target.files) {
+                  await handleFiles(e.target.files);
+                  e.target.value = '';
+                }
+              }}
+            />
 
-        {/* Reply Preview Bar */}
-        {replyingTo && (
-          <div className="flex items-center justify-between rounded-t-lg border-t border-x border-slate-800 bg-slate-950/90 px-4 py-2 text-xs text-slate-300">
-            <div className="flex items-center gap-2 truncate">
-              <CornerUpLeft className="h-3.5 w-3.5 text-indigo-400 flex-shrink-0" />
-              <span>
-                <strong className="text-white">@{replyingTo.authorName}</strong> kullanıcısına yanıt
-                veriliyor:
-              </span>
-              <span className="truncate italic text-slate-400 max-w-sm">
-                "{replyingTo.content}"
-              </span>
-            </div>
+            {/* Image button */}
             <button
               type="button"
-              onClick={() => setReplyingTo(null)}
-              className="ml-2 rounded p-1 text-slate-400 hover:text-white transition"
-              title="Yanıtı İptal Et"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploading || connectionStatus !== 'connected'}
+              className="icon-button !bg-transparent hover:!bg-raised disabled:opacity-40"
+              title="Görsel Yükle"
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
-        {/* Staged Attachment Tray */}
-        {stagedAttachments.length > 0 && (
-          <div
-            className={`flex flex-wrap gap-2 rounded-t-lg border-t border-x border-slate-800 bg-slate-950/80 px-3 py-2 ${replyingTo ? '' : ''}`}
-          >
-            {stagedAttachments.map((att) => (
-              <div
-                key={att.id}
-                className="relative group flex items-center gap-2 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1.5"
-              >
-                {att.type === 'image' || att.type === 'gif' ? (
-                  <img
-                    src={att.url.startsWith('/') ? `${SERVER_HTTP_URL}${att.url}` : att.url}
-                    alt={att.name}
-                    className="h-10 w-10 object-cover rounded"
-                  />
-                ) : (
-                  <div className="h-10 w-10 flex items-center justify-center rounded bg-indigo-600/20 border border-indigo-500/30">
-                    <Paperclip className="h-5 w-5 text-indigo-400" />
-                  </div>
-                )}
-                <span className="text-[10px] text-slate-300 max-w-[80px] truncate">{att.name}</span>
-                <button
-                  onClick={() => removeStagedAttachment(att.id)}
-                  className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-500 transition"
+              {isUploading ? (
+                <svg
+                  className="h-4 w-4 animate-spin text-accent-soft"
+                  viewBox="0 0 24 24"
+                  fill="none"
                 >
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Input Row */}
-        <form onSubmit={handleSendMessage} className="relative flex items-center gap-2">
-          {/* Hidden file input */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={async (e) => {
-              if (e.target.files) {
-                await handleFiles(e.target.files);
-                e.target.value = '';
-              }
-            }}
-          />
-
-          {/* Image button */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isUploading || connectionStatus !== 'connected'}
-            className="flex-shrink-0 rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-indigo-400 transition disabled:opacity-40"
-            title="Görsel Yükle"
-          >
-            {isUploading ? (
-              <svg className="h-4 w-4 animate-spin text-indigo-400" viewBox="0 0 24 24" fill="none">
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path
-                  className="opacity-75"
-                  fill="currentColor"
-                  d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                />
-              </svg>
-            ) : (
-              <Image className="h-4 w-4" />
-            )}
-          </button>
-
-          {/* GIF button */}
-          <button
-            type="button"
-            onClick={() => setShowGiphyPicker(!showGiphyPicker)}
-            disabled={connectionStatus !== 'connected'}
-            className={`flex-shrink-0 rounded-md px-2 py-1 text-xs font-bold transition disabled:opacity-40 ${
-              showGiphyPicker
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-400 hover:bg-slate-800 hover:text-indigo-400'
-            }`}
-            title="GIF Seç"
-          >
-            GIF
-          </button>
-
-          {/* Text Input */}
-          <div className="flex-1 relative">
-            <input
-              ref={inputRef}
-              type="text"
-              value={inputContent}
-              onChange={handleInputChange}
-              onKeyDown={handleKeyDown}
-              placeholder={
-                stagedAttachments.length > 0
-                  ? 'Mesaj ekle (isteğe bağlı)...'
-                  : `#${activeChannel.name} kanalına mesaj gönder`
-              }
-              className={`w-full border border-slate-800 bg-slate-950 px-4 py-3 pr-10 text-xs text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none shadow-inner ${
-                replyingTo || stagedAttachments.length > 0
-                  ? 'rounded-b-lg border-t-0'
-                  : 'rounded-lg'
-              }`}
-            />
-            <button
-              type="submit"
-              disabled={
-                (!inputContent.trim() && stagedAttachments.length === 0) ||
-                connectionStatus !== 'connected'
-              }
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-indigo-400 transition hover:bg-slate-800 hover:text-indigo-300 disabled:opacity-40"
-            >
-              <Send className="h-4 w-4" />
+                  <circle
+                    className="opacity-25"
+                    cx="12"
+                    cy="12"
+                    r="10"
+                    stroke="currentColor"
+                    strokeWidth="4"
+                  />
+                  <path
+                    className="opacity-75"
+                    fill="currentColor"
+                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                  />
+                </svg>
+              ) : (
+                <Image className="h-4 w-4" />
+              )}
             </button>
-          </div>
-        </form>
-      </div>
-    </div>
 
-    {activeThreadMessage && activeChannel && (
-      <ThreadPanel
-        channelId={activeChannel.id}
-        rootMessage={activeThreadMessage}
-        channelName={activeChannel.name}
-        members={members}
-        currentUserRole={myMember?.role ?? 'member'}
-        onClose={() => setActiveThreadMessage(null)}
-      />
-    )}
-  </div>
+            {/* GIF button */}
+            <button
+              type="button"
+              onClick={() => setShowGiphyPicker(!showGiphyPicker)}
+              disabled={connectionStatus !== 'connected'}
+              className={`h-9 flex-shrink-0 rounded-full px-3 text-xs font-semibold transition-colors disabled:opacity-40 ${
+                showGiphyPicker
+                  ? 'bg-accent text-white'
+                  : 'text-fg-soft hover:bg-raised hover:text-white'
+              }`}
+              title="GIF Seç"
+            >
+              GIF
+            </button>
+
+            {/* Text Input */}
+            <div className="flex-1 relative">
+              <input
+                ref={inputRef}
+                type="text"
+                value={inputContent}
+                onChange={handleInputChange}
+                onKeyDown={handleKeyDown}
+                placeholder={
+                  stagedAttachments.length > 0
+                    ? 'Mesaj ekle (isteğe bağlı)...'
+                    : `#${activeChannel.name} kanalına mesaj gönder`
+                }
+                className="h-9 w-full bg-transparent pl-2 pr-12 text-sm text-white placeholder-fg-mute focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={
+                  (!inputContent.trim() && stagedAttachments.length === 0) ||
+                  connectionStatus !== 'connected'
+                }
+                aria-label="Gönder"
+                className="absolute right-0 top-0 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hi disabled:bg-transparent disabled:text-fg-faint"
+              >
+                <Send className="h-4 w-4" />
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {activeThreadMessage && activeChannel && (
+        <ThreadPanel
+          channelId={activeChannel.id}
+          rootMessage={activeThreadMessage}
+          channelName={activeChannel.name}
+          members={members}
+          currentUserRole={myMember?.role ?? 'member'}
+          onClose={() => setActiveThreadMessage(null)}
+        />
+      )}
+    </div>
   );
 };

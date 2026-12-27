@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 import { Search, X, Loader2 } from 'lucide-react';
 import type { GiphyItem } from '@echo/shared';
 import { SERVER_HTTP_URL } from '../config';
@@ -14,6 +15,8 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
   const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  useEscapeClose(true, onClose);
+
   // Close on outside click
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent): void => {
@@ -21,16 +24,9 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
         onClose();
       }
     };
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
     document.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
     };
   }, [onClose]);
 
@@ -128,24 +124,24 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
   return (
     <div
       ref={containerRef}
-      className="absolute bottom-16 right-4 z-40 w-80 md:w-96 h-96 bg-[#2b2d31] border border-[#1f2023] rounded-xl shadow-2xl flex flex-col overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150"
+      className="absolute bottom-16 right-4 z-40 w-80 md:w-96 h-96 bg-[#2b2d31] border border-[#1f2023] rounded-xl shadow-2xl flex flex-col overflow-hidden fade-in slide-in-from-bottom-2 "
     >
       {/* Search Header */}
       <div className="p-3 border-b border-[#1f2023] flex items-center gap-2 bg-[#232428]">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-fg-mute absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tenor / GIPHY'de GIF ara..."
             autoFocus
-            className="w-full bg-[#1e1f22] text-sm text-neutral-100 pl-8 pr-7 py-1.5 rounded-md outline-none border border-transparent focus:border-indigo-500 placeholder-neutral-500 transition"
+            className="w-full bg-[#1e1f22] text-sm text-fg pl-8 pr-7 py-1.5 rounded-md outline-none border border-transparent focus:border-accent placeholder-fg-faint transition"
           />
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-white"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-mute hover:text-white"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -153,7 +149,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
         </div>
         <button
           onClick={onClose}
-          className="p-1 text-neutral-400 hover:text-white rounded hover:bg-[#35373c] transition"
+          className="p-1 text-fg-mute hover:text-white rounded hover:bg-[#35373c] transition"
         >
           <X className="w-4 h-4" />
         </button>
@@ -162,12 +158,12 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
       {/* Results Grid */}
       <div className="flex-1 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-neutral-700">
         {loading ? (
-          <div className="h-full flex items-center justify-center text-neutral-400 gap-2">
-            <Loader2 className="w-5 h-5 animate-spin text-indigo-400" />
+          <div className="h-full flex items-center justify-center text-fg-mute gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-accent-soft" />
             <span className="text-xs">GIF'ler yükleniyor...</span>
           </div>
         ) : results.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-neutral-400 text-xs gap-2 p-4 text-center">
+          <div className="h-full flex flex-col items-center justify-center text-fg-mute text-xs gap-2 p-4 text-center">
             <span>GIF bulunamadı veya ağ bağlantısı yanıt vermedi.</span>
             <button
               type="button"
@@ -175,7 +171,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
                 const c = new AbortController();
                 void fetchGifs(query, c.signal);
               }}
-              className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs transition"
+              className="px-3 py-1 bg-accent hover:bg-accent-hi text-white rounded-full text-xs transition"
             >
               Tekrar Dene
             </button>
@@ -186,7 +182,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
               <button
                 key={gif.id}
                 onClick={() => onSelect(gif)}
-                className="group relative h-28 rounded-lg overflow-hidden bg-[#1e1f22] hover:opacity-90 transition border border-transparent hover:border-indigo-500"
+                className="group relative h-28 rounded-lg overflow-hidden bg-[#1e1f22] hover:opacity-90 transition border border-transparent hover:border-accent"
               >
                 <img
                   src={gif.previewUrl || gif.url}
@@ -201,9 +197,9 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
       </div>
 
       {/* Footer Attribution */}
-      <div className="px-3 py-1.5 bg-[#1e1f22] border-t border-[#1f2023] flex items-center justify-between text-[10px] text-neutral-500">
+      <div className="px-3 py-1.5 bg-[#1e1f22] border-t border-[#1f2023] flex items-center justify-between text-[11px] text-fg-faint">
         <span>GIPHY / Tenor Entegrasyonu</span>
-        <span className="font-semibold text-neutral-400">ECHO MEDIA</span>
+        <span className="font-semibold text-fg-mute">ECHO MEDIA</span>
       </div>
     </div>
   );

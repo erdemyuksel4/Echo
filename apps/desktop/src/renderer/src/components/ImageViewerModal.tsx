@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 import { X, ZoomIn, ZoomOut, RotateCcw, Download } from 'lucide-react';
 
 interface ImageViewerModalProps {
@@ -14,15 +15,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 }) => {
   const [scale, setScale] = useState(1);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useEscapeClose(true, onClose);
 
   const handleZoomIn = (e: React.MouseEvent): void => {
     e.stopPropagation();
@@ -51,32 +44,32 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 p-4 "
       onClick={onClose}
     >
       {/* Top Bar Controls */}
       <div
-        className="absolute top-4 right-6 flex items-center gap-2 bg-[#18191c]/80 backdrop-blur-md px-3 py-1.5 rounded-lg border border-white/10 text-white z-10"
+        className="absolute top-4 right-6 flex items-center gap-2 bg-[#18191c]/80 px-3 py-1.5 rounded-lg border border-white/10 text-white z-10"
         onClick={(e) => e.stopPropagation()}
       >
-        <span className="text-xs text-neutral-300 mr-2 max-w-[200px] truncate">{imageName}</span>
+        <span className="text-xs text-fg-soft mr-2 max-w-[200px] truncate">{imageName}</span>
         <button
           onClick={handleZoomOut}
-          className="p-1.5 hover:bg-white/10 rounded transition text-neutral-300 hover:text-white"
+          className="p-1.5 hover:bg-white/10 rounded transition text-fg-soft hover:text-white"
           title="Uzaklaştır"
         >
           <ZoomOut className="w-4 h-4" />
         </button>
         <button
           onClick={handleResetZoom}
-          className="p-1.5 hover:bg-white/10 rounded transition text-neutral-300 hover:text-white text-xs font-mono"
+          className="p-1.5 hover:bg-white/10 rounded transition text-fg-soft hover:text-white text-xs font-mono"
           title="Sıfırla"
         >
           <RotateCcw className="w-4 h-4" />
         </button>
         <button
           onClick={handleZoomIn}
-          className="p-1.5 hover:bg-white/10 rounded transition text-neutral-300 hover:text-white"
+          className="p-1.5 hover:bg-white/10 rounded transition text-fg-soft hover:text-white"
           title="Yakınlaştır"
         >
           <ZoomIn className="w-4 h-4" />
@@ -84,14 +77,14 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
         <div className="w-[1px] h-4 bg-white/20 mx-1" />
         <button
           onClick={handleDownload}
-          className="p-1.5 hover:bg-white/10 rounded transition text-neutral-300 hover:text-white"
+          className="p-1.5 hover:bg-white/10 rounded transition text-fg-soft hover:text-white"
           title="İndir"
         >
           <Download className="w-4 h-4" />
         </button>
         <button
           onClick={onClose}
-          className="p-1.5 hover:bg-red-500/20 hover:text-red-400 rounded transition text-neutral-300"
+          className="p-1.5 hover:bg-red-500/20 hover:text-red-400 rounded transition text-fg-soft"
           title="Kapat (Esc)"
         >
           <X className="w-4 h-4" />

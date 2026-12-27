@@ -25,6 +25,8 @@ import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
 import { e2eeService } from '../services/e2eeService';
 import { p2pFileTransferService, type P2PTransferProgress } from '../services/p2pFileTransfer';
+import { Avatar } from './ui/Avatar';
+import { colorFor } from './ui/colors';
 import { ImageViewerModal } from './ImageViewerModal';
 import { SERVER_HTTP_URL } from '../config';
 import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
@@ -86,19 +88,19 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
   const percent = progress?.progress || 0;
 
   return (
-    <div className="flex flex-col gap-2 max-w-sm rounded-xl border border-slate-700/80 bg-slate-950/80 p-3 shadow-md hover:border-indigo-500/50 transition">
+    <div className="flex flex-col gap-2 max-w-sm rounded-xl border border-line bg-ink p-3 shadow-md hover:border-accent/50 transition">
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400 border border-indigo-500/30">
+        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent-soft border border-accent/30">
           <FileText className="h-5 w-5" />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-xs font-semibold text-white truncate" title={attachment.name}>
             {attachment.name}
           </p>
-          <div className="flex items-center gap-2 text-[10px] text-slate-400">
+          <div className="flex items-center gap-2 text-[11px] text-fg-mute">
             <span>{formatBytes(attachment.size)}</span>
             <span>•</span>
-            <span className="font-mono text-slate-500">
+            <span className="font-mono text-fg-faint">
               SHA: {attachment.p2pOffer?.fileHash.slice(0, 8)}...
             </span>
           </div>
@@ -106,7 +108,7 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
 
         {/* Download / Status Button */}
         {isAuthor ? (
-          <div className="flex items-center gap-1.5 rounded-md bg-slate-800/80 px-2 py-1 text-[10px] text-emerald-400 border border-emerald-500/30">
+          <div className="flex items-center gap-1.5 rounded-md bg-card px-2 py-1 text-[11px] text-emerald-400 border border-emerald-500/30">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span>Paylaşılıyor</span>
           </div>
@@ -116,7 +118,7 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
             <span>İndirildi</span>
           </div>
         ) : status === 'transferring' ? (
-          <div className="flex items-center gap-1 text-indigo-400 text-xs font-mono font-bold">
+          <div className="flex items-center gap-1 text-accent-soft text-xs font-mono font-semibold">
             <Loader2 className="h-4 w-4 animate-spin" />
             <span>%{percent}</span>
           </div>
@@ -128,7 +130,7 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
         ) : (
           <button
             onClick={handleDownload}
-            className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-500 transition shadow"
+            className="flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-hi transition shadow"
             title="P2P İndir"
           >
             <Download className="h-3.5 w-3.5" />
@@ -139,9 +141,9 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
 
       {/* Progress bar during transfer */}
       {status === 'transferring' && (
-        <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+        <div className="w-full bg-raised rounded-full h-1.5 overflow-hidden">
           <div
-            className="bg-indigo-500 h-1.5 rounded-full transition-all duration-150"
+            className="bg-accent-hi h-1.5 rounded-full transition-all "
             style={{ width: `${percent}%` }}
           />
         </div>
@@ -149,7 +151,7 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
 
       {/* Error message */}
       {status === 'error' && progress?.error && (
-        <div className="flex items-center gap-1 text-[11px] text-rose-400 bg-rose-950/40 p-1.5 rounded border border-rose-800/40">
+        <div className="flex items-center gap-1 text-[12px] text-rose-400 bg-rose-950/40 p-1.5 rounded border border-rose-800/40">
           <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
           <span className="truncate">{progress.error}</span>
         </div>
@@ -219,10 +221,15 @@ export const ChatMessageItem: React.FC<Props> = ({
   }, [message.content]);
 
   const isOnlyMediaLink = useMemo(() => {
-    return mediaEmbeds.length === 1 && Boolean(mediaEmbeds[0]) && message.content.trim() === mediaEmbeds[0]?.originalUrl;
+    return (
+      mediaEmbeds.length === 1 &&
+      Boolean(mediaEmbeds[0]) &&
+      message.content.trim() === mediaEmbeds[0]?.originalUrl
+    );
   }, [mediaEmbeds, message.content]);
 
-  const avatarColor = member?.pubkey ? '#' + member.pubkey.substring(0, 6) : '#6366f1';
+  const avatarColor =
+    (message.authorId === identity?.userId && identity.avatarColor) || colorFor(message.authorId);
 
   const handleOpenUserContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -264,6 +271,7 @@ export const ChatMessageItem: React.FC<Props> = ({
       e.preventDefault();
       handleSaveEdit();
     } else if (e.key === 'Escape') {
+      e.preventDefault();
       handleCancelEdit();
     }
   };
@@ -294,19 +302,19 @@ export const ChatMessageItem: React.FC<Props> = ({
           return <span key={idx}>{token.content}</span>;
         case 'bold':
           return (
-            <strong key={idx} className="font-bold text-white">
+            <strong key={idx} className="font-semibold text-white">
               {token.content}
             </strong>
           );
         case 'italic':
           return (
-            <em key={idx} className="italic text-slate-200">
+            <em key={idx} className="italic text-fg">
               {token.content}
             </em>
           );
         case 'strike':
           return (
-            <del key={idx} className="line-through text-slate-400">
+            <del key={idx} className="line-through text-fg-mute">
               {token.content}
             </del>
           );
@@ -314,7 +322,7 @@ export const ChatMessageItem: React.FC<Props> = ({
           return (
             <code
               key={idx}
-              className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-xs text-indigo-300 border border-slate-800"
+              className="rounded bg-ink px-1.5 py-0.5 font-mono text-xs text-accent-soft border border-line"
             >
               {token.content}
             </code>
@@ -323,7 +331,7 @@ export const ChatMessageItem: React.FC<Props> = ({
           return (
             <pre
               key={idx}
-              className="my-2 overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs text-slate-200 shadow-inner"
+              className="my-2 overflow-x-auto rounded-lg border border-line bg-ink p-3 font-mono text-xs text-fg shadow-inner"
             >
               <code>{token.content}</code>
             </pre>
@@ -336,8 +344,8 @@ export const ChatMessageItem: React.FC<Props> = ({
               onClick={() => toggleSpoiler(idx)}
               className={`rounded px-1.5 py-0.5 cursor-pointer text-xs transition-all ${
                 isRevealed
-                  ? 'bg-slate-800/80 text-slate-200 border border-slate-700/50'
-                  : 'bg-slate-800 text-transparent hover:bg-slate-700/80 select-none'
+                  ? 'bg-card text-fg border border-line'
+                  : 'bg-raised text-transparent hover:bg-raised-hi select-none'
               }`}
               title={isRevealed ? 'Gizlemek için tıkla' : "Spoiler'ı görmek için tıkla"}
             >
@@ -347,8 +355,12 @@ export const ChatMessageItem: React.FC<Props> = ({
         }
         case 'mention': {
           const lowerTarget = token.target.toLowerCase();
-          const isEveryone = lowerTarget === 'everyone' || lowerTarget === 'herkes' || lowerTarget === 'here';
-          const isMe = identity?.displayName && (token.target === identity.displayName || lowerTarget === identity.displayName.toLowerCase());
+          const isEveryone =
+            lowerTarget === 'everyone' || lowerTarget === 'herkes' || lowerTarget === 'here';
+          const isMe =
+            identity?.displayName &&
+            (token.target === identity.displayName ||
+              lowerTarget === identity.displayName.toLowerCase());
           return (
             <span
               key={idx}
@@ -356,8 +368,8 @@ export const ChatMessageItem: React.FC<Props> = ({
                 isEveryone
                   ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30'
                   : isMe
-                    ? 'bg-indigo-600/30 text-indigo-200 border border-indigo-500/40 hover:bg-indigo-600/40'
-                    : 'bg-indigo-950/40 text-indigo-300 hover:bg-indigo-900/50 hover:text-white'
+                    ? 'bg-accent/30 text-accent-soft border border-accent/40 hover:bg-accent/40'
+                    : 'bg-accent/25 text-accent-soft hover:bg-accent/50 hover:text-white'
               }`}
             >
               @{token.target}
@@ -371,7 +383,7 @@ export const ChatMessageItem: React.FC<Props> = ({
               href={token.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-indigo-400 underline hover:text-indigo-300 break-all"
+              className="text-accent-soft underline hover:text-accent-soft break-all"
             >
               {token.text}
             </a>
@@ -386,15 +398,15 @@ export const ChatMessageItem: React.FC<Props> = ({
   if (message.deleted) {
     return (
       <div className="flex items-start gap-3 -mx-4 px-4 py-1 rounded opacity-50 select-none">
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-slate-500 bg-slate-800">
+        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold text-fg-faint bg-raised">
           ?
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
-            <span className="text-xs font-semibold text-slate-500">{message.authorName}</span>
-            <span className="text-[10px] text-slate-600">{formatTime(message.createdAt)}</span>
+            <span className="text-xs font-semibold text-fg-faint">{message.authorName}</span>
+            <span className="text-[11px] text-fg-faint">{formatTime(message.createdAt)}</span>
           </div>
-          <p className="mt-0.5 text-xs text-slate-500 italic">[Bu mesaj silindi]</p>
+          <p className="mt-0.5 text-xs text-fg-faint italic">[Bu mesaj silindi]</p>
         </div>
       </div>
     );
@@ -406,40 +418,36 @@ export const ChatMessageItem: React.FC<Props> = ({
 
   if (message.authorId === 'system') {
     return (
-      <div className="flex items-center gap-3 px-4 py-2.5 my-1.5 text-xs text-slate-300 bg-indigo-950/30 border-l-2 border-indigo-500 rounded-r shadow-sm">
+      <div className="flex items-center gap-3 px-4 py-2.5 my-1.5 text-xs text-fg-soft bg-accent/25 border-l-2 border-accent rounded-r shadow-sm">
         <span className="text-base">🎉</span>
-        <div className="flex-1 font-medium leading-relaxed text-slate-200">
+        <div className="flex-1 font-medium leading-relaxed text-fg">
           {renderContentTokens(message.content)}
         </div>
-        <span className="text-[10px] text-slate-500 font-mono">
-          {formatTime(message.createdAt)}
-        </span>
+        <span className="text-[11px] text-fg-faint font-mono">{formatTime(message.createdAt)}</span>
       </div>
     );
   }
 
   const isMentioned = Boolean(
     identity?.displayName &&
-      (message.content.includes(`@${identity.displayName}`) ||
-        message.content.toLowerCase().includes('@everyone') ||
-        message.content.toLowerCase().includes('@herkes'))
+    (message.content.includes(`@${identity.displayName}`) ||
+      message.content.toLowerCase().includes('@everyone') ||
+      message.content.toLowerCase().includes('@herkes')),
   );
 
   return (
     <div
-      className={`group relative flex items-start gap-3 -mx-4 px-4 py-1.5 rounded transition-colors ${
-        isMentioned
-          ? 'bg-indigo-950/25 border-l-2 border-indigo-500 hover:bg-indigo-950/40'
-          : 'hover:bg-slate-800/40'
+      className={`group relative flex items-start gap-3 rounded-2xl px-3.5 py-3 transition-colors ${
+        isMentioned ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi' : 'bg-card'
       }`}
     >
       {/* Action Toolbar on Hover */}
-      <div className="absolute right-4 -top-3 z-20 hidden group-hover:flex items-center rounded-lg border border-slate-700/60 bg-slate-900 shadow-xl px-1 py-0.5 gap-0.5 text-slate-400">
+      <div className="absolute right-4 -top-3 z-20 hidden group-hover:flex items-center rounded-full bg-ink px-1.5 py-1 gap-0.5 shadow-panel text-fg-mute">
         {/* Quick Reaction Button */}
         <div className="relative">
           <button
             onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            className="rounded p-1 hover:bg-slate-800 hover:text-white transition"
+            className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
             title="Tepki Ekle"
           >
             <Smile className="h-4 w-4" />
@@ -447,12 +455,12 @@ export const ChatMessageItem: React.FC<Props> = ({
 
           {/* Emoji Popover */}
           {showEmojiPicker && (
-            <div className="absolute right-0 top-8 z-30 flex items-center gap-1 rounded-xl border border-slate-700 bg-slate-900 p-2 shadow-2xl backdrop-blur-md">
+            <div className="absolute right-0 top-8 z-30 flex items-center gap-1 rounded-xl border border-line bg-panel p-2 shadow-2xl ">
               {QUICK_EMOJIS.map((emoji) => (
                 <button
                   key={emoji}
                   onClick={() => handleToggleReaction(emoji)}
-                  className="rounded-lg p-1.5 text-base hover:bg-slate-800 hover:scale-125 transition-transform"
+                  className="rounded-lg p-1.5 text-base hover:bg-raised hover:scale-125 transition-transform"
                 >
                   {emoji}
                 </button>
@@ -465,7 +473,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         {!isInThreadPanel && onOpenThread && (
           <button
             onClick={() => onOpenThread(message)}
-            className="rounded p-1 hover:bg-slate-800 hover:text-indigo-400 transition"
+            className="rounded-full p-1.5 hover:bg-raised hover:text-accent-soft transition"
             title="Alt Başlık Başlat"
           >
             <MessageSquare className="h-4 w-4" />
@@ -475,7 +483,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         {/* Reply Button */}
         <button
           onClick={() => setReplyingTo(message)}
-          className="rounded p-1 hover:bg-slate-800 hover:text-white transition"
+          className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
           title="Yanıtla"
         >
           <CornerUpLeft className="h-4 w-4" />
@@ -488,7 +496,7 @@ export const ChatMessageItem: React.FC<Props> = ({
               setEditContent(message.content);
               setIsEditing(true);
             }}
-            className="rounded p-1 hover:bg-slate-800 hover:text-white transition"
+            className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
             title="Düzenle"
           >
             <Pencil className="h-4 w-4" />
@@ -499,7 +507,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         {canDelete && (
           <button
             onClick={() => wsService.deleteMessage(channelId, message.id)}
-            className="rounded p-1 hover:bg-rose-950/60 hover:text-rose-400 transition"
+            className="rounded-full p-1.5 hover:bg-rose-950/60 hover:text-rose-400 transition"
             title="Sil"
           >
             <Trash2 className="h-4 w-4" />
@@ -511,22 +519,25 @@ export const ChatMessageItem: React.FC<Props> = ({
       <div
         onClick={handleOpenUserContextMenu}
         onContextMenu={handleOpenUserContextMenu}
-        className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-white shadow select-none cursor-pointer hover:opacity-90 transition-opacity overflow-hidden"
-        style={{ backgroundColor: avatarColor }}
+        className="cursor-pointer transition-opacity hover:opacity-90"
       >
-        {message.authorName.charAt(0).toUpperCase()}
+        <Avatar
+          id={message.authorId}
+          name={message.authorName}
+          color={avatarColor}
+          size={38}
+          isBot={message.authorId.startsWith('bot-')}
+        />
       </div>
 
       {/* Message Body */}
       <div className="flex-1 min-w-0">
         {/* Reply Reference Header */}
         {message.replyTo && message.replyToAuthorName && (
-          <div className="flex items-center gap-1.5 text-[11px] text-slate-400 mb-1 select-none">
-            <CornerUpLeft className="h-3.5 w-3.5 text-indigo-400" />
-            <span className="font-semibold text-indigo-300">@{message.replyToAuthorName}</span>
-            <span className="truncate max-w-sm text-slate-500 italic">
-              {message.replyToContent}
-            </span>
+          <div className="flex items-center gap-1.5 text-[12px] text-fg-mute mb-1 select-none">
+            <CornerUpLeft className="h-3.5 w-3.5 text-accent-soft" />
+            <span className="font-semibold text-accent-soft">@{message.replyToAuthorName}</span>
+            <span className="truncate max-w-sm text-fg-faint italic">{message.replyToContent}</span>
           </div>
         )}
 
@@ -535,26 +546,26 @@ export const ChatMessageItem: React.FC<Props> = ({
           <span
             onClick={handleOpenUserContextMenu}
             onContextMenu={handleOpenUserContextMenu}
-            className="text-xs font-bold text-white select-none cursor-pointer hover:underline"
+            className="cursor-pointer select-none text-sm font-semibold text-white hover:underline"
           >
             {message.authorName}
           </span>
           {message.authorId.startsWith('bot-') && (
-            <span className="shrink-0 rounded bg-indigo-600 px-1.5 py-0.2 text-[8px] font-black uppercase text-white tracking-wider shadow-sm shadow-indigo-600/50 select-none">
+            <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm shadow-accent/50 select-none">
               BOT
             </span>
           )}
-          <span className="text-[10px] text-slate-500 select-none">
+          <span className="text-[11px] text-fg-faint select-none">
             {formatTime(message.createdAt)}
           </span>
           {message.editedAt && (
-            <span className="text-[10px] text-slate-500 italic select-none" title="Düzenlendi">
+            <span className="text-[11px] text-fg-faint italic select-none" title="Düzenlendi">
               (düzenlendi)
             </span>
           )}
           {isEncrypted && (
             <span
-              className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.2 text-[9px] font-bold text-emerald-300 shadow-sm select-none"
+              className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 shadow-sm select-none"
               title="Uçtan Uca Şifreli Mesaj (AES-256-GCM)"
             >
               <ShieldCheck className="h-3 w-3 text-emerald-400" />
@@ -571,10 +582,10 @@ export const ChatMessageItem: React.FC<Props> = ({
               onChange={(e) => setEditContent(e.target.value)}
               onKeyDown={handleKeyDown}
               rows={2}
-              className="w-full rounded-lg border border-indigo-500/60 bg-slate-950 p-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-sans shadow-inner"
+              className="w-full rounded-lg border border-accent/60 bg-ink p-2 text-xs text-white placeholder-fg-faint focus:outline-none focus:ring-1 focus:ring-accent font-sans shadow-inner"
               autoFocus
             />
-            <div className="flex items-center gap-2 text-[11px] text-slate-400">
+            <div className="flex items-center gap-2 text-[12px] text-fg-mute">
               <span>
                 Kaydetmek için <strong className="text-white">Enter</strong>, iptal için{' '}
                 <strong className="text-white">Esc</strong>
@@ -583,14 +594,14 @@ export const ChatMessageItem: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={handleCancelEdit}
-                  className="rounded px-2 py-0.5 text-slate-400 hover:text-white"
+                  className="rounded px-2 py-0.5 text-fg-mute hover:text-white"
                 >
                   İptal
                 </button>
                 <button
                   type="button"
                   onClick={handleSaveEdit}
-                  className="rounded bg-indigo-600 px-2 py-0.5 font-medium text-white hover:bg-indigo-500"
+                  className="rounded-full bg-accent px-2 py-0.5 font-medium text-white hover:bg-accent-hi"
                 >
                   Kaydet
                 </button>
@@ -600,7 +611,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         ) : (
           <>
             {!isOnlyMediaLink && (decryptedText || message.content) && (
-              <div className="mt-0.5 text-xs text-slate-200 break-words leading-relaxed select-text">
+              <div className="mt-0.5 select-text break-words text-sm text-fg">
                 {renderContentTokens(decryptedText)}
               </div>
             )}
@@ -612,12 +623,12 @@ export const ChatMessageItem: React.FC<Props> = ({
                   <button
                     key={idx}
                     type="button"
-                    className="relative max-w-sm overflow-hidden rounded-xl border border-slate-700/60 bg-slate-950/60 hover:border-indigo-500/50 transition cursor-zoom-in shadow group text-left"
+                    className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group text-left"
                     onClick={() => setViewerImage({ url: embed.embedUrl, name: 'GIF' })}
                     title="Büyütmek için tıkla"
                   >
                     {embed.isGif && (
-                      <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
+                      <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                         GIF
                       </span>
                     )}
@@ -644,12 +655,12 @@ export const ChatMessageItem: React.FC<Props> = ({
                 return (
                   <button
                     key={att.id}
-                    className="relative max-w-sm overflow-hidden rounded-xl border border-slate-700/60 bg-slate-950/60 hover:border-indigo-500/50 transition cursor-zoom-in shadow group"
+                    className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group"
                     onClick={() => setViewerImage({ url: imageUrl, name: att.name })}
                     title="Büyütmek için tıkla"
                   >
                     {att.type === 'gif' && (
-                      <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white uppercase">
+                      <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                         GIF
                       </span>
                     )}
@@ -688,15 +699,13 @@ export const ChatMessageItem: React.FC<Props> = ({
                 <button
                   key={emoji}
                   onClick={() => handleToggleReaction(emoji)}
-                  className={`flex items-center gap-1 rounded-md px-2 py-0.5 text-xs transition border ${
-                    hasReacted
-                      ? 'bg-indigo-950/70 border-indigo-500/50 text-indigo-300 shadow-sm'
-                      : 'bg-slate-800/80 border-slate-700/50 text-slate-300 hover:bg-slate-700/80'
+                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors ${
+                    hasReacted ? 'bg-accent text-white' : 'bg-ink text-fg-soft hover:bg-raised-hi'
                   }`}
                   title={`${userIds.length} kişi bu tepkiyi verdi`}
                 >
                   <span>{emoji}</span>
-                  <span className="font-semibold text-[11px]">{userIds.length}</span>
+                  <span className="font-semibold text-[12px]">{userIds.length}</span>
                 </button>
               );
             })}
@@ -709,17 +718,17 @@ export const ChatMessageItem: React.FC<Props> = ({
             <button
               type="button"
               onClick={() => onOpenThread(message)}
-              className="inline-flex items-center gap-2 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/50 border border-indigo-800/40 px-2.5 py-1 text-xs text-indigo-300 hover:text-white transition cursor-pointer group shadow-sm"
+              className="inline-flex items-center gap-2 rounded-full bg-ink px-3 py-1.5 hover:bg-raised-hi text-xs text-accent-soft hover:text-white transition cursor-pointer group shadow-sm"
               title="Alt başlığı görüntüle"
             >
-              <MessageSquare className="h-3.5 w-3.5 text-indigo-400 group-hover:scale-110 transition-transform" />
+              <MessageSquare className="h-3.5 w-3.5 text-accent-soft group-hover:scale-110 transition-transform" />
               <span className="font-semibold">{message.threadCount} Yanıt</span>
               {message.threadLastReplyAt && (
-                <span className="text-[10px] text-slate-400 font-normal">
+                <span className="text-[11px] text-fg-mute font-normal">
                   • Son yanıt {formatRelativeTime(message.threadLastReplyAt)}
                 </span>
               )}
-              <span className="text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition-transform text-[11px]">
+              <span className="text-fg-mute group-hover:text-white group-hover:translate-x-0.5 transition-transform text-[12px]">
                 →
               </span>
             </button>

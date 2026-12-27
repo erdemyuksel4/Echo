@@ -1,3 +1,4 @@
+import { isOverlayOpen } from '../stores/useOverlayStore';
 import {
   WsClientEvents,
   WsServerEvents,
@@ -290,7 +291,7 @@ class EchoWebSocketService {
               message.content.includes('@everyone'));
 
           if (
-            document.hidden ||
+            !isOverlayOpen() ||
             !isActive ||
             chatStore.activeChannelId !== message.channelId ||
             isMentioned

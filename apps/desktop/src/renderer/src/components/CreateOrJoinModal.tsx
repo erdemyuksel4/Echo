@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useEscapeClose } from '../hooks/useEscapeClose';
 import { SERVER_HTTP_URL } from '../config';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
@@ -18,6 +19,8 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEscapeClose(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -109,7 +112,14 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
       const grp = data.snapshot.group;
       useDmStore.getState().setActivePeer(null);
       addGroup({ id: grp.id, name: grp.name });
-      useChatStore.getState().setSnapshot(grp, data.snapshot.channels, data.snapshot.members, data.snapshot.inviteCode ?? code);
+      useChatStore
+        .getState()
+        .setSnapshot(
+          grp,
+          data.snapshot.channels,
+          data.snapshot.members,
+          data.snapshot.inviteCode ?? code,
+        );
       setActiveGroup(grp.id);
       setDefaultInviteCode(data.snapshot.inviteCode ?? code);
       wsService.connect(grp.id);
@@ -131,9 +141,9 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-2xl">
-        <div className="flex border-b border-slate-800 pb-3 mb-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
+      <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+        <div className="flex border-b border-line pb-3 mb-4">
           <button
             type="button"
             onClick={() => {
@@ -142,8 +152,8 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
             }}
             className={`flex-1 py-2 text-sm font-semibold transition-colors ${
               activeTab === 'create'
-                ? 'text-indigo-400 border-b-2 border-indigo-500'
-                : 'text-slate-400 hover:text-white'
+                ? 'text-accent-soft border-b-2 border-accent'
+                : 'text-fg-mute hover:text-white'
             }`}
           >
             Grup Oluştur
@@ -156,8 +166,8 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
             }}
             className={`flex-1 py-2 text-sm font-semibold transition-colors ${
               activeTab === 'join'
-                ? 'text-indigo-400 border-b-2 border-indigo-500'
-                : 'text-slate-400 hover:text-white'
+                ? 'text-accent-soft border-b-2 border-accent'
+                : 'text-fg-mute hover:text-white'
             }`}
           >
             Davetle Katıl
@@ -167,16 +177,14 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
         {activeTab === 'create' ? (
           <form onSubmit={handleCreate} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-                Grup Adı
-              </label>
+              <label className="block text-xs font-semibold text-fg-soft mb-1">Grup Adı</label>
               <input
                 type="text"
                 value={groupName}
                 onChange={(e) => setGroupName(e.target.value)}
                 placeholder="Örn: Oyun Ekibi"
                 maxLength={50}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none"
+                className="w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-white placeholder-fg-faint focus:border-accent focus:outline-none"
                 autoFocus
               />
             </div>
@@ -187,14 +195,14 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg px-4 py-2 text-xs font-medium text-slate-400 hover:text-white"
+                className="rounded-lg px-4 py-2 text-xs font-medium text-fg-mute hover:text-white"
               >
                 İptal
               </button>
               <button
                 type="submit"
                 disabled={loading || !groupName.trim()}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                className="rounded-full bg-accent px-4 py-2 text-xs font-semibold text-white transition hover:bg-accent-hi disabled:opacity-50"
               >
                 {loading ? 'Oluşturuluyor...' : 'Grup Oluştur'}
               </button>
@@ -203,15 +211,13 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
         ) : (
           <form onSubmit={handleJoin} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1">
-                Davet Kodu
-              </label>
+              <label className="block text-xs font-semibold text-fg-soft mb-1">Davet Kodu</label>
               <input
                 type="text"
                 value={inviteCode}
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder="Örn: ECHO-XXXX-XXXX"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:border-indigo-500 focus:outline-none font-mono"
+                className="w-full rounded-lg border border-line bg-ink px-3 py-2 text-sm text-white placeholder-fg-faint focus:border-accent focus:outline-none font-mono"
                 autoFocus
               />
             </div>
@@ -222,14 +228,14 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg px-4 py-2 text-xs font-medium text-slate-400 hover:text-white"
+                className="rounded-lg px-4 py-2 text-xs font-medium text-fg-mute hover:text-white"
               >
                 İptal
               </button>
               <button
                 type="submit"
                 disabled={loading || !inviteCode.trim()}
-                className="rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-500 disabled:opacity-50"
+                className="rounded-full bg-accent px-4 py-2 text-xs font-semibold text-white transition hover:bg-accent-hi disabled:opacity-50"
               >
                 {loading ? 'Katılınıyor...' : 'Gruba Katıl'}
               </button>

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isOverlayOpen } from './useOverlayStore';
 import type { Channel, GroupMember, Message, GroupMeta } from '@echo/shared';
 
 export interface GroupItem {
@@ -347,7 +348,7 @@ export const useChatStore = create<ChatState>((set) => ({
       if (list.some((m) => m.id === message.id)) return state;
       const currentTyping = state.typingUsers[channelId] ?? [];
       const updatedTyping = currentTyping.filter((name) => name !== message.authorName);
-      const isUnread = state.activeChannelId !== channelId;
+      const isUnread = state.activeChannelId !== channelId || !isOverlayOpen();
       const currentUnread = state.unreadCounts[channelId] ?? 0;
 
       return {

@@ -73,7 +73,7 @@ export const UpdateNotification: React.FC = () => {
       <button
         onClick={handleInstall}
         title="Echo güncellemesi hazır. Yeniden başlatmak için tıkla."
-        className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-xl shadow-emerald-500/30 hover:bg-emerald-400 transition-all cursor-pointer animate-pulse"
+        className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full bg-emerald-500 px-3.5 py-2 text-xs font-semibold text-ink shadow-xl shadow-emerald-500/30 hover:bg-emerald-400 transition-all cursor-pointer animate-pulse"
       >
         <RefreshCw className="h-3.5 w-3.5" />
         <span>Güncelleme Hazır (v{updateInfo?.version})</span>
@@ -86,12 +86,12 @@ export const UpdateNotification: React.FC = () => {
   }
 
   return (
-    <div className="relative z-40 w-full shrink-0 border-b border-slate-800/80 bg-slate-950/95 px-4 py-2.5 backdrop-blur shadow-md select-none transition-all">
+    <div className="panel w-full max-w-2xl shrink-0 select-none self-center px-5 py-3">
       <div className="flex items-center justify-between gap-4 max-w-7xl mx-auto">
         {/* Left Side: Status & Message */}
         <div className="flex items-center gap-3 min-w-0">
           {status === 'available' && (
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent-soft border border-accent/30">
               <Sparkles className="h-4 w-4" />
             </div>
           )}
@@ -109,7 +109,7 @@ export const UpdateNotification: React.FC = () => {
           )}
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2 min-w-0">
-            <span className="text-xs font-semibold text-slate-100">
+            <span className="text-xs font-semibold text-fg">
               {status === 'available' &&
                 `Yeni Echo sürümü hazırlanıyor: v${updateInfo?.version ?? ''}`}
               {status === 'downloading' && `Echo Güncelleniyor... %${progress.percent}`}
@@ -117,13 +117,13 @@ export const UpdateNotification: React.FC = () => {
             </span>
 
             {status === 'available' && (
-              <span className="text-[11px] text-slate-400 truncate">
+              <span className="text-[12px] text-fg-mute truncate">
                 Fark paketi arka planda indiriliyor...
               </span>
             )}
 
             {status === 'downloading' && (
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[12px] text-fg-mute">
                 {progress.total && progress.total > 0
                   ? `${(progress.transferred ? progress.transferred / (1024 * 1024) : 0).toFixed(1)} MB / ${(progress.total / (1024 * 1024)).toFixed(1)} MB `
                   : ''}
@@ -132,7 +132,7 @@ export const UpdateNotification: React.FC = () => {
             )}
 
             {status === 'downloaded' && (
-              <span className="text-[11px] text-slate-400 truncate">
+              <span className="text-[12px] text-fg-mute truncate">
                 Güncelleme kuruldu. Uygulamayı yeniden başlatabilirsiniz.
               </span>
             )}
@@ -142,9 +142,9 @@ export const UpdateNotification: React.FC = () => {
         {/* Right Side: Progress Bar / Actions */}
         <div className="flex items-center gap-3 shrink-0">
           {status === 'downloading' && (
-            <div className="w-32 sm:w-44 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700/50">
+            <div className="w-32 sm:w-44 h-2 bg-raised rounded-full overflow-hidden border border-line">
               <div
-                className="h-full bg-gradient-to-r from-cyan-500 to-indigo-500 transition-all duration-300 rounded-full"
+                className="h-full bg-gradient-to-r from-cyan-500 to-accent transition-all duration-300 rounded-full"
                 style={{ width: `${Math.min(100, Math.max(0, progress.percent))}%` }}
               />
             </div>
@@ -153,7 +153,7 @@ export const UpdateNotification: React.FC = () => {
           {status === 'downloaded' && (
             <button
               onClick={handleInstall}
-              className="flex items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1 text-xs font-bold text-slate-950 shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
+              className="flex items-center gap-1.5 rounded-full bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-semibold text-ink shadow-md shadow-emerald-500/20 transition-all cursor-pointer"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>Yeniden Başlat</span>
@@ -163,7 +163,7 @@ export const UpdateNotification: React.FC = () => {
           <button
             onClick={() => setIsDismissed(true)}
             title="Kapat"
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 transition-colors cursor-pointer"
+            className="rounded p-1 text-fg-mute hover:bg-raised hover:text-fg transition-colors cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

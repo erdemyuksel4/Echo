@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
-  Settings,
   Volume2,
   Bell,
   Shield,
@@ -22,6 +21,8 @@ import {
   Sparkles,
   Radio,
   Smartphone,
+  PictureInPicture2,
+  type LucideIcon,
   ShieldAlert,
   ShieldCheck,
   KeyRound,
@@ -33,6 +34,9 @@ import {
   type AudioProcessingSettings,
   type NoiseSuppressionMode,
 } from '../services/webrtc';
+import { useEscapeClose } from '../hooks/useEscapeClose';
+import type { SettingsTab } from '../stores/useOverlayStore';
+import { OverlaySettings } from './overlay/OverlaySettings';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { deviceLinkService } from '../services/deviceLinkService';
@@ -40,13 +44,19 @@ import type { DeviceLinkClaimResponse } from '@echo/shared';
 
 type AppInfo = Awaited<ReturnType<NonNullable<typeof window.echoApi>['getAppInfo']>>;
 
-type SettingsTab = 'voice' | 'notifications' | 'devices' | 'about';
-
 interface Props {
   isOpen: boolean;
   onClose: () => void;
   initialTab?: SettingsTab;
 }
+
+const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
+  { id: 'voice', label: 'Ses', icon: Mic },
+  { id: 'overlay', label: 'Widget', icon: PictureInPicture2 },
+  { id: 'notifications', label: 'Bildirimler', icon: Bell },
+  { id: 'devices', label: 'Cihazlar', icon: Smartphone },
+  { id: 'about', label: 'Hakkında', icon: Info },
+];
 
 export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = 'voice' }) => {
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
@@ -118,13 +128,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   const [isTestingCamera, setIsTestingCamera] = useState(false);
   const testVideoRef = useRef<HTMLVideoElement | null>(null);
 
-  const {
-    inputMode,
-    pttKeyDisplay,
-    pttReleaseDelay,
-    setInputMode,
-    setPttReleaseDelay,
-  } = useVoiceStore();
+  const { inputMode, pttKeyDisplay, pttReleaseDelay, setInputMode, setPttReleaseDelay } =
+    useVoiceStore();
 
   const [isRecordingPttKey, setIsRecordingPttKey] = useState(false);
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
@@ -210,8 +215,18 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
       void webrtcService.getAudioDevices().then(({ inputs, outputs }) => {
         setInputDevices(inputs);
         setOutputDevices(outputs);
-        setSelectedInputId((prev) => prev || webrtcService.getInputDeviceId() || (inputs.length > 0 ? inputs[0]!.deviceId : ''));
-        setSelectedOutputId((prev) => prev || webrtcService.getOutputDeviceId() || (outputs.length > 0 ? outputs[0]!.deviceId : ''));
+        setSelectedInputId(
+          (prev) =>
+            prev ||
+            webrtcService.getInputDeviceId() ||
+            (inputs.length > 0 ? inputs[0]!.deviceId : ''),
+        );
+        setSelectedOutputId(
+          (prev) =>
+            prev ||
+            webrtcService.getOutputDeviceId() ||
+            (outputs.length > 0 ? outputs[0]!.deviceId : ''),
+        );
       });
       void webrtcService.getVideoDevices().then((videos) => {
         setVideoDevices(videos);
@@ -258,6 +273,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
       setTimeout(() => setIsTestingCamera(true), 50);
     }
   };
+
+  useEscapeClose(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -363,10 +380,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
     setApproveLoading(true);
     setClaimError(null);
     try {
-      await deviceLinkService.approveSession(
-        claimData.sessionId,
-        claimData.targetTempPublicKeyHex,
-      );
+      await deviceLinkService.approveSession(claimData.sessionId, claimData.targetTempPublicKeyHex);
       setLinkSuccessMessage(
         `✅ İzin verildi! ${claimData.targetDeviceInfo} cihazı hesabınıza başarıyla bağlandı.`,
       );
@@ -391,102 +405,61 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm select-none animate-in fade-in duration-150">
-      <div className="w-full max-w-lg max-h-[90vh] flex flex-col rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 select-none ">
+      <div className="w-full max-w-lg max-h-[90vh] flex flex-col panel">
         {/* Header with Navigation Tabs */}
-        <div className="border-b border-slate-800 bg-slate-950/80 px-6 pt-4 pb-0">
-          <div className="flex items-center justify-between pb-3">
-            <div className="flex items-center gap-2.5 text-white">
-              <Settings className="h-5 w-5 text-indigo-400" />
-              <h2 className="text-base font-bold">Ayarlar &amp; Yapılandırma</h2>
-            </div>
-            <button
-              onClick={onClose}
-              className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white transition"
-            >
-              <X className="h-5 w-5" />
+        <div className="shrink-0 bg-ink px-5 pb-4 pt-4">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="panel-title">Ayarlar</h2>
+            <button type="button" onClick={onClose} className="icon-button" title="Kapat">
+              <X className="h-[18px] w-[18px]" />
             </button>
           </div>
-
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 -mb-px">
-            <button
-              type="button"
-              onClick={() => setActiveTab('voice')}
-              className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition ${
-                activeTab === 'voice'
-                  ? 'border-indigo-500 text-indigo-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Mic className="h-3.5 w-3.5" />
-              <span>Ses &amp; Görüntü</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('notifications')}
-              className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition ${
-                activeTab === 'notifications'
-                  ? 'border-indigo-500 text-indigo-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Bell className="h-3.5 w-3.5" />
-              <span>Bildirim &amp; Tercihler</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('devices')}
-              className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition ${
-                activeTab === 'devices'
-                  ? 'border-indigo-500 text-indigo-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span>Cihaz Eşle</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('about')}
-              className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 transition ${
-                activeTab === 'about'
-                  ? 'border-indigo-500 text-indigo-400'
-                  : 'border-transparent text-slate-400 hover:text-slate-200'
-              }`}
-            >
-              <Info className="h-3.5 w-3.5" />
-              <span>Hakkında</span>
-            </button>
+          <div role="tablist" className="flex flex-wrap gap-1.5">
+            {SETTINGS_TABS.map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === id}
+                onClick={() => setActiveTab(id)}
+                className={`${activeTab === id ? 'pill-primary' : 'pill-quiet'} !gap-1.5 !px-3.5 !py-1.5`}
+              >
+                <Icon className="h-4 w-4" />
+                <span>{label}</span>
+              </button>
+            ))}
           </div>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Tab 1: Voice & Audio Settings */}
+          {activeTab === 'overlay' && <OverlaySettings />}
+
           {activeTab === 'voice' && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+              <div className="text-[12px] font-semibold text-fg-mute mb-3">
                 Ses &amp; Donanım Ayarları
               </div>
 
               <div className="space-y-4">
                 {/* Microphone Selection & Test */}
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                <div className="rounded-xl border border-line bg-card p-4 space-y-3">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/20 text-accent-soft">
                       <Mic className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="text-sm font-semibold text-white">Giriş Cihazı (Mikrofon)</h3>
-                      <p className="text-xs text-slate-400">Sesli sohbette kullanılacak mikrofon</p>
+                      <p className="text-xs text-fg-mute">Sesli sohbette kullanılacak mikrofon</p>
                     </div>
                   </div>
 
                   <select
                     value={selectedInputId}
                     onChange={(e) => handleInputChange(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-lg bg-panel border border-line px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
                   >
                     {inputDevices.length === 0 ? (
                       <option value="">Varsayılan Sistem Mikrofonu</option>
@@ -500,11 +473,13 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                   </select>
 
                   {/* Mic Test Button & Level Meter */}
-                  <div className="pt-2 space-y-3 border-t border-slate-800/80">
+                  <div className="pt-2 space-y-3 border-t border-line">
                     <div className="flex items-center justify-between">
                       <div>
-                        <span className="text-xs font-semibold text-white">Mikrofon Testi &amp; Ses Yansıtma</span>
-                        <p className="text-[11px] text-slate-400">
+                        <span className="text-xs font-semibold text-white">
+                          Mikrofon Testi &amp; Ses Yansıtma
+                        </span>
+                        <p className="text-[12px] text-fg-mute">
                           Sesinizi konuşarak test edin ve gürültü engellemenin etkisini duyun
                         </p>
                       </div>
@@ -514,7 +489,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                         className={`flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold shadow-sm transition ${
                           isTestingMic
                             ? 'bg-rose-600 text-white hover:bg-rose-500 shadow-rose-600/20'
-                            : 'bg-indigo-600 text-white hover:bg-indigo-500 shadow-indigo-600/20'
+                            : 'bg-accent text-white hover:bg-accent-hi shadow-accent/20'
                         }`}
                       >
                         {isTestingMic ? (
@@ -533,14 +508,14 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
                     {/* Visual Live Volume Meter Bar */}
                     <div className="space-y-1">
-                      <div className="h-3 w-full bg-slate-800 rounded-full overflow-hidden border border-slate-700/50 p-0.5">
+                      <div className="h-3 w-full bg-raised rounded-full overflow-hidden border border-line p-0.5">
                         <div
                           className={`h-full rounded-full transition-all duration-75 ${
                             micLevel > 0.6
                               ? 'bg-rose-500'
                               : micLevel > 0.2
                                 ? 'bg-emerald-400 shadow-sm shadow-emerald-400/50'
-                                : 'bg-slate-600'
+                                : 'bg-raised-hi'
                           }`}
                           style={{ width: `${Math.min(100, Math.round(micLevel * 100))}%` }}
                         />
@@ -548,13 +523,16 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
 
                     {/* Loopback Toggle (Sesimi Bana Dinlet) */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/50 border border-slate-800/80 px-3 py-2">
+                    <div className="flex items-center justify-between rounded-lg bg-panel border border-line px-3 py-2">
                       <div className="flex items-center gap-2.5">
-                        <Headphones className="h-4 w-4 text-indigo-400" />
+                        <Headphones className="h-4 w-4 text-accent-soft" />
                         <div>
-                          <div className="text-xs font-medium text-slate-200">Sesimi Bana Yansıt (Kulaklıkta Dinle)</div>
-                          <div className="text-[10px] text-slate-400">
-                            Mikrofona konuştuğunuzda filtrelenmiş sesiniz anında kulaklığınıza yansıtılır
+                          <div className="text-xs font-medium text-fg">
+                            Sesimi Bana Yansıt (Kulaklıkta Dinle)
+                          </div>
+                          <div className="text-[11px] text-fg-mute">
+                            Mikrofona konuştuğunuzda filtrelenmiş sesiniz anında kulaklığınıza
+                            yansıtılır
                           </div>
                         </div>
                       </div>
@@ -562,7 +540,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                         type="button"
                         onClick={() => setLoopbackEnabled(!loopbackEnabled)}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          loopbackEnabled ? 'bg-indigo-600' : 'bg-slate-700'
+                          loopbackEnabled ? 'bg-accent' : 'bg-raised-hi'
                         }`}
                       >
                         <span
@@ -574,10 +552,13 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
 
                     {isTestingMic && (
-                      <div className="rounded-lg bg-emerald-950/30 border border-emerald-500/30 p-2.5 text-[11px] text-emerald-300 flex items-start gap-2">
+                      <div className="rounded-lg bg-emerald-950/30 border border-emerald-500/30 p-2.5 text-[12px] text-emerald-300 flex items-start gap-2">
                         <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse mt-1 shrink-0" />
                         <div>
-                          <strong>Canlı Ses Testi Aktif:</strong> {loopbackEnabled ? 'Mikrofona konuşun; arka plan uğultularının ve klavye seslerinin aşağıdaki filtreler tarafından nasıl kesildiğini kendi kulaklığınızdan dinleyebilirsiniz.' : 'Mikrofon seviyesi yeşil barda gösterilmektedir (ses yansıtma kapalı).'}
+                          <strong>Canlı Ses Testi Aktif:</strong>{' '}
+                          {loopbackEnabled
+                            ? 'Mikrofona konuşun; arka plan uğultularının ve klavye seslerinin aşağıdaki filtreler tarafından nasıl kesildiğini kendi kulaklığınızdan dinleyebilirsiniz.'
+                            : 'Mikrofon seviyesi yeşil barda gösterilmektedir (ses yansıtma kapalı).'}
                         </div>
                       </div>
                     )}
@@ -585,7 +566,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {/* Audio Processing & Noise Suppression */}
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                <div className="rounded-xl border border-line bg-card p-4 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600/20 text-emerald-400">
                       <Sparkles className="h-5 w-5" />
@@ -594,18 +575,16 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       <h3 className="text-sm font-semibold text-white">
                         Ses İşleme &amp; Gürültü Engelleme
                       </h3>
-                      <p className="text-xs text-slate-400">
-                        Arka plan gürültüsü ve yankı kontrolü
-                      </p>
+                      <p className="text-xs text-fg-mute">Arka plan gürültüsü ve yankı kontrolü</p>
                     </div>
                   </div>
 
                   <div className="space-y-3 pt-1">
                     {/* Noise Suppression Mode (AI / Standard / Off) */}
-                    <div className="rounded-lg bg-slate-900/60 border border-slate-800/80 p-3 space-y-2.5">
+                    <div className="rounded-lg bg-panel border border-line p-3 space-y-2.5">
                       <div>
                         <div className="text-xs font-semibold text-white">Gürültü Engelleme</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[12px] text-fg-mute">
                           {audioProcessing.noiseSuppressionMode === 'ai'
                             ? 'Yapay zeka (GTCRN) klavye, fan ve arka plan seslerini temizler.'
                             : audioProcessing.noiseSuppressionMode === 'standard'
@@ -631,8 +610,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                                 active
                                   ? opt.id === 'ai'
                                     ? 'border-emerald-500 bg-emerald-500/15 text-emerald-300'
-                                    : 'border-indigo-500 bg-indigo-500/15 text-indigo-300'
-                                  : 'border-slate-800 bg-slate-950/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                                    : 'border-accent bg-accent/15 text-accent-soft'
+                                  : 'border-line bg-card text-fg-mute hover:border-line hover:text-fg'
                               }`}
                             >
                               {opt.label}
@@ -643,12 +622,12 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
 
                     {/* Echo Cancellation */}
-                    <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
+                    <div className="flex items-center justify-between rounded-lg bg-panel border border-line p-3">
                       <div className="pr-4">
                         <div className="text-xs font-semibold text-white">
                           Yankı Engelleme (Echo Cancellation)
                         </div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[12px] text-fg-mute">
                           Hoparlörden çıkan sesin mikrofona geri sekmesini önler
                         </div>
                       </div>
@@ -656,7 +635,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                         type="button"
                         onClick={() => handleAudioProcessingToggle('echoCancellation')}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                          audioProcessing.echoCancellation ? 'bg-indigo-600' : 'bg-slate-700'
+                          audioProcessing.echoCancellation ? 'bg-accent' : 'bg-raised-hi'
                         }`}
                       >
                         <span
@@ -669,12 +648,12 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
                     {/* Auto Gain Control (only active when AI denoise is off) */}
                     {audioProcessing.noiseSuppressionMode !== 'ai' && (
-                      <div className="flex items-center justify-between rounded-lg bg-slate-900/60 border border-slate-800/80 p-3">
+                      <div className="flex items-center justify-between rounded-lg bg-panel border border-line p-3">
                         <div className="pr-4">
                           <div className="text-xs font-semibold text-white">
                             Otomatik Ses Dengeleme (AGC)
                           </div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[12px] text-fg-mute">
                             Mikrofon ses seviyesini otomatik dengeler
                           </div>
                         </div>
@@ -682,7 +661,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                           type="button"
                           onClick={() => handleAudioProcessingToggle('autoGainControl')}
                           className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                            audioProcessing.autoGainControl ? 'bg-indigo-600' : 'bg-slate-700'
+                            audioProcessing.autoGainControl ? 'bg-accent' : 'bg-raised-hi'
                           }`}
                         >
                           <span
@@ -697,7 +676,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {/* Output (Headphones / Speakers) & Volume */}
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+                <div className="rounded-xl border border-line bg-card p-4 space-y-3">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-purple-600/20 text-purple-400">
                       <Headphones className="h-5 w-5" />
@@ -706,14 +685,12 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       <h3 className="text-sm font-semibold text-white">
                         Çıkış (Hoparlör &amp; Kulaklık)
                       </h3>
-                      <p className="text-xs text-slate-400">
-                        Gelen seslerin çalınacağı çıkış düzeyi
-                      </p>
+                      <p className="text-xs text-fg-mute">Gelen seslerin çalınacağı çıkış düzeyi</p>
                     </div>
                     <button
                       type="button"
                       onClick={handleTestSound}
-                      className="flex items-center gap-1.5 rounded-md bg-slate-800 hover:bg-slate-700 px-3 py-1.5 text-xs font-semibold text-slate-200 transition"
+                      className="flex items-center gap-1.5 rounded-md bg-raised hover:bg-raised-hi px-3 py-1.5 text-xs font-semibold text-fg transition"
                       title="Hoparlörü test et"
                     >
                       <Play className="h-3 w-3 text-purple-400" />
@@ -724,7 +701,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                   <select
                     value={selectedOutputId}
                     onChange={(e) => handleOutputChange(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-slate-200 focus:border-indigo-500 focus:outline-none"
+                    className="w-full rounded-lg bg-panel border border-line px-3 py-2 text-xs text-fg focus:border-accent focus:outline-none"
                   >
                     {outputDevices.length === 0 ? (
                       <option value="">Varsayılan Sistem Hoparlörü</option>
@@ -739,11 +716,9 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
                   {/* Volume Slider */}
                   <div className="space-y-1 pt-1">
-                    <div className="flex justify-between text-xs text-slate-400">
+                    <div className="flex justify-between text-xs text-fg-mute">
                       <span>Ses Düzeyi</span>
-                      <span className="font-mono text-slate-200 font-semibold">
-                        {outputVolume}%
-                      </span>
+                      <span className="font-mono text-fg font-semibold">{outputVolume}%</span>
                     </div>
                     <input
                       type="range"
@@ -751,20 +726,20 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       max="100"
                       value={outputVolume}
                       onChange={(e) => handleVolumeChange(Number(e.target.value))}
-                      className="w-full accent-indigo-500 h-2 bg-slate-800 rounded-lg cursor-pointer"
+                      className="w-full accent-accent-hi h-2 bg-raised rounded-lg cursor-pointer"
                     />
                   </div>
                 </div>
 
                 {/* Voice Transmission Mode (VAD vs PTT) */}
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                <div className="rounded-xl border border-line bg-card p-4 space-y-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/20 text-accent-soft">
                       <Sliders className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="text-sm font-semibold text-white">Ses İletim Modu</h3>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-fg-mute">
                         Sesinizin kanala nasıl aktarılacağını seçin
                       </p>
                     </div>
@@ -779,12 +754,12 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       }}
                       className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${
                         inputMode === 'vad'
-                          ? 'border-indigo-500 bg-indigo-950/30 text-white shadow-sm shadow-indigo-500/10'
-                          : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-300'
+                          ? 'border-accent bg-accent/25 text-white shadow-sm shadow-accent/10'
+                          : 'border-line bg-panel text-fg-mute hover:border-line hover:text-fg-soft'
                       }`}
                     >
-                      <span className="text-xs font-bold">Ses Etkinliği (VAD)</span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-xs font-semibold">Ses Etkinliği (VAD)</span>
+                      <span className="text-[12px] text-fg-mute">
                         Konuştuğunuzda otomatik algılanır
                       </span>
                     </button>
@@ -797,46 +772,46 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       }}
                       className={`flex flex-col items-start gap-1 p-3 rounded-xl border text-left transition ${
                         inputMode === 'ptt'
-                          ? 'border-indigo-500 bg-indigo-950/30 text-white shadow-sm shadow-indigo-500/10'
-                          : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-300'
+                          ? 'border-accent bg-accent/25 text-white shadow-sm shadow-accent/10'
+                          : 'border-line bg-panel text-fg-mute hover:border-line hover:text-fg-soft'
                       }`}
                     >
-                      <span className="text-xs font-bold">Bas-Konuş (Push-to-Talk)</span>
-                      <span className="text-[11px] text-slate-400">
+                      <span className="text-xs font-semibold">Bas-Konuş (Push-to-Talk)</span>
+                      <span className="text-[12px] text-fg-mute">
                         Belirlenen tuşa basarak konuşun
                       </span>
                     </button>
                   </div>
 
                   {inputMode === 'ptt' && (
-                    <div className="pt-3 space-y-3 border-t border-slate-800/80 animate-in fade-in duration-150">
+                    <div className="pt-3 space-y-3 border-t border-line ">
                       {/* Keybinding recorder */}
                       <div className="flex items-center justify-between gap-4">
                         <div>
                           <div className="text-xs font-semibold text-white">Bas-Konuş Tuşu</div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="text-[12px] text-fg-mute">
                             Konuşmak için basılı tutacağınız tuş
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setIsRecordingPttKey(true)}
-                          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-mono font-bold transition border ${
+                          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-mono font-semibold transition border ${
                             isRecordingPttKey
                               ? 'border-amber-500 bg-amber-500/20 text-amber-300 animate-pulse'
-                              : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-indigo-500 hover:bg-slate-750'
+                              : 'border-line bg-raised text-fg hover:border-accent hover:bg-slate-750'
                           }`}
                         >
-                          <Keyboard className="h-3.5 w-3.5 text-indigo-400" />
+                          <Keyboard className="h-3.5 w-3.5 text-accent-soft" />
                           <span>{isRecordingPttKey ? 'Bir tuşa basın...' : pttKeyDisplay}</span>
                         </button>
                       </div>
 
                       {/* Release delay */}
                       <div className="space-y-1 pt-1">
-                        <div className="flex justify-between text-xs text-slate-400">
+                        <div className="flex justify-between text-xs text-fg-mute">
                           <span>Bırakma Gecikmesi</span>
-                          <span className="font-mono text-slate-200 font-semibold">
+                          <span className="font-mono text-fg font-semibold">
                             {pttReleaseDelay} ms
                           </span>
                         </div>
@@ -847,9 +822,9 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                           step="50"
                           value={pttReleaseDelay}
                           onChange={(e) => setPttReleaseDelay(Number(e.target.value))}
-                          className="w-full accent-indigo-500 h-2 bg-slate-800 rounded-lg cursor-pointer"
+                          className="w-full accent-accent-hi h-2 bg-raised rounded-lg cursor-pointer"
                         />
-                        <p className="text-[10px] text-slate-500">
+                        <p className="text-[11px] text-fg-faint">
                           Tuşu bıraktıktan sonra sesinizin ani kesilmemesi için beklenen süre.
                         </p>
                       </div>
@@ -858,14 +833,14 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {/* Camera & Video Settings */}
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-4">
+                <div className="rounded-xl border border-line bg-card p-4 space-y-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600/20 text-emerald-400">
                       <Video className="h-5 w-5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="text-sm font-semibold text-white">Kamera &amp; Video</h3>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-fg-mute">
                         Kamera aygıtını seçin ve canlı ayna görüntünüzü test edin
                       </p>
                     </div>
@@ -873,16 +848,16 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
                   {/* Webcam Selector */}
                   <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-slate-300">Kamera Aygıtı</label>
+                    <label className="text-xs font-medium text-fg-soft">Kamera Aygıtı</label>
                     {videoDevices.length === 0 ? (
-                      <div className="rounded-lg bg-slate-900 border border-slate-800 px-3 py-2 text-xs text-slate-500 italic">
+                      <div className="rounded-lg bg-panel border border-line px-3 py-2 text-xs text-fg-faint italic">
                         Algılanan kamera bulunamadı
                       </div>
                     ) : (
                       <select
                         value={selectedVideoId}
                         onChange={(e) => void handleVideoDeviceChange(e.target.value)}
-                        className="w-full rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-slate-200 focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-lg bg-panel border border-line px-3 py-2 text-xs text-fg focus:border-emerald-500 focus:outline-none"
                       >
                         {videoDevices.map((dev, idx) => (
                           <option key={dev.deviceId || idx} value={dev.deviceId}>
@@ -896,7 +871,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                   {/* Camera Test Section */}
                   <div className="space-y-2 pt-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-medium text-slate-300">
+                      <span className="text-xs font-medium text-fg-soft">
                         Kamera Önizleme &amp; Ayna Testi
                       </span>
                       <button
@@ -923,7 +898,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
 
                     {isTestingCamera ? (
-                      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-slate-900 border border-emerald-500/50 shadow-inner flex items-center justify-center">
+                      <div className="relative aspect-video w-full rounded-xl overflow-hidden bg-panel border border-emerald-500/50 shadow-inner flex items-center justify-center">
                         <video
                           ref={testVideoRef}
                           autoPlay
@@ -931,13 +906,13 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                           muted
                           className="w-full h-full object-cover -scale-x-100"
                         />
-                        <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-slate-950/80 backdrop-blur px-2 py-0.5 rounded-md border border-emerald-500/30 text-[11px] font-medium text-emerald-400">
+                        <div className="absolute top-2 left-2 flex items-center gap-1.5 bg-ink px-2 py-0.5 rounded-md border border-emerald-500/30 text-[12px] font-medium text-emerald-400">
                           <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
                           <span>Canlı Önizleme (480p24)</span>
                         </div>
                       </div>
                     ) : (
-                      <div className="rounded-lg border border-dashed border-slate-800 bg-slate-900/40 p-4 text-center text-xs text-slate-500">
+                      <div className="rounded-lg border border-dashed border-line bg-panel p-4 text-center text-xs text-fg-faint">
                         Görüntünüzü kontrol etmek için yukarıdaki &quot;Kamerayı Test Et&quot;
                         düğmesine tıklayın.
                       </div>
@@ -951,22 +926,24 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
           {/* Tab 2: Notification & Preferences */}
           {activeTab === 'notifications' && (
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-3">
+              <div className="text-[12px] font-semibold text-fg-mute mb-3">
                 Bildirim &amp; Tercihler
               </div>
 
               <div className="space-y-3">
                 {/* Auto-Start Toggle */}
-                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                <div className="flex items-center justify-between rounded-xl border border-line bg-card p-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-600/20 text-sky-400">
                       <Laptop className="h-5 w-5" />
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-white">
-                        {appInfo?.platform === 'linux' ? 'Sistemle Birlikte Başlat' : 'Windows ile Birlikte Başlat'}
+                        {appInfo?.platform === 'linux'
+                          ? 'Sistemle Birlikte Başlat'
+                          : 'Windows ile Birlikte Başlat'}
                       </h3>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-fg-mute">
                         Bilgisayar açıldığında Echo otomatik başlasın
                       </p>
                     </div>
@@ -974,7 +951,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                   <button
                     onClick={handleToggleAutoStart}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      autoStartEnabled ? 'bg-indigo-600' : 'bg-slate-700'
+                      autoStartEnabled ? 'bg-accent' : 'bg-raised-hi'
                     }`}
                   >
                     <span
@@ -986,20 +963,20 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {/* Sound Toggle */}
-                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                <div className="flex items-center justify-between rounded-xl border border-line bg-card p-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600/20 text-indigo-400">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent/20 text-accent-soft">
                       <Volume2 className="h-5 w-5" />
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-white">Bildirim Sesleri</h3>
-                      <p className="text-xs text-slate-400">Gelen mesajlar için sesli uyarı çal</p>
+                      <p className="text-xs text-fg-mute">Gelen mesajlar için sesli uyarı çal</p>
                     </div>
                   </div>
                   <button
                     onClick={handleToggleSound}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      soundEnabled ? 'bg-indigo-600' : 'bg-slate-700'
+                      soundEnabled ? 'bg-accent' : 'bg-raised-hi'
                     }`}
                   >
                     <span
@@ -1011,20 +988,20 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {/* Desktop Notification Toggle */}
-                <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                <div className="flex items-center justify-between rounded-xl border border-line bg-card p-4">
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600/20 text-emerald-400">
                       <Bell className="h-5 w-5" />
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-white">Masaüstü Bildirimleri</h3>
-                      <p className="text-xs text-slate-400">Sistem bildirimleri gönder</p>
+                      <p className="text-xs text-fg-mute">Sistem bildirimleri gönder</p>
                     </div>
                   </div>
                   <button
                     onClick={handleToggleNotif}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                      notifEnabled ? 'bg-indigo-600' : 'bg-slate-700'
+                      notifEnabled ? 'bg-accent' : 'bg-raised-hi'
                     }`}
                   >
                     <span
@@ -1036,10 +1013,10 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {/* Privacy Note */}
-                <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/30 p-4 text-xs text-slate-400">
-                  <Shield className="h-5 w-5 text-indigo-400 flex-shrink-0 mt-0.5" />
+                <div className="flex items-start gap-3 rounded-xl border border-line bg-card p-4 text-xs text-fg-mute">
+                  <Shield className="h-5 w-5 text-accent-soft flex-shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-semibold text-slate-300">
+                    <span className="font-semibold text-fg-soft">
                       Gizlilik &amp; Sistem Tepsisi:{' '}
                     </span>
                     Pencereyi kapattığınızda Echo arka planda sistem tepsisinde çalışmaya devam eder
@@ -1052,25 +1029,25 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
           {/* Tab 3: About Echo */}
           {activeTab === 'about' && (
-            <div className="space-y-5 animate-in fade-in duration-150">
+            <div className="space-y-5 ">
               {/* Hero Banner */}
-              <div className="relative overflow-hidden rounded-2xl border border-indigo-500/25 bg-gradient-to-br from-indigo-950/50 via-slate-900 to-slate-950 p-5 shadow-lg">
+              <div className="relative overflow-hidden rounded-2xl border border-accent/25 bg-gradient-to-br from-accent/25 via-panel to-ink p-5 shadow-lg">
                 <div className="relative z-10 flex items-center gap-4">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white shadow-xl shadow-indigo-600/30 ring-2 ring-indigo-400/20">
+                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent to-violet-500 text-white shadow-xl shadow-accent/30 ring-2 ring-accent/20">
                     <Sparkles className="h-7 w-7" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <h3 className="text-lg font-black tracking-tight text-white">Echo</h3>
-                      <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-xs font-mono font-bold text-indigo-300 border border-indigo-500/30">
+                      <h3 className="text-lg font-semibold tracking-tight text-white">Echo</h3>
+                      <span className="rounded-full bg-accent/20 px-2 py-0.5 text-xs font-mono font-semibold text-accent-soft border border-accent/30">
                         v{appInfo?.appVersion || '0.1.0'}
                       </span>
-                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                         Canlı
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mt-1 line-clamp-2">
+                    <p className="text-xs text-fg-mute mt-1 line-clamp-2">
                       Güvenli, hafif, modern ve P2P mesh mimarili yeni nesil sesli/yazılı iletişim
                       platformu.
                     </p>
@@ -1080,27 +1057,27 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
               {/* Version & Environment Details */}
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+                <div className="text-[12px] font-semibold text-fg-mute mb-2.5">
                   Sürüm &amp; Çalışma Ortamı
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-                    <div className="text-[10px] font-medium text-slate-400 flex items-center gap-1.5">
-                      <Layers className="h-3 w-3 text-indigo-400" />
+                  <div className="rounded-xl border border-line bg-card p-3 space-y-1">
+                    <div className="text-[11px] font-medium text-fg-mute flex items-center gap-1.5">
+                      <Layers className="h-3 w-3 text-accent-soft" />
                       <span>Protokol Sürümü</span>
                     </div>
-                    <div className="font-mono text-xs font-bold text-white">
+                    <div className="font-mono text-xs font-semibold text-white">
                       Echo Protocol v{appInfo?.protocolVersion || 1}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-                    <div className="text-[10px] font-medium text-slate-400 flex items-center gap-1.5">
+                  <div className="rounded-xl border border-line bg-card p-3 space-y-1">
+                    <div className="text-[11px] font-medium text-fg-mute flex items-center gap-1.5">
                       <Cpu className="h-3 w-3 text-emerald-400" />
                       <span>İşletim Sistemi &amp; Mimari</span>
                     </div>
-                    <div className="font-mono text-xs font-bold text-white">
+                    <div className="font-mono text-xs font-semibold text-white">
                       {appInfo?.platform === 'win32'
                         ? 'Windows'
                         : appInfo?.platform === 'linux'
@@ -1110,18 +1087,18 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-                    <div className="text-[10px] font-medium text-slate-400">Electron Çekirdeği</div>
-                    <div className="font-mono text-xs font-bold text-slate-200">
+                  <div className="rounded-xl border border-line bg-card p-3 space-y-1">
+                    <div className="text-[11px] font-medium text-fg-mute">Electron Çekirdeği</div>
+                    <div className="font-mono text-xs font-semibold text-fg">
                       v{appInfo?.electronVersion || '34.x'}
                     </div>
                   </div>
 
-                  <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-3 space-y-1">
-                    <div className="text-[10px] font-medium text-slate-400">
+                  <div className="rounded-xl border border-line bg-card p-3 space-y-1">
+                    <div className="text-[11px] font-medium text-fg-mute">
                       Chromium &amp; Node.js
                     </div>
-                    <div className="font-mono text-xs font-bold text-slate-200 truncate">
+                    <div className="font-mono text-xs font-semibold text-fg truncate">
                       Chrome {appInfo?.chromeVersion?.split('.')[0] || '132'} / Node{' '}
                       {appInfo?.nodeVersion || '20.x'}
                     </div>
@@ -1131,46 +1108,46 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
               {/* Architectural Principles */}
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+                <div className="text-[12px] font-semibold text-fg-mute mb-2.5">
                   Mimari &amp; Güvenlik
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                  <div className="flex items-start gap-2.5 rounded-xl border border-line bg-card p-3">
                     <ShieldCheck className="h-4 w-4 text-emerald-400 flex-shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-slate-200">Ed25519 Kimlik</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="font-semibold text-fg">Ed25519 Kimlik</div>
+                      <div className="text-[12px] text-fg-mute mt-0.5">
                         Şifre yok, cihazda şifrelenen özel anahtar.
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
-                    <Radio className="h-4 w-4 text-indigo-400 flex-shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2.5 rounded-xl border border-line bg-card p-3">
+                    <Radio className="h-4 w-4 text-accent-soft flex-shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-slate-200">P2P WebRTC Mesh</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="font-semibold text-fg">P2P WebRTC Mesh</div>
+                      <div className="text-[12px] text-fg-mute mt-0.5">
                         Eşler arası doğrudan şifreli ses &amp; görüntü.
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                  <div className="flex items-start gap-2.5 rounded-xl border border-line bg-card p-3">
                     <CheckCircle2 className="h-4 w-4 text-sky-400 flex-shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-slate-200">Sıfır Telemetri</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="font-semibold text-fg">Sıfır Telemetri</div>
+                      <div className="text-[12px] text-fg-mute mt-0.5">
                         Hiçbir kullanıcı takibi ve reklam içermez.
                       </div>
                     </div>
                   </div>
 
-                  <div className="flex items-start gap-2.5 rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+                  <div className="flex items-start gap-2.5 rounded-xl border border-line bg-card p-3">
                     <Layers className="h-4 w-4 text-purple-400 flex-shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-slate-200">Cloudflare DO</div>
-                      <div className="text-[11px] text-slate-400 mt-0.5">
+                      <div className="font-semibold text-fg">Cloudflare DO</div>
+                      <div className="text-[12px] text-fg-mute mt-0.5">
                         Sunucusuz SQLite &amp; WebSocket Hibernation.
                       </div>
                     </div>
@@ -1179,17 +1156,17 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
               </div>
 
               {/* Updates Section */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-3">
+              <div className="rounded-xl border border-line bg-card p-4 space-y-3">
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <h4 className="text-sm font-semibold text-white">Yazılım Güncellemeleri</h4>
-                    <p className="text-xs text-slate-400">Otomatik arka plan güncellemeleri</p>
+                    <p className="text-xs text-fg-mute">Otomatik arka plan güncellemeleri</p>
                   </div>
                   <button
                     type="button"
                     disabled={isCheckingUpdate}
                     onClick={handleCheckUpdates}
-                    className="flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white transition"
+                    className="flex items-center gap-1.5 rounded-full bg-accent hover:bg-accent-hi disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-white transition"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`}
@@ -1199,22 +1176,20 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </div>
 
                 {updateStatus && (
-                  <div className="rounded-lg bg-slate-900 border border-slate-800 p-2.5 text-xs text-slate-300 flex items-center gap-2">
-                    <Info className="h-4 w-4 text-indigo-400 flex-shrink-0" />
+                  <div className="rounded-lg bg-panel border border-line p-2.5 text-xs text-fg-soft flex items-center gap-2">
+                    <Info className="h-4 w-4 text-accent-soft flex-shrink-0" />
                     <span>{updateStatus}</span>
                   </div>
                 )}
               </div>
 
               {/* Open Source & Links Footer */}
-              <div className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-950/40 px-4 py-3 text-xs">
-                <div className="text-slate-400">
-                  Echo açık kaynaklı bir yazılımdır (MIT Lisansı).
-                </div>
+              <div className="flex items-center justify-between rounded-xl border border-line bg-card px-4 py-3 text-xs">
+                <div className="text-fg-mute">Echo açık kaynaklı bir yazılımdır (MIT Lisansı).</div>
                 <button
                   type="button"
                   onClick={handleOpenGithub}
-                  className="flex items-center gap-1 text-indigo-400 hover:text-indigo-300 transition font-medium"
+                  className="flex items-center gap-1 text-accent-soft hover:text-accent-soft transition font-medium"
                 >
                   <span>GitHub</span>
                   <ExternalLink className="h-3 w-3" />
@@ -1225,13 +1200,14 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
           {/* Tab 3: Devices & Linking */}
           {activeTab === 'devices' && (
-            <div className="space-y-6 animate-in fade-in duration-150">
+            <div className="space-y-6 ">
               <div>
-                <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <div className="text-[12px] font-semibold text-fg-mute mb-1">
                   Cihaz Eşleme &amp; Oturum Aktarımı
                 </div>
-                <p className="text-xs text-slate-400">
-                  Echo&apos;yu başka bir bilgisayarda veya telefonda aynı hesabınızla kullanmak için diğer cihazın ekranındaki kodu girin.
+                <p className="text-xs text-fg-mute">
+                  Echo&apos;yu başka bir bilgisayarda veya telefonda aynı hesabınızla kullanmak için
+                  diğer cihazın ekranındaki kodu girin.
                 </p>
               </div>
 
@@ -1254,14 +1230,17 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
               {!claimData ? (
                 /* Step 1: Enter Code */
-                <form onSubmit={handleClaimSubmit} className="rounded-xl border border-slate-800 bg-slate-950/60 p-5 space-y-4">
+                <form
+                  onSubmit={handleClaimSubmit}
+                  className="rounded-xl border border-line bg-card p-5 space-y-4"
+                >
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/20">
+                    <div className="p-2.5 rounded-xl bg-accent/20 text-accent-soft border border-accent/20">
                       <KeyRound className="h-5 w-5" />
                     </div>
                     <div>
                       <h4 className="text-sm font-semibold text-white">Yeni Cihaz Kodu</h4>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-xs text-fg-mute">
                         Diğer cihazın açılış ekranındaki 6 haneli kodu yazın (örn: 849-213)
                       </p>
                     </div>
@@ -1274,14 +1253,14 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       onChange={(e) => setDeviceLinkCode(e.target.value)}
                       placeholder="Örn: 849-213"
                       maxLength={10}
-                      className="w-full text-center tracking-widest font-mono text-lg font-bold rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-white placeholder-slate-600 focus:border-indigo-500 focus:outline-none"
+                      className="w-full text-center tracking-widest font-mono text-lg font-semibold rounded-xl border border-line bg-panel px-4 py-3 text-white placeholder-fg-faint focus:border-accent focus:outline-none"
                     />
                   </div>
 
                   <button
                     type="submit"
                     disabled={claimLoading || !deviceLinkCode.trim()}
-                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-xs font-semibold text-white transition"
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-accent hover:bg-accent-hi disabled:opacity-50 py-2.5 text-xs font-semibold text-white transition"
                   >
                     {claimLoading ? (
                       <>
@@ -1298,43 +1277,48 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 </form>
               ) : (
                 /* Step 2: Confirm & Approve Device */
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 space-y-4 animate-in fade-in duration-150">
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 space-y-4 ">
                   <div className="flex items-start gap-3">
                     <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/30">
                       <ShieldAlert className="h-6 w-6" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-white">Yeni Cihaz Giriş İsteği</h4>
+                      <h4 className="text-sm font-semibold text-white">Yeni Cihaz Giriş İsteği</h4>
                       <p className="text-xs text-amber-200 mt-1">
                         Aşağıdaki cihaz bu hesabınıza giriş yapmak istiyor. İzin verilsin mi?
                       </p>
                     </div>
                   </div>
 
-                  <div className="rounded-lg bg-slate-950/80 border border-slate-800 p-3 space-y-2 text-xs">
+                  <div className="rounded-lg bg-ink border border-line p-3 space-y-2 text-xs">
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Hedef Cihaz:</span>
+                      <span className="text-fg-mute">Hedef Cihaz:</span>
                       <span className="text-white font-medium">{claimData.targetDeviceInfo}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Eşleme Kodu:</span>
-                      <span className="text-indigo-400 font-mono font-bold">{deviceLinkCode}</span>
+                      <span className="text-fg-mute">Eşleme Kodu:</span>
+                      <span className="text-accent-soft font-mono font-semibold">
+                        {deviceLinkCode}
+                      </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-400">Aktarılacak Profil:</span>
-                      <span className="text-emerald-400 font-semibold">{identity?.displayName} ({identity?.userId.slice(0, 8)}...)</span>
+                      <span className="text-fg-mute">Aktarılacak Profil:</span>
+                      <span className="text-emerald-400 font-semibold">
+                        {identity?.displayName} ({identity?.userId.slice(0, 8)}...)
+                      </span>
                     </div>
                   </div>
 
-                  <div className="text-[11px] text-amber-300/80 leading-relaxed">
-                    ⚠️ <strong>Önemli:</strong> İzin verdiğinizde hesabınızın şifreli anahtarı aktarılacak ve her iki cihaz da aynı hesaba sahip olacaktır.
+                  <div className="text-[12px] text-amber-300/80 leading-relaxed">
+                    ⚠️ <strong>Önemli:</strong> İzin verdiğinizde hesabınızın şifreli anahtarı
+                    aktarılacak ve her iki cihaz da aynı hesaba sahip olacaktır.
                   </div>
 
                   <div className="flex items-center gap-3 pt-2">
                     <button
                       type="button"
                       onClick={() => void handleRejectLink()}
-                      className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+                      className="flex-1 py-2 rounded-xl bg-raised hover:bg-raised-hi text-fg-soft text-xs font-semibold transition"
                     >
                       Reddet
                     </button>
@@ -1342,7 +1326,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       type="button"
                       disabled={approveLoading}
                       onClick={() => void handleApproveLink()}
-                      className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold transition shadow-lg shadow-emerald-900/30"
+                      className="flex-1 flex items-center justify-center gap-2 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow-lg shadow-emerald-900/30"
                     >
                       {approveLoading ? (
                         <>
@@ -1361,13 +1345,15 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
               )}
 
               {/* Security info box */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-xs text-slate-400 space-y-2">
-                <div className="font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Shield className="h-4 w-4 text-indigo-400" />
+              <div className="rounded-xl border border-line bg-card p-4 text-xs text-fg-mute space-y-2">
+                <div className="font-semibold text-fg-soft flex items-center gap-1.5">
+                  <Shield className="h-4 w-4 text-accent-soft" />
                   <span>Uçtan Uca Şifreli Güvenlik (E2EE)</span>
                 </div>
-                <p className="leading-relaxed text-[11px]">
-                  Kimlik aktarımı Diffie-Hellman (X25519) ve AES-256-GCM ile tamamen cihazlarınız arasında şifreli gerçekleşir. Özel anahtarınız sunucuya asla düz metin olarak iletilmez.
+                <p className="leading-relaxed text-[12px]">
+                  Kimlik aktarımı Diffie-Hellman (X25519) ve AES-256-GCM ile tamamen cihazlarınız
+                  arasında şifreli gerçekleşir. Özel anahtarınız sunucuya asla düz metin olarak
+                  iletilmez.
                 </p>
               </div>
             </div>
@@ -1375,10 +1361,10 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
         </div>
 
         {/* Footer */}
-        <div className="flex justify-end border-t border-slate-800 bg-slate-950/60 px-6 py-3">
+        <div className="flex justify-end border-t border-line bg-card px-6 py-3">
           <button
             onClick={onClose}
-            className="rounded-lg bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition"
+            className="rounded-full bg-accent px-5 py-2 text-xs font-semibold text-white hover:bg-accent-hi transition"
           >
             Tamam
           </button>

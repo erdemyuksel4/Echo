@@ -2,10 +2,64 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body, #root {
+html,
+body,
+#root {
   height: 100%;
   margin: 0;
   padding: 0;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  /* The window has no background of its own: the desktop shows between the panels. */
+  background: transparent;
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #53565f transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #b3c0f5;
+  outline-offset: 2px;
+}
+
+@layer components {
+  .panel {
+    @apply overflow-hidden rounded-3xl bg-panel shadow-panel;
+  }
+  .panel-header {
+    @apply flex h-16 shrink-0 select-none items-center justify-between gap-3 bg-ink px-5;
+  }
+  .panel-title {
+    @apply truncate text-lg font-semibold text-white;
+  }
+  .icon-button {
+    @apply flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card text-fg-soft transition-colors hover:bg-raised hover:text-white;
+  }
+  .pill {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-40;
+  }
+  .pill-primary {
+    @apply pill bg-accent text-white hover:bg-accent-hi;
+  }
+  .pill-quiet {
+    @apply pill bg-card text-fg-soft hover:bg-raised hover:text-white;
+  }
+  .count-badge {
+    @apply inline-flex min-w-[20px] shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-[12px] font-bold leading-5 text-white;
+  }
+  .section-label {
+    @apply text-[12px] font-semibold text-fg-mute;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

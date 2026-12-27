@@ -1,5 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Maximize2, Minimize2, Volume2, VolumeX, X, Radio, Loader2, Circle, Square, Pen, MousePointer2 } from 'lucide-react';
+import {
+  Maximize2,
+  Minimize2,
+  Volume2,
+  VolumeX,
+  X,
+  Radio,
+  Loader2,
+  Circle,
+  Square,
+  Pen,
+  MousePointer2,
+} from 'lucide-react';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useRecordingStore, formatRecordingDuration } from '../stores/useRecordingStore';
 import { useAnnotationStore } from '../stores/useAnnotationStore';
@@ -97,27 +109,32 @@ export const ScreenShareViewer: React.FC = () => {
     <div
       ref={containerRef}
       onMouseMove={handleMouseMove}
-      className={`fixed inset-0 z-50 flex flex-col bg-slate-950/95 backdrop-blur-md select-none ${
+      className={`fixed inset-0 z-50 flex flex-col bg-black/60 select-none ${
         isFullscreen ? 'p-0' : 'p-4 sm:p-8'
       }`}
     >
       <div
         className={`relative flex flex-1 flex-col overflow-hidden bg-black ${
-          isFullscreen ? 'rounded-none' : 'rounded-2xl border border-slate-800 shadow-2xl'
+          isFullscreen ? 'rounded-none' : 'rounded-3xl shadow-panel'
         }`}
       >
         {/* Stream Video Element */}
         <div className="relative flex-1 flex items-center justify-center overflow-hidden">
           {viewingShare.isLoading ? (
-            <div className="flex flex-col items-center justify-center gap-3 text-slate-400">
-              <Loader2 className="h-10 w-10 animate-spin text-indigo-500" />
+            <div className="flex flex-col items-center justify-center gap-3 text-fg-mute">
+              <Loader2 className="h-10 w-10 animate-spin text-accent-soft" />
               <span className="text-sm font-medium">
                 {viewingShare.displayName} kullanıcısının yayınına bağlanılıyor...
               </span>
             </div>
           ) : (
             <>
-              <video ref={attachVideo} autoPlay playsInline className="h-full w-full object-contain" />
+              <video
+                ref={attachVideo}
+                autoPlay
+                playsInline
+                className="h-full w-full object-contain"
+              />
               <ScreenAnnotationOverlay
                 channelId={useScreenShareStore.getState().activeShares[0]?.channelId || ''}
                 streamUserId={viewingShare.userId}
@@ -139,30 +156,30 @@ export const ScreenShareViewer: React.FC = () => {
           }`}
         >
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5 rounded-md bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white shadow">
+            <div className="flex items-center gap-1.5 rounded-full bg-rose-600 px-2 py-0.5 text-[12px] font-semibold text-white shadow">
               <Radio className="h-3 w-3 animate-pulse" />
               <span>CANLI</span>
             </div>
             {isThisRecording && (
-              <div className="flex items-center gap-1.5 rounded-md bg-rose-700/90 text-white px-2.5 py-0.5 text-[11px] font-mono font-bold shadow border border-rose-500 animate-pulse">
+              <div className="flex items-center gap-1.5 rounded-md bg-rose-700/90 text-white px-2.5 py-0.5 text-[12px] font-mono font-semibold shadow border border-rose-500 animate-pulse">
                 <span className="h-2 w-2 rounded-full bg-white" />
                 <span>REC {formatRecordingDuration(durationSeconds)}</span>
               </div>
             )}
-            <span className="text-sm font-bold text-white drop-shadow">
+            <span className="text-sm font-semibold text-white drop-shadow">
               {viewingShare.displayName}
             </span>
           </div>
 
           <div className="flex items-center gap-3">
             {/* Screen Stream Recording Button */}
-            {viewingShare.stream && (
-              isThisRecording ? (
+            {viewingShare.stream &&
+              (isThisRecording ? (
                 <button
                   type="button"
                   disabled={isSaving}
                   onClick={() => void screenRecorderService.stopRecording()}
-                  className="flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 text-xs font-semibold shadow transition cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 text-xs font-semibold shadow transition cursor-pointer"
                   title="Kaydı Durdur ve Bilgisayarına Kaydet"
                 >
                   {isSaving ? (
@@ -170,21 +187,33 @@ export const ScreenShareViewer: React.FC = () => {
                   ) : (
                     <Square className="h-4 w-4 fill-current" />
                   )}
-                  <span>{isSaving ? 'Kaydediliyor...' : `Kaydı Bitir (${formatRecordingDuration(durationSeconds)})`}</span>
+                  <span>
+                    {isSaving
+                      ? 'Kaydediliyor...'
+                      : `Kaydı Bitir (${formatRecordingDuration(durationSeconds)})`}
+                  </span>
                 </button>
               ) : (
                 <button
                   type="button"
                   disabled={isRecording}
-                  onClick={() => screenRecorderService.startRecording(viewingShare.stream!, viewingShare.displayName)}
-                  className="flex items-center gap-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white px-3 py-1.5 text-xs font-semibold border border-slate-700/60 shadow transition disabled:opacity-40 cursor-pointer"
-                  title={isRecording ? 'Şu anda başka bir kayıt yapılıyor' : 'Bu yayını bilgisayarına kaydet (.webm)'}
+                  onClick={() =>
+                    screenRecorderService.startRecording(
+                      viewingShare.stream!,
+                      viewingShare.displayName,
+                    )
+                  }
+                  className="flex items-center gap-1.5 rounded-xl bg-panel hover:bg-raised text-fg hover:text-white px-3 py-1.5 text-xs font-semibold border border-line shadow transition disabled:opacity-40 cursor-pointer"
+                  title={
+                    isRecording
+                      ? 'Şu anda başka bir kayıt yapılıyor'
+                      : 'Bu yayını bilgisayarına kaydet (.webm)'
+                  }
                 >
                   <Circle className="h-3.5 w-3.5 text-rose-500 fill-rose-500" />
                   <span>Kaydet</span>
                 </button>
-              )
-            )}
+              ))}
 
             {/* Screen Annotation / Drawing Tool Toggle */}
             {viewingShare.stream && (
@@ -193,8 +222,8 @@ export const ScreenShareViewer: React.FC = () => {
                 onClick={() => useAnnotationStore.getState().toggleDrawingOpen()}
                 className={`flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold border shadow transition cursor-pointer ${
                   isDrawingOpen
-                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-indigo-500/20'
-                    : 'bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white border-slate-700/60'
+                    ? 'bg-accent text-white border-accent shadow-accent/20'
+                    : 'bg-panel hover:bg-raised text-fg hover:text-white border-line'
                 }`}
                 title={isDrawingOpen ? 'Çizim Aracını Kapat' : 'Ekrana Çizim Yap'}
               >
@@ -204,8 +233,8 @@ export const ScreenShareViewer: React.FC = () => {
             )}
 
             {/* Remote Control Button for Viewers */}
-            {viewingShare.stream && (
-              isControllingThis ? (
+            {viewingShare.stream &&
+              (isControllingThis ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -213,7 +242,7 @@ export const ScreenShareViewer: React.FC = () => {
                     wsService.sendRemoteControlStop(chId, viewingShare.userId);
                     useRemoteControlStore.getState().reset();
                   }}
-                  className="flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 text-xs font-semibold shadow transition cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 text-xs font-semibold shadow transition cursor-pointer"
                   title="Uzaktan Kontrolü Bırak (veya ESC)"
                 >
                   <MousePointer2 className="h-4 w-4" />
@@ -226,27 +255,26 @@ export const ScreenShareViewer: React.FC = () => {
                     const chId = useScreenShareStore.getState().activeShares[0]?.channelId || '';
                     wsService.sendRemoteControlRequest(chId, viewingShare.userId);
                   }}
-                  className="flex items-center gap-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white px-3 py-1.5 text-xs font-semibold border border-slate-700/60 shadow transition cursor-pointer"
+                  className="flex items-center gap-1.5 rounded-xl bg-panel hover:bg-raised text-fg hover:text-white px-3 py-1.5 text-xs font-semibold border border-line shadow transition cursor-pointer"
                   title="Yayıncının bilgisayarını kontrol etmek için izin iste"
                 >
-                  <MousePointer2 className="h-4 w-4 text-indigo-400" />
+                  <MousePointer2 className="h-4 w-4 text-accent-soft" />
                   <span>Kontrol İste</span>
                 </button>
-              )
-            )}
+              ))}
 
             {/* Audio Volume Slider */}
-            <div className="flex items-center gap-2 rounded-xl bg-slate-900/80 backdrop-blur px-3 py-1.5 border border-slate-700/60 shadow">
+            <div className="flex items-center gap-2 rounded-xl bg-panel px-3 py-1.5 border border-line shadow">
               <button
                 type="button"
                 onClick={() => setIsViewerMuted(!isViewerMuted)}
-                className="text-slate-300 hover:text-white transition"
+                className="text-fg-soft hover:text-white transition"
                 title={isViewerMuted ? 'Yayın Sesini Aç' : 'Yayın Sesini Sustur'}
               >
                 {isViewerMuted || viewerVolume === 0 ? (
                   <VolumeX className="h-4 w-4 text-rose-400" />
                 ) : (
-                  <Volume2 className="h-4 w-4 text-slate-200" />
+                  <Volume2 className="h-4 w-4 text-fg" />
                 )}
               </button>
               <input
@@ -259,12 +287,12 @@ export const ScreenShareViewer: React.FC = () => {
                   setViewerVolume(parseFloat(e.target.value));
                   if (isViewerMuted) setIsViewerMuted(false);
                 }}
-                className="w-20 accent-indigo-500 cursor-pointer"
+                className="w-20 accent-accent-hi cursor-pointer"
                 title={`Yayın Sesi: %${Math.round((isViewerMuted ? 0 : viewerVolume) * 100)}`}
               />
               {isDucked && (
                 <span
-                  className="text-[10px] font-bold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 rounded animate-pulse"
+                  className="text-[11px] font-semibold text-amber-300 bg-amber-500/20 border border-amber-500/40 px-1.5 py-0.5 rounded animate-pulse"
                   title="Konuştuğunuz için sesiniz yayından yankılanmasın diye yayın sesi otomatik olarak kısıldı"
                 >
                   Yankı Koruması
@@ -275,7 +303,7 @@ export const ScreenShareViewer: React.FC = () => {
             {/* Fullscreen Toggle */}
             <button
               onClick={toggleFullscreen}
-              className="rounded-xl bg-slate-900/80 backdrop-blur p-2 text-slate-300 hover:text-white border border-slate-700/60 shadow transition"
+              className="rounded-xl bg-panel p-2 text-fg-soft hover:text-white border border-line shadow transition"
               title={isFullscreen ? 'Tam Ekrandan Çık' : 'Tam Ekran'}
             >
               {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
@@ -284,7 +312,7 @@ export const ScreenShareViewer: React.FC = () => {
             {/* Close / Leave Stream Button */}
             <button
               onClick={closeModalViewer}
-              className="rounded-xl bg-slate-800/80 backdrop-blur p-2 text-slate-300 hover:text-white border border-slate-700/60 shadow transition"
+              className="rounded-xl bg-card p-2 text-fg-soft hover:text-white border border-line shadow transition"
               title="Pencereyi Kapat"
             >
               <X className="h-4 w-4" />

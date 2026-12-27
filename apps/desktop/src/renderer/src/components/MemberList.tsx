@@ -5,6 +5,8 @@ import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useDmStore } from '../stores/useDmStore';
+import { Avatar } from './ui/Avatar';
+import { colorFor } from './ui/colors';
 import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
 
 export const MemberList: React.FC = () => {
@@ -22,15 +24,13 @@ export const MemberList: React.FC = () => {
   const offlineMembers = members.filter((m) => m.status !== 'online');
 
   const renderMember = (member: (typeof members)[0]) => {
-    const avatarColor = member.pubkey ? '#' + member.pubkey.substring(0, 6) : '#6366f1';
     const isLocal = member.userId === identity?.userId;
+    const avatarColor = (isLocal && identity?.avatarColor) || colorFor(member.userId);
     const isSpeakingMember = isLocal
       ? audioState === UserAudioState.SPEAKING
       : Object.values(channelParticipants).some((list) =>
           list.some(
-            (p) =>
-              p.userId === member.userId &&
-              computeAudioState(p) === UserAudioState.SPEAKING,
+            (p) => p.userId === member.userId && computeAudioState(p) === UserAudioState.SPEAKING,
           ),
         );
 
@@ -50,22 +50,19 @@ export const MemberList: React.FC = () => {
             position: { x: e.clientX, y: e.clientY },
           });
         }}
-        className="flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-slate-800/40 cursor-pointer"
+        className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-card"
       >
         <div className="relative">
-          <div
-            className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold text-white shadow transition-all duration-150 ${
-              isSpeakingMember
-                ? 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-slate-950 shadow-sm shadow-emerald-400/80 scale-105'
-                : ''
-            }`}
-            style={{ backgroundColor: avatarColor }}
-          >
-            {member.displayName.charAt(0).toUpperCase()}
-          </div>
+          <Avatar
+            id={member.userId}
+            name={member.displayName}
+            color={avatarColor}
+            size={32}
+            isSpeaking={isSpeakingMember}
+          />
           <span
-            className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-2 ring-slate-900 ${
-              member.status === 'online' ? 'bg-emerald-500' : 'bg-slate-600'
+            className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-[3px] ring-panel ${
+              member.status === 'online' ? 'bg-emerald-500' : 'bg-fg-faint'
             }`}
           />
         </div>
@@ -77,8 +74,8 @@ export const MemberList: React.FC = () => {
                 isSpeakingMember
                   ? 'text-emerald-300 font-semibold'
                   : member.status === 'online'
-                    ? 'text-slate-200'
-                    : 'text-slate-500'
+                    ? 'text-fg'
+                    : 'text-fg-faint'
               }`}
             >
               {member.displayName}
@@ -90,7 +87,7 @@ export const MemberList: React.FC = () => {
             )}
             {member.role === 'admin' && (
               <span title="Yönetici">
-                <Shield className="h-3.5 w-3.5 text-indigo-400 flex-shrink-0" />
+                <Shield className="h-3.5 w-3.5 text-accent-soft flex-shrink-0" />
               </span>
             )}
           </div>
@@ -108,7 +105,7 @@ export const MemberList: React.FC = () => {
               useChatStore.getState().setActiveChannel(null);
               useChatStore.setState({ activeGroupMeta: null });
             }}
-            className="rounded p-1 text-slate-500 hover:text-indigo-400 hover:bg-slate-800 transition"
+            className="rounded p-1 text-fg-faint hover:text-accent-soft hover:bg-raised transition"
             title="Mesaj Gönder"
           >
             <MessageSquare className="h-3.5 w-3.5" />
@@ -119,24 +116,26 @@ export const MemberList: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full w-56 flex-col bg-slate-950/70 border-l border-slate-800/60 p-3 select-none overflow-y-auto">
-      {onlineMembers.length > 0 && (
-        <div className="mb-4">
-          <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-            Çevrimiçi — {onlineMembers.length}
+    <div className="panel flex h-full w-60 shrink-0 select-none flex-col">
+      <div className="panel-header">
+        <h2 className="panel-title">Üyeler</h2>
+        <span className="text-xs text-fg-mute">{members.length}</span>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3">
+        {onlineMembers.length > 0 && (
+          <div className="mb-4">
+            <div className="section-label mb-1 px-2">Çevrimiçi — {onlineMembers.length}</div>
+            <div className="space-y-0.5">{onlineMembers.map(renderMember)}</div>
           </div>
-          <div className="space-y-0.5">{onlineMembers.map(renderMember)}</div>
-        </div>
-      )}
+        )}
 
-      {offlineMembers.length > 0 && (
-        <div>
-          <div className="px-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-            Çevrimdışı — {offlineMembers.length}
+        {offlineMembers.length > 0 && (
+          <div>
+            <div className="section-label mb-1 px-2">Çevrimdışı — {offlineMembers.length}</div>
+            <div className="space-y-0.5">{offlineMembers.map(renderMember)}</div>
           </div>
-          <div className="space-y-0.5">{offlineMembers.map(renderMember)}</div>
-        </div>
-      )}
+        )}
+      </div>
 
       {contextMenu && (
         <UserContextMenu
