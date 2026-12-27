@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Send, ShieldCheck } from 'lucide-react';
 import { parseMarkdownTokens, type MarkdownToken } from '@echo/shared';
 import { useDmStore, type ActivePeer } from '../stores/useDmStore';
@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
-import { ChatWindowToggle } from './ChatWindow';
+import { ChatDetachStrip, ChatWindowClose } from './ChatWindow';
 
 interface DmChatAreaProps {
   peer: ActivePeer;
@@ -22,6 +22,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   const setContent = (text: string): void => setDraft(peer.peerId, text);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const scrolledPeerRef = useRef<string | null>(null);
 
   const peerMessages = messages[peer.peerId] ?? [];
 
@@ -38,10 +39,13 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
     }
   }, [peer.peerId, peerMessages.length]);
 
-  // Auto scroll to bottom
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [peerMessages]);
+  // Scroll to the bottom at once when a conversation opens, and smoothly for a new message
+  useLayoutEffect(() => {
+    if (peerMessages.length === 0) return;
+    const isOpen = scrolledPeerRef.current === peer.peerId;
+    scrolledPeerRef.current = peer.peerId;
+    messagesEndRef.current?.scrollIntoView({ behavior: isOpen ? 'smooth' : 'auto' });
+  }, [peer.peerId, peerMessages]);
 
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -145,10 +149,11 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
 
   return (
     <div
-      className={`panel flex min-w-0 flex-1 flex-col ${
+      className={`panel relative flex min-w-0 flex-1 flex-col ${
         isDetached ? 'h-full' : 'max-h-full min-h-[300px]'
       }`}
     >
+      {!isDetached && <ChatDetachStrip />}
       {/* Header */}
       <div className="panel-header">
         <div className="flex items-center gap-3">
@@ -165,7 +170,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
         <div className="flex items-center gap-2 text-xs text-fg-mute">
           <ShieldCheck className="h-4 w-4 text-emerald-400" />
           {!isDetached && <span className="text-[12px]">Uçtan Uca Doğrulanmış</span>}
-          <ChatWindowToggle />
+          {isDetached && <ChatWindowClose />}
         </div>
       </div>
 

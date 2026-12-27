@@ -1198,6 +1198,8 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - v0.1.76: Paneller içeriği kadar uzar; ekran sınırına gelince içi kaydırılır. Ses düğmeleri tek sıra.
 - v0.1.76: Sohbet ayrı pencereye çıkar (`main/chatWindow.ts`, `services/chatWindow.ts`, `components/ChatWindow.tsx`). Pencere paneller kapalıyken de ekranda kalır, seçili kanalı/DM'i gösterir, yeri ve boyutu hatırlanır, açılışta kendiliğinden açılmaz. Yarım kalan yazılar artık kanal/kişi başına ayrı saklanır.
 - Denendi (yerel sunucu, iki istemci): ayırma, yazma, GIF, görsel yapıştırma, alt başlık, DM, ses kanalı yanında, Alt+F4 ile kapatma, pencere sırası. **Denenmedi:** elle sürükleme/boyutlandırma, oyun üstünde kullanım, iki ekran.
+- v0.1.77: Pencere artık hep gösterilir, geçişte yalnızca opaklığı sıfırlanır; Windows'un belirme efekti (~200 ms) ölçülüp giderildi. Kapanışta `hide()` yerine `blur()`: odağın oyuna dönmediği eski hata düzeldi (gerçek kısayol ve ayrı bir tam ekran pencereyle ölçüldü, gerçek oyunla denenmedi).
+- v0.1.77: 1 sohbet, 2 ses kanalı (katılmadan), 3 gelen kutusu; yazarken Alt+1/2/3 (`services/views.ts`). Sohbetin üst kenarındaki ince çubuğa çift tık ayırır. Davet kodu yalnızca grup menüsünde; üyeler düğmesi grup başlığında.
 - Bas-konuş yalnızca paneller açıkken çalışır (önceden de pencerenin odakta olması gerekiyordu).
 - Büyük dosyalar (`SettingsModal`, `VoiceStageView`, `ChatArea`) planda yazıldığı gibi bölünmedi.
-- Bilinen eski hata: gruba sonradan katılan üye, başka gruba/DM'e geçip dönünce yeniden bağlanana kadar üye listesinde görünmez (`useChatStore` grup önbelleği `member.joined` ile güncellenmiyor).
+- v0.1.77: Gruba sonradan katılan üyenin, başka görünüme geçip dönünce listeden kaybolması düzeltildi: üye, kanal ve çevrimiçi değişiklikleri artık grup önbelleğine de yazılır (iki istemciyle denendi).

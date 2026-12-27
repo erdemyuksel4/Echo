@@ -17,6 +17,7 @@ import {
 // Above the taskbar, so the widget and panels are not covered by it.
 const TOP_LEVEL = 'screen-saver';
 const RENDER_TIMEOUT_MS = 250;
+const PARKED_DISTANCE = 100;
 
 /**
  * Switches Echo's single window between a small click-through widget and the full set of
@@ -47,6 +48,12 @@ export class OverlayController {
   attach(window: BrowserWindow): void {
     this.window = window;
     window.setAlwaysOnTop(true, TOP_LEVEL);
+    window.setOpacity(0);
+    // Windows may pick the passive widget when another window closes; pass the focus on.
+    // setFocusable would prevent that, but switching it back activates an unrelated window.
+    window.on('focus', () => {
+      if (this.mode === 'passive') window.blur();
+    });
     window.on('closed', () => {
       if (this.window === window) this.window = null;
     });
@@ -80,35 +87,40 @@ export class OverlayController {
 
     if (!(await this.switchMode('open', this.displayUnderCursor()))) return;
     window.setIgnoreMouseEvents(false);
-    window.setFocusable(true);
-    // Windows re-adds the taskbar button when a window becomes focusable.
-    window.setSkipTaskbar(true);
     window.show();
     window.focus();
+    window.setOpacity(1);
+  }
+
+  /** Shows the passive state without opening the panels, for a silent start. */
+  showPassive(): void {
+    if (this.mode !== 'passive') return;
+    this.applyBounds();
+    this.window?.showInactive();
+    this.window?.setOpacity(1);
   }
 
   async close(): Promise<void> {
     const window = this.window;
     if (!window || this.mode === 'passive') return;
     if (!(await this.switchMode('passive', this.widgetDisplay()))) return;
-    window.setFocusable(false);
-    window.setSkipTaskbar(true);
     window.setIgnoreMouseEvents(true);
-    this.showWidgetIfAny();
+    this.showPassive();
   }
 
-  /** Hides the window first: this returns focus to the game and avoids a stretched frame. */
+  /**
+   * Windows fades in every window that goes from hidden to shown, so the window stays shown
+   * in both modes and is only made transparent while its size and content change. Hiding it
+   * would also keep the keyboard focus; blur hands it back to the game.
+   */
   private async switchMode(mode: OverlayMode, display: Display): Promise<boolean> {
     const window = this.window;
     if (!window) return false;
     const id = ++this.transition;
     this.mode = mode;
-    window.hide();
-    window.setBounds(
-      mode === 'open'
-        ? display.bounds
-        : computeWidgetBounds(this.settings.placement, this.visibleWidgetSize(), display.bounds),
-    );
+    window.setOpacity(0);
+    if (mode === 'passive') window.blur();
+    window.setBounds(mode === 'open' ? display.bounds : this.passiveBounds());
 
     const rendered = new Promise<void>((resolve) => {
       this.resolveRendered = resolve;
@@ -120,16 +132,15 @@ export class OverlayController {
     return id === this.transition && !window.isDestroyed();
   }
 
-  private showWidgetIfAny(): void {
-    if (this.widgetSize.width > 0 && this.widgetSize.height > 0) this.window?.showInactive();
-    else this.window?.hide();
-  }
-
-  private visibleWidgetSize(): OverlayWidgetSize {
-    return {
-      width: Math.max(1, this.widgetSize.width),
-      height: Math.max(1, this.widgetSize.height),
-    };
+  private passiveBounds(): Rect {
+    const { width, height } = this.widgetSize;
+    const area = this.widgetDisplay().bounds;
+    if (width > 0 && height > 0) {
+      return computeWidgetBounds(this.settings.placement, this.widgetSize, area);
+    }
+    // Nothing to show: wait beside the screens, where no game is covered.
+    const left = Math.min(...screen.getAllDisplays().map((d) => d.bounds.x));
+    return { x: left - PARKED_DISTANCE, y: area.y, width: 1, height: 1 };
   }
 
   private applyBounds(): void {
@@ -139,13 +150,7 @@ export class OverlayController {
       window.setBounds(screen.getDisplayMatching(window.getBounds()).bounds);
       return;
     }
-    window.setBounds(
-      computeWidgetBounds(
-        this.settings.placement,
-        this.visibleWidgetSize(),
-        this.widgetDisplay().bounds,
-      ),
-    );
+    window.setBounds(this.passiveBounds());
   }
 
   private displayUnderCursor(): Display {
@@ -198,7 +203,6 @@ export class OverlayController {
       this.widgetSize = parsed.data;
       if (this.mode !== 'passive') return;
       this.applyBounds();
-      this.showWidgetIfAny();
     });
 
     ipcMain.handle('overlay:setPlacement', (_, input: unknown) => {

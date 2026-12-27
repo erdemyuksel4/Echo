@@ -386,50 +386,38 @@ class EchoWebSocketService {
       }
 
       case WsServerEvents.PRESENCE_CHANGED: {
-        if (isActive) {
-          const data = envelope.d as { userId: string; status: 'online' | 'idle' | 'offline' };
-          chatStore.setMemberPresence(data.userId, data.status);
-        }
+        const data = envelope.d as { userId: string; status: 'online' | 'idle' | 'offline' };
+        chatStore.setMemberPresence(groupId, data.userId, data.status);
         break;
       }
 
       case WsServerEvents.CHANNEL_CREATED: {
-        if (isActive) {
-          const channel = envelope.d as Channel;
-          chatStore.addChannel(channel);
-        }
+        const channel = envelope.d as Channel;
+        chatStore.addChannel(groupId, channel);
         break;
       }
 
       case WsServerEvents.CHANNEL_UPDATED: {
-        if (isActive) {
-          const data = envelope.d as { channelId: string; name: string };
-          chatStore.updateChannel(data.channelId, data.name);
-        }
+        const data = envelope.d as { channelId: string; name: string };
+        chatStore.updateChannel(groupId, data.channelId, data.name);
         break;
       }
 
       case WsServerEvents.CHANNEL_DELETED: {
-        if (isActive) {
-          const data = envelope.d as { channelId: string };
-          chatStore.removeChannel(data.channelId);
-        }
+        const data = envelope.d as { channelId: string };
+        chatStore.removeChannel(groupId, data.channelId);
         break;
       }
 
       case WsServerEvents.MEMBER_JOINED: {
-        if (isActive) {
-          const member = envelope.d as GroupMember;
-          chatStore.addMember(member);
-        }
+        const member = envelope.d as GroupMember;
+        chatStore.addMember(groupId, member);
         break;
       }
 
       case WsServerEvents.MEMBER_LEFT: {
-        if (isActive) {
-          const data = envelope.d as { groupId: string; userId: string };
-          chatStore.removeMember(data.userId);
-        }
+        const data = envelope.d as { groupId: string; userId: string };
+        chatStore.removeMember(groupId, data.userId);
         break;
       }
 

@@ -176,6 +176,8 @@ function createWindow(): void {
     minimizable: false,
     fullscreenable: false,
     skipTaskbar: true,
+    // A tool window has no Alt+Tab entry, although it is always shown.
+    ...(process.platform === 'win32' ? { type: 'toolbar' } : {}),
     show: false,
     title: profileName ? `${APP_NAME} (${profileName})` : APP_NAME,
     icon: getAppIcon(),
@@ -198,6 +200,7 @@ function createWindow(): void {
   overlay?.attach(mainWindow);
   const startHidden = process.argv.includes(HIDDEN_ARG);
   mainWindow.once('ready-to-show', () => {
+    overlay?.showPassive();
     if (!startHidden) void overlay?.open();
   });
 

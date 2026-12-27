@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Hash, Plus, Share2, Check, ChevronDown, Trash2, LogOut } from 'lucide-react';
+import { Hash, Plus, Check, ChevronDown, Trash2, LogOut } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useEscapeClose } from '../hooks/useEscapeClose';
@@ -10,6 +10,7 @@ import { DmList } from './DmList';
 import { UserCard } from './UserCard';
 import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
 import { VoiceChannelCard } from './VoiceChannelCard';
+import { MemberListToggle } from './MemberListToggle';
 import { VoicePanel } from './VoicePanel';
 
 export const ChannelList: React.FC = () => {
@@ -164,23 +165,7 @@ export const ChannelList: React.FC = () => {
               />
             </button>
 
-            {/* Dedicated Invite Button */}
-            <button
-              type="button"
-              onClick={handleCopyInvite}
-              className={`icon-button ${copied ? '!text-emerald-400' : ''}`}
-              title={
-                defaultInviteCode
-                  ? `Davet Kodunu Kopyala (${defaultInviteCode})`
-                  : 'Davet Kodunu Kopyala'
-              }
-            >
-              {copied ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Share2 className="h-4 w-4" />
-              )}
-            </button>
+            <MemberListToggle />
           </div>
 
           {/* Group Dropdown Menu */}

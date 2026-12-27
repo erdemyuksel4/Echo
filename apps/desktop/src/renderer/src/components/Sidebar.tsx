@@ -2,10 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Inbox, Plus, Trash2, X } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useDmStore } from '../stores/useDmStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { useEscapeClose } from '../hooks/useEscapeClose';
-import { wsService } from '../services/websocket';
+import { selectGroup, showInbox } from '../services/views';
 import { DeleteGroupModal } from './DeleteGroupModal';
 import { Avatar } from './ui/Avatar';
 
@@ -16,7 +15,7 @@ interface Props {
 export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
   const { identity } = useAuthStore();
   const hotkey = useOverlayStore((s) => s.hotkey);
-  const { groups, activeGroupId, activeGroupMeta, setActiveGroup } = useChatStore();
+  const { groups, activeGroupId, activeGroupMeta } = useChatStore();
   const [contextMenu, setContextMenu] = useState<{
     groupId: string;
     groupName: string;
@@ -37,26 +36,17 @@ export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
     return () => window.removeEventListener('click', handleOutsideClick);
   }, []);
 
-  const handleSelectGroup = (groupId: string) => {
-    useDmStore.getState().setActivePeer(null);
-    setActiveGroup(groupId);
-    wsService.connect(groupId);
-  };
-
   return (
     <div className="panel flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 py-3.5">
       {/* Home / Echo Icon */}
       <button
-        onClick={() => {
-          useDmStore.getState().setActivePeer(null);
-          setActiveGroup(null);
-        }}
+        onClick={showInbox}
         className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-colors ${
           activeGroupId === null
             ? 'bg-accent text-white'
             : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
         }`}
-        title="Gelen kutusu"
+        title="Gelen kutusu (3)"
       >
         <Inbox className="h-6 w-6" />
       </button>
@@ -69,7 +59,7 @@ export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
           return (
             <button
               key={group.id}
-              onClick={() => handleSelectGroup(group.id)}
+              onClick={() => selectGroup(group.id)}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setContextMenu({

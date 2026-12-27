@@ -85,15 +85,40 @@ interface ChatState {
   setEditingMessageId: (id: string | null) => void;
   markChannelRead: (channelId: string) => void;
   setHistory: (channelId: string, messages: Message[]) => void;
-  addChannel: (channel: Channel) => void;
-  removeChannel: (channelId: string) => void;
-  updateChannel: (channelId: string, name: string) => void;
+  addChannel: (groupId: string, channel: Channel) => void;
+  removeChannel: (groupId: string, channelId: string) => void;
+  updateChannel: (groupId: string, channelId: string, name: string) => void;
   removeGroup: (groupId: string) => void;
-  addMember: (member: GroupMember) => void;
-  removeMember: (userId: string) => void;
-  setMemberPresence: (userId: string, status: 'online' | 'idle' | 'offline') => void;
+  addMember: (groupId: string, member: GroupMember) => void;
+  removeMember: (groupId: string, userId: string) => void;
+  setMemberPresence: (
+    groupId: string,
+    userId: string,
+    status: 'online' | 'idle' | 'offline',
+  ) => void;
   setTypingUser: (channelId: string, displayName: string) => void;
   setDefaultInviteCode: (code: string | null) => void;
+}
+
+type GroupLists = Pick<GroupSnapshotCache, 'channels' | 'members'>;
+
+/** Changes a group's lists in its cached snapshot, and on screen when that group is open. */
+function patchGroupLists(
+  state: ChatState,
+  groupId: string,
+  change: (lists: GroupLists) => Partial<GroupLists>,
+): Partial<ChatState> {
+  const isOpen = state.activeGroupId === groupId;
+  const cached = state.groupSnapshots[groupId];
+  const current = isOpen ? state : cached;
+  if (!current) return state;
+  const changed = change({ channels: current.channels, members: current.members });
+  return {
+    ...(isOpen ? changed : {}),
+    ...(cached
+      ? { groupSnapshots: { ...state.groupSnapshots, [groupId]: { ...cached, ...changed } } }
+      : {}),
+  };
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -301,20 +326,19 @@ export const useChatStore = create<ChatState>((set) => ({
       return { groups: updated };
     }),
 
-  addMember: (member) =>
-    set((state) => {
-      if (state.members.some((m) => m.userId === member.userId)) {
-        return state;
-      }
-      return {
-        members: [...state.members, member],
-      };
-    }),
+  addMember: (groupId, member) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ members }) => ({
+        members: members.some((m) => m.userId === member.userId) ? members : [...members, member],
+      })),
+    ),
 
-  removeMember: (userId) =>
-    set((state) => ({
-      members: state.members.filter((m) => m.userId !== userId),
-    })),
+  removeMember: (groupId, userId) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ members }) => ({
+        members: members.filter((m) => m.userId !== userId),
+      })),
+    ),
 
   setActiveChannel: (activeChannelId) =>
     set((state) => ({
@@ -467,28 +491,34 @@ export const useChatStore = create<ChatState>((set) => ({
       };
     }),
 
-  addChannel: (channel) =>
-    set((state) => ({
-      channels: state.channels.some((c) => c.id === channel.id)
-        ? state.channels
-        : [...state.channels, channel],
-    })),
+  addChannel: (groupId, channel) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ channels }) => ({
+        channels: channels.some((c) => c.id === channel.id) ? channels : [...channels, channel],
+      })),
+    ),
 
-  removeChannel: (channelId) =>
+  removeChannel: (groupId, channelId) =>
     set((state) => ({
-      channels: state.channels.filter((c) => c.id !== channelId),
+      ...patchGroupLists(state, groupId, ({ channels }) => ({
+        channels: channels.filter((c) => c.id !== channelId),
+      })),
       activeChannelId: state.activeChannelId === channelId ? null : state.activeChannelId,
     })),
 
-  updateChannel: (channelId, name) =>
-    set((state) => ({
-      channels: state.channels.map((c) => (c.id === channelId ? { ...c, name } : c)),
-    })),
+  updateChannel: (groupId, channelId, name) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ channels }) => ({
+        channels: channels.map((c) => (c.id === channelId ? { ...c, name } : c)),
+      })),
+    ),
 
-  setMemberPresence: (userId, status) =>
-    set((state) => ({
-      members: state.members.map((m) => (m.userId === userId ? { ...m, status } : m)),
-    })),
+  setMemberPresence: (groupId, userId, status) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ members }) => ({
+        members: members.map((m) => (m.userId === userId ? { ...m, status } : m)),
+      })),
+    ),
 
   setTypingUser: (channelId, displayName) => {
     set((state) => {

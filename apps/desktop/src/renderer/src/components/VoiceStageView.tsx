@@ -40,7 +40,6 @@ import { screenRecorderService } from '../services/screenRecorder';
 import { wsService } from '../services/websocket';
 import { webrtcService } from '../services/webrtc';
 import { useScreenShareViewerDucking } from '../hooks/useScreenShareViewerDucking';
-import { MemberListToggle } from './MemberListToggle';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
 import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
@@ -700,7 +699,6 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
           >
             {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
           </button>
-          <MemberListToggle />
         </div>
       </div>
 

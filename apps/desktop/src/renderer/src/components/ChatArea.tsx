@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import { Hash, Send, CornerUpLeft, X, Image, Paperclip, Users } from 'lucide-react';
 import type { Attachment, GiphyItem, MusicTrack } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
@@ -12,8 +12,7 @@ import { e2eeService } from '../services/e2eeService';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
-import { MemberListToggle } from './MemberListToggle';
-import { ChatWindowToggle } from './ChatWindow';
+import { ChatDetachStrip, ChatWindowClose } from './ChatWindow';
 import { ThreadPanel } from './ThreadPanel';
 import { GiphyPicker } from './GiphyPicker';
 import { uploadImageAttachment } from '../services/imageCompression';
@@ -59,22 +58,25 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   const dragCounterRef = useRef(0);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const prevLastMsgIdRef = useRef<string | null>(null);
+  const scrolledChannelRef = useRef<string | null>(null);
 
   const activeChannel = channels.find((c) => c.id === activeChannelId);
   const currentMessages = activeChannelId ? (messages[activeChannelId] ?? []) : [];
   const currentTyping = activeChannelId ? (typingUsers[activeChannelId] ?? []) : [];
   const myMember = members.find((m) => m.userId === identity?.userId);
 
-  // Auto scroll to bottom only on new messages at the end
-  useEffect(() => {
+  // Scroll to the bottom at once when a channel opens, and smoothly for a new message
+  useLayoutEffect(() => {
     if (currentMessages.length > 0) {
       const lastMsg = currentMessages[currentMessages.length - 1];
       if (lastMsg && lastMsg.id !== prevLastMsgIdRef.current) {
         prevLastMsgIdRef.current = lastMsg.id;
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        const isOpen = scrolledChannelRef.current === activeChannelId;
+        scrolledChannelRef.current = activeChannelId;
+        messagesEndRef.current?.scrollIntoView({ behavior: isOpen ? 'smooth' : 'auto' });
       }
     }
-  }, [currentMessages]);
+  }, [currentMessages, activeChannelId]);
 
   const handleScroll = useCallback(
     (e: React.UIEvent<HTMLDivElement>) => {
@@ -527,6 +529,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
+        {!isDetached && <ChatDetachStrip />}
+
         {/* Drag Overlay */}
         {isDraggingOver && (
           <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-ink/90 m-3 rounded-2xl border-2 border-dashed border-accent-soft pointer-events-none">
@@ -564,8 +568,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 <span className="font-semibold text-[12px] tracking-wide">Çevrimdışı</span>
               </div>
             )}
-            {!isDetached && <MemberListToggle />}
-            <ChatWindowToggle />
+            {isDetached && <ChatWindowClose />}
           </div>
         </div>
 

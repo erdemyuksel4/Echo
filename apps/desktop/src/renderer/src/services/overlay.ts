@@ -4,8 +4,9 @@ import { closeTopLayer } from '../hooks/useEscapeClose';
 import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
+import { handleViewKey, trackSelection } from './views';
 
-const PAINT_DELAY_MS = 32;
+const PAINT_TIMEOUT_MS = 80;
 
 function markVisibleConversationRead(): void {
   const { activeGroupId, activeChannelId, setActiveChannel } = useChatStore.getState();
@@ -19,20 +20,39 @@ function markVisibleConversationRead(): void {
   if (activePeer) clearUnread(activePeer.peerId);
 }
 
+/** Two frames later the new content is on screen. A hidden window has no frames, so time out. */
+function notifyWhenPainted(): void {
+  let isDone = false;
+  const notify = (): void => {
+    if (isDone) return;
+    isDone = true;
+    void window.echoApi.overlay.notifyRendered();
+  };
+  requestAnimationFrame(() => requestAnimationFrame(notify));
+  setTimeout(notify, PAINT_TIMEOUT_MS);
+}
+
 function applyState(state: OverlayState): void {
   const wasOpen = useOverlayStore.getState().mode === 'open';
   const isOpen = state.mode === 'open';
   if (wasOpen && !isOpen && document.fullscreenElement) void document.exitFullscreen();
+  // The next opening starts with no field focused, so 1, 2 and 3 switch views right away.
+  if (wasOpen && !isOpen && document.activeElement instanceof HTMLElement) {
+    document.activeElement.blur();
+  }
 
   flushSync(() => {
     useOverlayStore.setState(isOpen ? state : { ...state, isPlacingWidget: false });
     if (isOpen && !wasOpen) markVisibleConversationRead();
   });
-  setTimeout(() => void window.echoApi.overlay.notifyRendered(), PAINT_DELAY_MS);
+  notifyWhenPainted();
 }
 
 function handleKeyDown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || useOverlayStore.getState().mode !== 'open') return;
+  const { mode, isPlacingWidget } = useOverlayStore.getState();
+  if (mode !== 'open') return;
+  if (!isPlacingWidget && handleViewKey(event)) return;
+  if (event.key !== 'Escape') return;
   // Runs after every other listener, so a field that used Esc itself can prevent the close.
   setTimeout(() => {
     if (!event.defaultPrevented && !closeTopLayer()) void window.echoApi.overlay.close();
@@ -45,11 +65,13 @@ export function startOverlay(): () => void {
   const { overlay } = window.echoApi;
   const stopState = overlay.onState(applyState);
   const stopSettings = overlay.onOpenSettings(() => useOverlayStore.getState().openSettings());
+  const stopTracking = trackSelection();
   void overlay.getState().then(applyState);
   window.addEventListener('keydown', handleKeyDown);
   return () => {
     stopState();
     stopSettings();
+    stopTracking();
     window.removeEventListener('keydown', handleKeyDown);
   };
 }

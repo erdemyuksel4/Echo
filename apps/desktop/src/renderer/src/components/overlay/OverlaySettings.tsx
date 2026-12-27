@@ -78,6 +78,11 @@ export const OverlaySettings: React.FC = () => {
       </div>
 
       <p className="px-1 text-xs text-fg-mute">
+        Paneller açıkken 1 sohbeti, 2 ses kanalını, 3 gelen kutusunu gösterir. Yazı yazarken Alt+1,
+        Alt+2, Alt+3 kullan.
+      </p>
+
+      <p className="px-1 text-xs text-fg-mute">
         Oyunun &quot;kenarlıksız pencere&quot; modunda olmalı. Tam ekran modunda Echo
         görünmeyebilir.
       </p>
