@@ -3,6 +3,7 @@ import { ShieldCheck, X } from 'lucide-react';
 import type { DmThread } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useDmStore } from '../stores/useDmStore';
+import { useChatWindowStore } from '../stores/useChatWindowStore';
 import { DmChatArea } from './DmChatArea';
 import { Avatar } from './ui/Avatar';
 
@@ -65,7 +66,9 @@ export const DirectMessagesView: React.FC = () => {
   const { identity } = useAuthStore();
   const { activePeer, threads, clearUnread } = useDmStore();
 
-  if (activePeer) {
+  const isDetached = useChatWindowStore((s) => s.host !== null);
+
+  if (activePeer && !isDetached) {
     return <DmChatArea peer={activePeer} />;
   }
 
@@ -73,7 +76,7 @@ export const DirectMessagesView: React.FC = () => {
   const recent = threads.filter((t) => t.unreadCount === 0).slice(0, RECENT_LIMIT);
 
   return (
-    <div className="panel flex h-full min-w-0 flex-1 select-none flex-col">
+    <div className="panel flex max-h-full min-w-0 max-w-2xl flex-1 select-none flex-col">
       <div className="panel-header">
         <h1 className="panel-title">Gelen kutusu</h1>
         {unread.length > 0 && (
@@ -87,8 +90,8 @@ export const DirectMessagesView: React.FC = () => {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto p-5">
-        <div className="mx-auto max-w-2xl space-y-3">
+      <div className="min-h-0 flex-auto overflow-y-auto p-4">
+        <div className="space-y-3">
           {unread.length === 0 && (
             <div className="px-1 py-6">
               <h2 className="text-lg font-semibold text-white">

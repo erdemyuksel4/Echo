@@ -3,12 +3,19 @@ import { z } from 'zod';
 /** What the overlay window is currently showing. */
 export type OverlayMode = 'passive' | 'open';
 
-export interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export const RectSchema = z.object({
+  x: z.number().int(),
+  y: z.number().int(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type Rect = z.infer<typeof RectSchema>;
+
+/** Frame name that marks the one window the renderer may open. */
+export const CHAT_WINDOW_NAME = 'echo-chat';
+export const CHAT_WINDOW_MIN_WIDTH = 360;
+export const CHAT_WINDOW_MIN_HEIGHT = 360;
+const CHAT_WINDOW_DEFAULT = { width: 420, height: 560, margin: 24 };
 
 export const DEFAULT_OVERLAY_HOTKEY = 'Alt+E';
 export const OVERLAY_WIDGET_MARGIN = 12;
@@ -88,6 +95,8 @@ export const OverlaySettingsSchema = z.object({
   placement: OverlayPlacementSchema.catch(DEFAULT_OVERLAY_PLACEMENT),
   displayId: z.number().nullable().catch(null),
   introSeen: z.boolean().catch(false),
+  /** Last place of the detached chat window. */
+  chatWindow: RectSchema.nullable().catch(null),
 });
 export type OverlaySettings = z.infer<typeof OverlaySettingsSchema>;
 
@@ -116,6 +125,27 @@ export function computeWidgetBounds(
     area.height - height - marginY,
   );
   return { x: Math.round(area.x + x), y: Math.round(area.y + y), width, height };
+}
+
+/** Reopens the chat window where it was left, always fully inside the screen area. */
+export function computeChatWindowBounds(saved: Rect | null, area: Rect): Rect {
+  const { margin } = CHAT_WINDOW_DEFAULT;
+  const width = Math.min(
+    Math.max(saved?.width ?? CHAT_WINDOW_DEFAULT.width, CHAT_WINDOW_MIN_WIDTH),
+    area.width,
+  );
+  const height = Math.min(
+    Math.max(saved?.height ?? CHAT_WINDOW_DEFAULT.height, CHAT_WINDOW_MIN_HEIGHT),
+    area.height,
+  );
+  const x = saved?.x ?? area.x + area.width - width - margin;
+  const y = saved?.y ?? area.y + (area.height - height) / 2;
+  return {
+    x: Math.round(Math.min(Math.max(x, area.x), area.x + area.width - width)),
+    y: Math.round(Math.min(Math.max(y, area.y), area.y + area.height - height)),
+    width,
+    height,
+  };
 }
 
 /** Snaps a dropped widget to the nearest side edge. */

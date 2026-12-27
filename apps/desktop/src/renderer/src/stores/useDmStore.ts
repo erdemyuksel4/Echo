@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isOverlayOpen } from './useOverlayStore';
+import { isConversationVisible } from './useChatWindowStore';
 import type { DmThread, DmMessage } from '@echo/shared';
 import { soundService } from '../services/sound';
 
@@ -63,7 +63,7 @@ export const useDmStore = create<DmState>((set) => ({
       const updatedMessages = alreadyExists ? existing : [...existing, msg];
 
       // Update threads list
-      const isCurrentlyActive = state.activePeer?.peerId === peerId && isOverlayOpen();
+      const isCurrentlyActive = isConversationVisible(peerId, state.activePeer?.peerId === peerId);
       const existingThreadIdx = state.threads.findIndex((t) => t.peerId === peerId);
       const newUnread = !isOutgoing && !isCurrentlyActive ? 1 : 0;
 

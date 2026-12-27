@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { colorFor } from './ui/colors';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useHostWindow } from '../hooks/useHostWindow';
 import {
   Volume2,
   VolumeX,
@@ -44,6 +45,8 @@ export const UserContextMenu: React.FC<Props> = ({ user, position, onClose }) =>
   const isMuted = Boolean(peerMuted[user.userId]);
   const volumePercent = Math.round(currentVolume * 100);
 
+  const hostWindow = useHostWindow();
+
   // Auto-adjust positioning to guarantee the menu stays within screen bounds
   useEffect(() => {
     if (!menuRef.current) return;
@@ -53,17 +56,17 @@ export const UserContextMenu: React.FC<Props> = ({ user, position, onClose }) =>
     let x = position.x;
     let y = position.y;
 
-    if (x + rect.width > window.innerWidth - margin) {
-      x = window.innerWidth - rect.width - margin;
+    if (x + rect.width > hostWindow.innerWidth - margin) {
+      x = hostWindow.innerWidth - rect.width - margin;
     }
-    if (y + rect.height > window.innerHeight - margin) {
-      y = window.innerHeight - rect.height - margin;
+    if (y + rect.height > hostWindow.innerHeight - margin) {
+      y = hostWindow.innerHeight - rect.height - margin;
     }
     if (x < margin) x = margin;
     if (y < margin) y = margin;
 
     setAdjustedPos({ x, y });
-  }, [position]);
+  }, [position, hostWindow]);
 
   useEscapeClose(true, onClose);
 
@@ -75,11 +78,11 @@ export const UserContextMenu: React.FC<Props> = ({ user, position, onClose }) =>
       }
     };
 
-    document.addEventListener('mousedown', handleMouseDown);
+    hostWindow.document.addEventListener('mousedown', handleMouseDown);
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown);
+      hostWindow.document.removeEventListener('mousedown', handleMouseDown);
     };
-  }, [onClose]);
+  }, [onClose, hostWindow]);
 
   const handleVolumeChange = (newPercent: number) => {
     const vol = newPercent / 100;
@@ -118,13 +121,13 @@ export const UserContextMenu: React.FC<Props> = ({ user, position, onClose }) =>
       chatInput.value += mentionText;
       chatInput.focus();
     } else {
-      void navigator.clipboard.writeText(`@${user.displayName}`);
+      void window.echoApi.copyToClipboard(`@${user.displayName}`);
     }
     onClose();
   };
 
   const handleCopyId = async () => {
-    await navigator.clipboard.writeText(user.userId);
+    await window.echoApi.copyToClipboard(user.userId);
     setCopied(true);
     setTimeout(() => {
       setCopied(false);

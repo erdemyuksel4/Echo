@@ -7,6 +7,8 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { Sidebar } from './components/Sidebar';
 import { ChannelList } from './components/ChannelList';
 import { ChatArea } from './components/ChatArea';
+import { ChatWindow, DetachedChatCard } from './components/ChatWindow';
+import { useChatWindowStore } from './stores/useChatWindowStore';
 import { MemberList } from './components/MemberList';
 import { DirectMessagesView } from './components/DirectMessagesView';
 import { CreateOrJoinModal } from './components/CreateOrJoinModal';
@@ -151,6 +153,7 @@ export const App: React.FC = () => {
 
   useEffect(() => startOverlay(), []);
 
+  const isChatDetached = useChatWindowStore((s) => s.host !== null);
   const isOpen = mode === 'open';
   const isConnecting = connectionStatus === 'connecting';
 
@@ -158,6 +161,7 @@ export const App: React.FC = () => {
   // and watched streams survive closing the overlay.
   return (
     <>
+      <ChatWindow />
       {!isOpen && <PassiveOverlay />}
       {isOpen && isPlacingWidget && (
         <div className="fixed inset-0 bg-black/45">
@@ -201,15 +205,17 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            <div className="flex min-h-0 flex-1 gap-3">
+            <div className="flex min-h-0 flex-1 items-start gap-3">
               <Sidebar onOpenCreateModal={() => setShowCreateModal(true)} />
               <ChannelList />
               {activeGroupId ? (
                 <>
                   {activeChannel?.type === 'voice' ? (
                     <VoiceStageView channel={activeChannel} />
+                  ) : isChatDetached ? (
+                    <DetachedChatCard />
                   ) : (
-                    <ChatArea />
+                    <ChatArea channelId={activeChannelId} />
                   )}
                   {isMemberListOpen && <MemberList />}
                 </>

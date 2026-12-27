@@ -1,4 +1,4 @@
-import { isOverlayOpen } from '../stores/useOverlayStore';
+import { isConversationVisible } from '../stores/useChatWindowStore';
 import {
   WsClientEvents,
   WsServerEvents,
@@ -229,7 +229,9 @@ class EchoWebSocketService {
           webrtcService.isInChannel()
         ) {
           if (!joinIsQueued) {
-            this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId: voiceState.currentChannelId });
+            this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, {
+              channelId: voiceState.currentChannelId,
+            });
           }
           this.sendVoiceState(voiceState.currentChannelId, {
             muted: voiceState.isMuted,
@@ -291,9 +293,11 @@ class EchoWebSocketService {
               message.content.includes('@everyone'));
 
           if (
-            !isOverlayOpen() ||
             !isActive ||
-            chatStore.activeChannelId !== message.channelId ||
+            !isConversationVisible(
+              message.channelId,
+              chatStore.activeChannelId === message.channelId,
+            ) ||
             isMentioned
           ) {
             void window.echoApi?.showNotification({

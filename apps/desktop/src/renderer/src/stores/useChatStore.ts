@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { isOverlayOpen } from './useOverlayStore';
+import { isConversationVisible } from './useChatWindowStore';
 import type { Channel, GroupMember, Message, GroupMeta } from '@echo/shared';
 
 export interface GroupItem {
@@ -135,7 +135,6 @@ export const useChatStore = create<ChatState>((set) => ({
         },
       };
     }),
-
 
   setGroups: (groups) => {
     try {
@@ -348,7 +347,7 @@ export const useChatStore = create<ChatState>((set) => ({
       if (list.some((m) => m.id === message.id)) return state;
       const currentTyping = state.typingUsers[channelId] ?? [];
       const updatedTyping = currentTyping.filter((name) => name !== message.authorName);
-      const isUnread = state.activeChannelId !== channelId || !isOverlayOpen();
+      const isUnread = !isConversationVisible(channelId, state.activeChannelId === channelId);
       const currentUnread = state.unreadCounts[channelId] ?? 0;
 
       return {
@@ -432,7 +431,9 @@ export const useChatStore = create<ChatState>((set) => ({
       const updatedThreadMessages = { ...state.threadMessages };
       for (const [tId, tMsgs] of Object.entries(updatedThreadMessages)) {
         if (tMsgs.some((m) => m.id === messageId)) {
-          updatedThreadMessages[tId] = tMsgs.map((m) => (m.id === messageId ? { ...m, reactions } : m));
+          updatedThreadMessages[tId] = tMsgs.map((m) =>
+            m.id === messageId ? { ...m, reactions } : m,
+          );
         }
       }
       return {

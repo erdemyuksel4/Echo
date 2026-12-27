@@ -116,14 +116,14 @@ export const MemberList: React.FC = () => {
   };
 
   return (
-    <div className="panel flex h-full w-60 shrink-0 select-none flex-col">
+    <div className="panel flex max-h-full w-60 shrink-0 select-none flex-col">
       <div className="panel-header">
         <h2 className="panel-title">Üyeler</h2>
         <span className="text-xs text-fg-mute">{members.length}</span>
       </div>
-      <div className="flex-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-auto overflow-y-auto p-3">
         {onlineMembers.length > 0 && (
-          <div className="mb-4">
+          <div className="mb-4 last:mb-0">
             <div className="section-label mb-1 px-2">Çevrimiçi — {onlineMembers.length}</div>
             <div className="space-y-0.5">{onlineMembers.map(renderMember)}</div>
           </div>

@@ -5,23 +5,31 @@ import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useHostWindow } from '../hooks/useHostWindow';
+import { useChatWindowStore } from '../stores/useChatWindowStore';
 import { useMusicStore } from '../stores/useMusicStore';
 import { e2eeService } from '../services/e2eeService';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
 import { MemberListToggle } from './MemberListToggle';
+import { ChatWindowToggle } from './ChatWindow';
 import { ThreadPanel } from './ThreadPanel';
 import { GiphyPicker } from './GiphyPicker';
 import { uploadImageAttachment } from '../services/imageCompression';
 import { p2pFileTransferService } from '../services/p2pFileTransfer';
 import { SERVER_HTTP_URL } from '../config';
 
-export const ChatArea: React.FC = () => {
+interface ChatAreaProps {
+  channelId: string | null;
+}
+
+export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }) => {
+  const hostWindow = useHostWindow();
+  const isDetached = hostWindow !== window;
   const { identity } = useAuthStore();
   const {
     channels,
-    activeChannelId,
     activeGroupId,
     messages,
     typingUsers,
@@ -33,7 +41,11 @@ export const ChatArea: React.FC = () => {
     setActiveThreadMessage,
   } = useChatStore();
 
-  const [inputContent, setInputContent] = useState('');
+  const { drafts, setDraft } = useChatWindowStore();
+  const inputContent = activeChannelId ? (drafts[activeChannelId] ?? '') : '';
+  const setInputContent = (text: string): void => {
+    if (activeChannelId) setDraft(activeChannelId, text);
+  };
   const [stagedAttachments, setStagedAttachments] = useState<Attachment[]>([]);
   const [showGiphyPicker, setShowGiphyPicker] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -167,9 +179,10 @@ export const ChatArea: React.FC = () => {
       }
     };
 
-    window.addEventListener('paste', handlePaste);
-    return () => window.removeEventListener('paste', handlePaste);
-  }, [activeChannelId, handleUploadImage]);
+    const { document: hostDocument } = hostWindow;
+    hostDocument.addEventListener('paste', handlePaste);
+    return () => hostDocument.removeEventListener('paste', handlePaste);
+  }, [activeChannelId, handleUploadImage, hostWindow]);
 
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -472,7 +485,7 @@ export const ChatArea: React.FC = () => {
     // If input text has content, append the GIF link
     // If input text is empty, send the GIF link immediately!
     if (inputContent.trim()) {
-      setInputContent((prev) => `${prev.trim()} ${gifUrl}`);
+      setInputContent(`${inputContent.trim()} ${gifUrl}`);
       inputRef.current?.focus();
     } else {
       const replyId = replyingTo?.id;
@@ -487,9 +500,12 @@ export const ChatArea: React.FC = () => {
 
   useEscapeClose(Boolean(replyingTo), () => setReplyingTo(null));
 
+  // Popovers open inside the panel, which would otherwise be too short to show them.
+  const needsPopoverRoom = showGiphyPicker || showMentionPopup;
+
   if (!activeChannel) {
     return (
-      <div className="panel flex flex-1 items-center justify-center text-fg-mute">
+      <div className="panel flex flex-1 items-center justify-center p-10 text-fg-mute">
         <div className="text-center">
           <Hash className="mx-auto h-12 w-12 opacity-40 mb-2" />
           <p className="text-sm">Bir kanal seçin</p>
@@ -499,9 +515,13 @@ export const ChatArea: React.FC = () => {
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-1 gap-3">
+    <div className="flex h-full min-w-0 flex-1 items-start gap-3">
       <div
-        className="panel relative flex h-full min-w-0 flex-1 flex-col"
+        className={`panel relative min-w-0 flex-1 flex-col ${
+          isDetached
+            ? 'h-full'
+            : `max-h-full ${needsPopoverRoom ? 'min-h-[500px]' : 'min-h-[300px]'}`
+        } ${isDetached && activeThreadMessage ? 'hidden' : 'flex'}`}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
@@ -544,19 +564,20 @@ export const ChatArea: React.FC = () => {
                 <span className="font-semibold text-[12px] tracking-wide">Çevrimdışı</span>
               </div>
             )}
-            <MemberListToggle />
+            {!isDetached && <MemberListToggle />}
+            <ChatWindowToggle />
           </div>
         </div>
 
         {/* Message History */}
-        <div onScroll={handleScroll} className="flex-1 space-y-2 overflow-y-auto p-4">
+        <div onScroll={handleScroll} className="min-h-0 flex-auto space-y-2 overflow-y-auto p-4">
           {isLoadingHistory && (
             <div className="flex justify-center py-2 text-xs text-accent-soft font-medium animate-pulse">
               Daha eski mesajlar yükleniyor...
             </div>
           )}
           {currentMessages.length === 0 ? (
-            <div className="flex h-full flex-col justify-end p-6 pb-8 select-none">
+            <div className="flex flex-col p-4 select-none">
               <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card text-white">
                 <Hash className="h-9 w-9 text-accent-soft" />
               </div>

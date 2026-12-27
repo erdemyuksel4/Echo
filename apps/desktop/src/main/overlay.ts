@@ -11,6 +11,7 @@ import {
   type OverlaySettings,
   type OverlayState,
   type OverlayWidgetSize,
+  type Rect,
 } from '@echo/shared';
 
 // Above the taskbar, so the widget and panels are not covered by it.
@@ -53,6 +54,14 @@ export class OverlayController {
 
   get hotkey(): string {
     return this.settings.hotkey;
+  }
+
+  get chatWindowBounds(): Rect | null {
+    return this.settings.chatWindow;
+  }
+
+  saveChatWindowBounds(bounds: Rect): void {
+    this.updateSettings({ chatWindow: bounds });
   }
 
   toggle(): void {

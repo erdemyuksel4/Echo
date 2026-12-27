@@ -3,6 +3,8 @@ import { X, Send, MessageSquare, Smile } from 'lucide-react';
 import { type Message, type GroupMember } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
+import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
 
 interface ThreadPanelProps {
@@ -26,6 +28,8 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 }) => {
   const { threadMessages } = useChatStore();
   const [content, setContent] = useState('');
+  const isDetached = useHostWindow() !== window;
+  useEscapeClose(true, onClose);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -75,7 +79,11 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   const getMember = (authorId: string) => members.find((m) => m.userId === authorId);
 
   return (
-    <div className="panel flex h-full w-80 flex-shrink-0 flex-col xl:w-96">
+    <div
+      className={`panel flex flex-shrink-0 flex-col ${
+        isDetached ? 'h-full w-full' : 'max-h-full w-80 xl:w-96'
+      }`}
+    >
       {/* Panel Header */}
       <div className="panel-header">
         <div className="flex items-center gap-2 min-w-0">
@@ -112,9 +120,9 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       </div>
 
       {/* Thread Messages List */}
-      <div className="flex-1 space-y-2 overflow-y-auto p-3">
+      <div className="min-h-0 flex-auto space-y-2 overflow-y-auto p-3">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center p-6 select-none">
+          <div className="flex flex-col items-center text-center p-6 select-none">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/10 text-accent-soft mb-3 border border-accent/20">
               <MessageSquare className="h-6 w-6" />
             </div>

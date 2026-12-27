@@ -11,7 +11,29 @@ body,
   overflow: hidden;
   /* The window has no background of its own: the desktop shows between the panels. */
   background: transparent;
-  font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, Arial, sans-serif;
+  font-family:
+    'Segoe UI Variable Text',
+    'Segoe UI',
+    system-ui,
+    -apple-system,
+    Roboto,
+    Arial,
+    sans-serif;
+}
+
+/* The detached chat window is opaque and is moved by its header. */
+body.chat-window {
+  background: #2e2f35;
+}
+.chat-window .panel {
+  border-radius: 0;
+  box-shadow: none;
+}
+.chat-window .panel-header {
+  -webkit-app-region: drag;
+}
+.chat-window .panel-header button {
+  -webkit-app-region: no-drag;
 }
 
 * {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeChatWindowBounds,
   computeWidgetBounds,
   DEFAULT_OVERLAY_HOTKEY,
   DEFAULT_OVERLAY_PLACEMENT,
@@ -12,6 +13,47 @@ import {
 
 const keys = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
 
+describe('chat window bounds', () => {
+  const area = { x: 0, y: 0, width: 1920, height: 1040 };
+
+  it('starts at the right side of the screen', () => {
+    expect(computeChatWindowBounds(null, area)).toEqual({
+      x: 1476,
+      y: 240,
+      width: 420,
+      height: 560,
+    });
+  });
+
+  it('keeps a saved place that fits', () => {
+    const saved = { x: 100, y: 80, width: 500, height: 700 };
+    expect(computeChatWindowBounds(saved, area)).toEqual(saved);
+  });
+
+  it('brings back a window left on a removed screen', () => {
+    const saved = { x: 2600, y: -900, width: 500, height: 700 };
+    expect(computeChatWindowBounds(saved, area)).toEqual({
+      x: 1420,
+      y: 0,
+      width: 500,
+      height: 700,
+    });
+  });
+
+  it('limits the size to the screen and the minimum', () => {
+    const huge = { x: 0, y: 0, width: 5000, height: 5000 };
+    expect(computeChatWindowBounds(huge, area)).toEqual(area);
+    const tiny = { x: 10, y: 10, width: 1, height: 1 };
+    expect(computeChatWindowBounds(tiny, area)).toMatchObject({ width: 360, height: 360 });
+  });
+
+  it('ignores a damaged saved place without losing other settings', () => {
+    const settings = OverlaySettingsSchema.parse({ hotkey: 'F8', chatWindow: { x: 'a' } });
+    expect(settings).toMatchObject({ hotkey: 'F8', chatWindow: null });
+    expect(OverlaySettingsSchema.parse({}).chatWindow).toBeNull();
+  });
+});
+
 describe('overlay hotkey', () => {
   it('accepts the default and orders modifiers', () => {
     expect(normalizeOverlayHotkey(DEFAULT_OVERLAY_HOTKEY)).toBe('Alt+E');
@@ -19,12 +61,20 @@ describe('overlay hotkey', () => {
     expect(normalizeOverlayHotkey('F8')).toBe('F8');
   });
 
-  it.each(['E', 'Shift+E', 'Space', 'Shift+Tab', 'Alt+F4', 'Alt', 'Alt+Alt+E', 'Alt+é', 'Foo+E', ''])(
-    'rejects %j',
-    (value) => {
-      expect(normalizeOverlayHotkey(value)).toBeNull();
-    },
-  );
+  it.each([
+    'E',
+    'Shift+E',
+    'Space',
+    'Shift+Tab',
+    'Alt+F4',
+    'Alt',
+    'Alt+Alt+E',
+    'Alt+é',
+    'Foo+E',
+    '',
+  ])('rejects %j', (value) => {
+    expect(normalizeOverlayHotkey(value)).toBeNull();
+  });
 
   it('reads key events by physical key', () => {
     expect(hotkeyFromKeyEvent({ ...keys, altKey: true, code: 'KeyE' })).toBe('Alt+E');
@@ -38,12 +88,17 @@ describe('overlay hotkey', () => {
 describe('overlay settings', () => {
   it('falls back per field when the stored file is damaged', () => {
     expect(
-      OverlaySettingsSchema.parse({ hotkey: 'Shift+Tab', placement: { edge: 'top' }, introSeen: true }),
+      OverlaySettingsSchema.parse({
+        hotkey: 'Shift+Tab',
+        placement: { edge: 'top' },
+        introSeen: true,
+      }),
     ).toEqual({
       hotkey: DEFAULT_OVERLAY_HOTKEY,
       placement: DEFAULT_OVERLAY_PLACEMENT,
       displayId: null,
       introSeen: true,
+      chatWindow: null,
     });
   });
 
@@ -58,8 +113,14 @@ describe('overlay placement', () => {
   const size = { width: 200, height: 300 };
 
   it('stays inside a screen with a negative origin', () => {
-    expect(computeWidgetBounds({ edge: 'left', y: 0 }, size, area)).toMatchObject({ x: -1908, y: 12 });
-    expect(computeWidgetBounds({ edge: 'right', y: 1 }, size, area)).toMatchObject({ x: -212, y: 768 });
+    expect(computeWidgetBounds({ edge: 'left', y: 0 }, size, area)).toMatchObject({
+      x: -1908,
+      y: 12,
+    });
+    expect(computeWidgetBounds({ edge: 'right', y: 1 }, size, area)).toMatchObject({
+      x: -212,
+      y: 768,
+    });
   });
 
   it('shrinks to screens smaller than the widget', () => {

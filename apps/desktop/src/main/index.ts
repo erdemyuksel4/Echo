@@ -21,6 +21,7 @@ import { IdentityManager } from './identity';
 import { initAutoUpdater } from './updater';
 import { musicPlayerManager } from './musicPlayer';
 import { OverlayController } from './overlay';
+import { attachChatWindow } from './chatWindow';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -208,18 +209,7 @@ function createWindow(): void {
     }
   });
 
-  // Strict CSP & External Links Handling
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    try {
-      const url = new URL(details.url);
-      if (url.protocol === 'https:') {
-        openInBrowser(details.url);
-      }
-    } catch {
-      // Ignore invalid URLs
-    }
-    return { action: 'deny' };
-  });
+  if (overlay) attachChatWindow(mainWindow, overlay, openInBrowser);
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
@@ -265,9 +255,7 @@ if (!gotTheLock) {
 
     session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
       return (
-        permission === 'media' ||
-        permission === 'mediaKeySystem' ||
-        permission === 'notifications'
+        permission === 'media' || permission === 'mediaKeySystem' || permission === 'notifications'
       );
     });
 
@@ -318,10 +306,7 @@ if (!gotTheLock) {
 
     session.defaultSession.webRequest.onHeadersReceived(
       {
-        urls: [
-          '*://*.youtube.com/*',
-          '*://*.youtube-nocookie.com/*',
-        ],
+        urls: ['*://*.youtube.com/*', '*://*.youtube-nocookie.com/*'],
       },
       (details, callback) => {
         const responseHeaders = { ...details.responseHeaders };

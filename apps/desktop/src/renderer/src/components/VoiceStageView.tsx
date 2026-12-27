@@ -652,9 +652,11 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
 
   // Determine grid columns based on total tile count (participants + screen shares)
   const totalCount = Math.max(1, participants.length + effectiveShares.length);
+  // A lone avatar needs far less room than a camera or a shared screen.
+  const hasPicture = effectiveShares.length > 0 || participants.some((p) => p.camera);
   const gridLayoutClass =
     totalCount === 1
-      ? 'grid-cols-1 max-w-3xl'
+      ? `grid-cols-1 ${hasPicture ? 'max-w-3xl' : 'max-w-md'}`
       : totalCount === 2
         ? 'grid-cols-1 md:grid-cols-2 max-w-5xl'
         : totalCount <= 4
@@ -666,7 +668,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
   return (
     <div
       ref={containerRef}
-      className="panel relative flex h-full min-w-0 flex-1 select-none flex-col"
+      className="panel relative flex max-h-full min-w-0 flex-1 select-none flex-col"
     >
       {/* Header bar */}
       <div className="panel-header z-10">
@@ -703,7 +705,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
       </div>
 
       {/* Main Video Stage Area */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col items-center justify-center">
+      <div className="min-h-0 flex-auto overflow-y-auto p-4 flex flex-col items-center justify-center">
         {participants.length === 0 && effectiveShares.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-4 text-center max-w-sm p-8 rounded-3xl bg-card">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-lg shadow-emerald-500/10">

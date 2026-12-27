@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useHostWindow } from '../hooks/useHostWindow';
 import { Search, X, Loader2 } from 'lucide-react';
 import type { GiphyItem } from '@echo/shared';
 import { SERVER_HTTP_URL } from '../config';
@@ -15,6 +16,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
   const [loading, setLoading] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  const { document: hostDocument } = useHostWindow();
   useEscapeClose(true, onClose);
 
   // Close on outside click
@@ -24,11 +26,11 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
         onClose();
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
+    hostDocument.addEventListener('mousedown', handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      hostDocument.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [onClose]);
+  }, [onClose, hostDocument]);
 
   // Fetch GIFs (trending if empty, search if query typed) with automatic direct fallback
   const fetchGifs = useCallback(async (searchQuery: string, signal: AbortSignal) => {
@@ -124,7 +126,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
   return (
     <div
       ref={containerRef}
-      className="absolute bottom-16 right-4 z-40 w-80 md:w-96 h-96 bg-[#2b2d31] border border-[#1f2023] rounded-xl shadow-2xl flex flex-col overflow-hidden fade-in slide-in-from-bottom-2 "
+      className="absolute bottom-16 right-4 z-40 w-80 md:w-96 h-96 max-h-[calc(100vh-9rem)] bg-[#2b2d31] border border-[#1f2023] rounded-xl shadow-2xl flex flex-col overflow-hidden fade-in slide-in-from-bottom-2 "
     >
       {/* Search Header */}
       <div className="p-3 border-b border-[#1f2023] flex items-center gap-2 bg-[#232428]">

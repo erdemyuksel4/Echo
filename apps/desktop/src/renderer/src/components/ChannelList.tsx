@@ -41,7 +41,7 @@ export const ChannelList: React.FC = () => {
 
   if (!activeGroupId) {
     return (
-      <div className="flex h-full w-64 shrink-0 select-none flex-col gap-3">
+      <div className="flex max-h-full w-64 shrink-0 select-none flex-col gap-3">
         <DmList />
         <VoicePanel />
         <UserCard />
@@ -126,8 +126,8 @@ export const ChannelList: React.FC = () => {
 
   if (!activeGroupMeta) {
     return (
-      <div className="flex h-full w-64 shrink-0 select-none flex-col gap-3">
-        <div className="panel flex-1">
+      <div className="flex max-h-full w-64 shrink-0 select-none flex-col gap-3">
+        <div className="panel">
           <div className="panel-header">
             <div className="h-4 w-28 animate-pulse rounded-full bg-card" />
           </div>
@@ -143,11 +143,11 @@ export const ChannelList: React.FC = () => {
   }
 
   return (
-    <div className="flex h-full w-64 shrink-0 select-none flex-col gap-3">
-      <div className="panel flex min-h-0 flex-1 flex-col">
+    <div className="flex max-h-full w-64 shrink-0 select-none flex-col gap-3">
+      <div className="panel z-10 flex min-h-0 flex-col !overflow-visible">
         {/* Group Header */}
         <div className="relative">
-          <div className="panel-header !px-3">
+          <div className="panel-header rounded-t-3xl !px-3">
             {/* Group dropdown trigger */}
             <button
               type="button"
@@ -252,7 +252,7 @@ export const ChannelList: React.FC = () => {
         </div>
 
         {/* Channels List */}
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4">
+        <div className="min-h-0 flex-auto overflow-y-auto px-2 py-3 space-y-4">
           {/* Add Channel Modal Form */}
           {showAddChannel && (
             <div className="rounded-lg bg-ink p-2.5 border border-line shadow-md">

@@ -9,6 +9,7 @@ import {
   MonitorOff,
   Video,
   VideoOff,
+  type LucideIcon,
 } from 'lucide-react';
 import { UserAudioState } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
@@ -16,6 +17,31 @@ import { useVoiceStore } from '../stores/useVoiceStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { webrtcService } from '../services/webrtc';
 import { ScreenSourcePickerModal } from './ScreenSourcePickerModal';
+
+const CONTROL_TONES = {
+  idle: 'bg-card text-fg-soft hover:bg-raised hover:text-white',
+  on: 'bg-emerald-600 text-white hover:bg-emerald-500',
+  off: 'bg-rose-500/20 text-rose-400 hover:bg-rose-500/30',
+};
+
+const ControlButton: React.FC<{
+  label: string;
+  icon: LucideIcon;
+  tone: keyof typeof CONTROL_TONES;
+  disabled?: boolean;
+  onClick: () => void;
+}> = ({ label, icon: Icon, tone, disabled, onClick }) => (
+  <button
+    type="button"
+    title={label}
+    aria-label={label}
+    disabled={disabled}
+    onClick={onClick}
+    className={`flex h-9 items-center justify-center rounded-full transition-colors ${CONTROL_TONES[tone]}`}
+  >
+    <Icon className="h-4 w-4" />
+  </button>
+);
 
 export const VoicePanel: React.FC = () => {
   const {
@@ -40,6 +66,8 @@ export const VoicePanel: React.FC = () => {
   }
 
   const isConnected = connectionStatus === 'connected';
+  const isDeafened = audioState === UserAudioState.DEAFENED;
+  const isMuted = isDeafened || audioState === UserAudioState.MUTED;
 
   const getRttBadgeColor = (rtt: number) => {
     if (rtt <= 50) return 'text-emerald-400';
@@ -145,97 +173,35 @@ export const VoicePanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Media Stream Action Row (Camera & Screen Share) */}
-        <div className="grid grid-cols-2 gap-1.5 mb-2">
-          {/* Camera Button */}
-          <button
-            onClick={handleToggleCamera}
+        <div className="grid grid-cols-4 gap-1.5">
+          <ControlButton
+            label={isCameraActive ? 'Kamerayı Kapat' : 'Kamera Aç'}
+            icon={isCameraActive ? Video : VideoOff}
+            tone={isCameraActive ? 'on' : 'idle'}
             disabled={isTogglingCamera}
-            className={`flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-semibold transition-colors ${
-              isCameraActive
-                ? 'bg-emerald-600 text-white'
-                : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
-            }`}
-            title={isCameraActive ? 'Kamerayı Kapat' : 'Kamera Aç'}
-          >
-            {isCameraActive ? (
-              <Video className="h-3.5 w-3.5 text-white" />
-            ) : (
-              <VideoOff className="h-3.5 w-3.5 text-fg-mute" />
-            )}
-            <span>{isCameraActive ? 'Kamera Açık' : 'Kamera'}</span>
-          </button>
-
-          {/* Screen Share Button */}
-          {isSharing ? (
-            <div className="flex items-center justify-between rounded-lg bg-accent/25 border border-accent/30 px-2 py-1">
-              <span className="text-[12px] font-semibold text-accent-soft truncate">
-                {viewerCount > 0 ? `${viewerCount} izleyici` : 'Canlı'}
-              </span>
-              <button
-                onClick={() => currentChannelId && void stopSharing(currentChannelId)}
-                className="rounded p-1 text-rose-400 hover:bg-rose-500/20 hover:text-rose-300 transition shrink-0"
-                title="Yayını Durdur"
-              >
-                <MonitorOff className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setShowSourcePicker(true)}
-              className="flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-card px-2 py-2 text-xs font-semibold text-fg-soft transition-colors hover:bg-raised hover:text-white"
-              title="Ekran Paylaş"
-            >
-              <Monitor className="h-3.5 w-3.5 text-fg-mute" />
-              <span>Ekran Paylaş</span>
-            </button>
-          )}
-        </div>
-
-        {/* Audio control buttons row */}
-        <div className="grid grid-cols-2 gap-1.5">
-          {/* Mute button */}
-          {(() => {
-            const isMuted =
-              audioState === UserAudioState.MUTED || audioState === UserAudioState.DEAFENED;
-            return (
-              <button
-                onClick={() => webrtcService.toggleMute()}
-                className={`flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-semibold transition-colors ${
-                  isMuted
-                    ? 'bg-rose-500/20 text-rose-400 hover:bg-rose-500/30'
-                    : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
-                }`}
-                title={isMuted ? 'Mikrofonu Aç' : 'Mikrofonu Kapat'}
-              >
-                {isMuted ? <MicOff className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-                <span>{isMuted ? 'Susturuldu' : 'Sustur'}</span>
-              </button>
-            );
-          })()}
-
-          {/* Deafen button */}
-          {(() => {
-            const isDeafened = audioState === UserAudioState.DEAFENED;
-            return (
-              <button
-                onClick={() => webrtcService.toggleDeafen()}
-                className={`flex items-center justify-center gap-1.5 rounded-full px-2 py-2 text-xs font-semibold transition-colors ${
-                  isDeafened
-                    ? 'bg-rose-500/20 text-rose-400 hover:bg-rose-500/30'
-                    : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
-                }`}
-                title={isDeafened ? 'Sağırlaştırmayı Kaldır' : 'Sağırlaştır'}
-              >
-                {isDeafened ? (
-                  <VolumeX className="h-3.5 w-3.5" />
-                ) : (
-                  <Headphones className="h-3.5 w-3.5" />
-                )}
-                <span>{isDeafened ? 'Sağır' : 'Kulaklık'}</span>
-              </button>
-            );
-          })()}
+            onClick={() => void handleToggleCamera()}
+          />
+          <ControlButton
+            label={isSharing ? `Yayını Durdur (${viewerCount} izleyici)` : 'Ekran Paylaş'}
+            icon={isSharing ? MonitorOff : Monitor}
+            tone={isSharing ? 'on' : 'idle'}
+            onClick={() => {
+              if (!isSharing) setShowSourcePicker(true);
+              else if (currentChannelId) void stopSharing(currentChannelId);
+            }}
+          />
+          <ControlButton
+            label={isMuted ? 'Mikrofonu Aç' : 'Mikrofonu Kapat'}
+            icon={isMuted ? MicOff : Mic}
+            tone={isMuted ? 'off' : 'idle'}
+            onClick={() => webrtcService.toggleMute()}
+          />
+          <ControlButton
+            label={isDeafened ? 'Sağırlaştırmayı Kaldır' : 'Sağırlaştır'}
+            icon={isDeafened ? VolumeX : Headphones}
+            tone={isDeafened ? 'off' : 'idle'}
+            onClick={() => webrtcService.toggleDeafen()}
+          />
         </div>
       </div>
 

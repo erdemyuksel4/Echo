@@ -44,7 +44,7 @@ export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
   };
 
   return (
-    <div className="panel flex h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 py-3.5">
+    <div className="panel flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 py-3.5">
       {/* Home / Echo Icon */}
       <button
         onClick={() => {
@@ -62,7 +62,7 @@ export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
       </button>
 
       {/* Group List */}
-      <div className="flex w-full flex-1 flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-1">
+      <div className="flex min-h-0 w-full flex-auto flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-1">
         {groups.map((group) => {
           const isActive = activeGroupId === group.id;
 

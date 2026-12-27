@@ -5,6 +5,9 @@ import { useDmStore, type ActivePeer } from '../stores/useDmStore';
 import { Avatar } from './ui/Avatar';
 import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
+import { useHostWindow } from '../hooks/useHostWindow';
+import { useChatWindowStore } from '../stores/useChatWindowStore';
+import { ChatWindowToggle } from './ChatWindow';
 
 interface DmChatAreaProps {
   peer: ActivePeer;
@@ -13,7 +16,10 @@ interface DmChatAreaProps {
 export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   const { identity } = useAuthStore();
   const { messages } = useDmStore();
-  const [content, setContent] = useState('');
+  const isDetached = useHostWindow() !== window;
+  const content = useChatWindowStore((s) => s.drafts[peer.peerId] ?? '');
+  const setDraft = useChatWindowStore((s) => s.setDraft);
+  const setContent = (text: string): void => setDraft(peer.peerId, text);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -138,7 +144,11 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   };
 
   return (
-    <div className="panel flex h-full min-w-0 flex-1 flex-col">
+    <div
+      className={`panel flex min-w-0 flex-1 flex-col ${
+        isDetached ? 'h-full' : 'max-h-full min-h-[300px]'
+      }`}
+    >
       {/* Header */}
       <div className="panel-header">
         <div className="flex items-center gap-3">
@@ -154,14 +164,15 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
 
         <div className="flex items-center gap-2 text-xs text-fg-mute">
           <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          <span className="text-[12px]">Uçtan Uca Doğrulanmış</span>
+          {!isDetached && <span className="text-[12px]">Uçtan Uca Doğrulanmış</span>}
+          <ChatWindowToggle />
         </div>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="min-h-0 flex-auto overflow-y-auto p-4 space-y-4">
         {peerMessages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-center text-fg-faint">
+          <div className="flex flex-col items-center py-6 text-center text-fg-faint">
             <Avatar
               id={peer.peerId}
               name={peer.peerName}

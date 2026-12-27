@@ -8,12 +8,12 @@ export const DmList: React.FC = () => {
   const { threads, activePeer, setActivePeer } = useDmStore();
 
   return (
-    <div className="panel flex min-h-0 flex-1 flex-col">
+    <div className="panel flex min-h-0 flex-col">
       <div className="panel-header">
         <h1 className="panel-title">Mesajlar</h1>
       </div>
 
-      <div className="flex-1 space-y-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-auto space-y-1 overflow-y-auto p-3">
         <button
           onClick={() => {
             useChatStore.getState().setActiveGroup(null);
