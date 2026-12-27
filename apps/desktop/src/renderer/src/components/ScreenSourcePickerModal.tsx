@@ -186,7 +186,7 @@ export const ScreenSourcePickerModal: React.FC<ScreenSourcePickerModalProps> = (
                           className="h-full w-full object-contain"
                         />
                       ) : (
-                        <Monitor className="h-8 w-8 text-slate-700" />
+                        <Monitor className="h-8 w-8 text-fg-faint" />
                       )}
                     </div>
                     <div className="w-full flex items-center gap-1.5 px-1">

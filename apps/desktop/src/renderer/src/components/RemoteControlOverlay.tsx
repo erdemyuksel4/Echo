@@ -128,7 +128,7 @@ export const RemoteControlOverlay: React.FC<Props> = ({ channelId, streamUserId,
         >
           {/* Laser Cursor Point */}
           <div className="relative flex items-center">
-            <MousePointer2 className="h-5 w-5 text-accent-soft fill-indigo-500 drop-shadow-md" />
+            <MousePointer2 className="h-5 w-5 text-accent-soft fill-accent drop-shadow-md" />
             <span className="ml-1.5 rounded bg-accent/90 text-[11px] font-semibold text-white px-1.5 py-0.5 shadow-md whitespace-nowrap">
               {virtualCursor.displayName}
             </span>

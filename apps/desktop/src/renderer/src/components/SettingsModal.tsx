@@ -406,7 +406,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 select-none ">
-      <div className="w-full max-w-lg max-h-[90vh] flex flex-col panel">
+      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col panel">
         {/* Header with Navigation Tabs */}
         <div className="shrink-0 bg-ink px-5 pb-4 pt-4">
           <div className="mb-3 flex items-center justify-between">
@@ -500,7 +500,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                         ) : (
                           <>
                             <Play className="h-3.5 w-3.5 fill-current" />
-                            <span>Mikrofonu Test Et</span>
+                            <span className="whitespace-nowrap">Mikrofonu Test Et</span>
                           </>
                         )}
                       </button>
@@ -799,7 +799,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                           className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-mono font-semibold transition border ${
                             isRecordingPttKey
                               ? 'border-amber-500 bg-amber-500/20 text-amber-300 animate-pulse'
-                              : 'border-line bg-raised text-fg hover:border-accent hover:bg-slate-750'
+                              : 'border-line bg-raised text-fg hover:border-accent hover:bg-raised-hi'
                           }`}
                         >
                           <Keyboard className="h-3.5 w-3.5 text-accent-soft" />

@@ -21,6 +21,7 @@ Bu dosya her faz ve görev sonunda güncellenir.
 | Faz 12 | Cihaz Eşleme (QR & Kod ile Oturum Açma) | Tamamlandı | `main`                    | X25519 Diffie-Hellman + AES-256-GCM E2EE kimlik transferi, QR Kod, 6 haneli eşleme kodu, OnboardingModal ve SettingsModal entegrasyonu |
 | Faz 13 | Discord Senkronizasyonu & Mesaj Köprüsü | Tamamlandı | `faz-13-discord-sync`     | Discord Sunucu Widget aktif kişiler & ses odaları gösterimi, çift yönlü Echo ↔ Discord sohbet köprüsü, DiscordSyncModal, dinamik webhook ile yazar adı gösterimi ve izin rehberliği |
 | Faz 14 | Discord Tarzı Alt Mesaj (Thread) Sistemi | Tamamlandı | `faz-14-alt-mesaj-thread` | Mesajdan alt başlık açma, 'X Yanıt' göstergesi, sağ ThreadPanel bağımsız alt mesajlaşma, canlı sayaç güncellemesi |
+| Yeni arayüz | Yüzen widget ve panel arayüzü | Deneme bekliyor | `faz-yeni-arayuz` | Saydam, her zaman üstte pencere; Alt+E ile açılan yüzen paneller; tüm ekranlar yeni görünümde. Yayınlanmadı |
 
 ## Faz 0 — Kabul Kriterleri ve Gerçekleşenler
 
@@ -1186,3 +1187,14 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Klavye sesi: AI modunda gürültü filtresinden sonra konuşma kapısı var (`rnnoise/speechGateWorklet.js`); konuşma yokken kalan tıkırtıyı keser. Yalnızca gönderen tarafta çalışır, yani gürültüyü yapanın güncellemesi gerekir. "Standart" ve "Kapalı" modlar klavyeyi kesmez. Sentetik klavye sesiyle ölçüldü, gerçek klavyeyle denenmedi.
 - AI modunda stereo gelen mikrofonun sesi 6 dB kısık gidiyordu, düzeltildi.
 - Ayarlardaki mikrofon testi kendi sesini geri çalarken yankı engelleme kapanır (konuşmanın kesilmesi bildirildi). Yankı engelleyici sahte mikrofonla çalışmadığı için sonuç otomatik testte duyulamıyor, gerçek mikrofonla doğrulanmalı.
+
+## Yeni Arayüz (yüzen widget)
+
+- Plan: `docs/plans/faz-yeni-arayuz.md`. Dal: `faz-yeni-arayuz`. Henüz yayınlanmadı.
+- Pencere iki halli: pasif (kenarda sestekiler ve okunmamış sayısı, tıklama geçirir) ve açık (yüzen paneller). Kod: `main/overlay.ts`, `components/overlay/`, `packages/shared/src/overlay.ts`.
+- Denendi (iki test istemcisi, yerel sunucu): sohbet, DM, gelen kutusu, alt başlık, ses, kamera, ayarlar, menüler, Esc sırası, kapalıyken okunmamış sayısı. 1366×768 tüm ekranlar; 1920×1080 ana ekranlar; 2560×1440 yalnızca ses ekranı. `pnpm test:voice` senaryolarının hepsi geçti.
+- Ölçüldü: pasif pencere doğru yerde, her zaman üstte, tıklama geçiren ve odak almayan durumda; Alt+E kaydı alınıyor.
+- **Denenmedi:** gerçek masaüstünde saydamlık, kısayola basarak açma/kapama, odağın oyuna dönmesi, görev çubuğunda görünmeme, oyunla ve kare hızıyla deneme, iki ekran, %125/%150 ölçek, AltGr+E, ekran paylaşımı izleme penceresi, müzik penceresi.
+- Bas-konuş yalnızca paneller açıkken çalışır (önceden de pencerenin odakta olması gerekiyordu).
+- Büyük dosyalar (`SettingsModal`, `VoiceStageView`, `ChatArea`) planda yazıldığı gibi bölünmedi.
+- Bilinen eski hata: gruba sonradan katılan üye, başka gruba/DM'e geçip dönünce yeniden bağlanana kadar üye listesinde görünmez (`useChatStore` grup önbelleği `member.joined` ile güncellenmiyor).

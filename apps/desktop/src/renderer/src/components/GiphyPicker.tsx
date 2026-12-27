@@ -156,7 +156,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
       </div>
 
       {/* Results Grid */}
-      <div className="flex-1 overflow-y-auto p-2 scrollbar-thin scrollbar-thumb-neutral-700">
+      <div className="flex-1 overflow-y-auto p-2">
         {loading ? (
           <div className="h-full flex items-center justify-center text-fg-mute gap-2">
             <Loader2 className="w-5 h-5 animate-spin text-accent-soft" />

@@ -1,6 +1,6 @@
 # Faz: Yeni Arayüz (yüzen widget)
 
-Durum: **patron onayı bekliyor**
+Durum: **onaylandı, kod tamam; gerçek masaüstünde ve oyunda deneme bekliyor**
 
 ## Hedef
 

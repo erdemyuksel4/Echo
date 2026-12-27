@@ -466,7 +466,7 @@ export const MusicModal: React.FC = () => {
               </form>
 
               {/* Search Results List */}
-              <div className="flex-1 overflow-y-auto max-h-64 space-y-2 pr-1 scrollbar-thin scrollbar-thumb-slate-800">
+              <div className="flex-1 overflow-y-auto max-h-64 space-y-2 pr-1">
                 {isSearching ? (
                   <div className="flex items-center justify-center h-40 text-fg-mute text-xs gap-2">
                     <Loader2 className="h-4 w-4 animate-spin text-accent-soft" />
@@ -539,7 +539,7 @@ export const MusicModal: React.FC = () => {
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto max-h-64 space-y-2 pr-1 scrollbar-thin scrollbar-thumb-slate-800">
+              <div className="flex-1 overflow-y-auto max-h-64 space-y-2 pr-1">
                 {queue.length === 0 ? (
                   <div className="flex flex-col items-center justify-center h-40 text-fg-faint text-xs">
                     <p>Kuyrukta şarkı bulunmuyor.</p>

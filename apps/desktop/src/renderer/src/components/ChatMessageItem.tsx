@@ -418,12 +418,12 @@ export const ChatMessageItem: React.FC<Props> = ({
 
   if (message.authorId === 'system') {
     return (
-      <div className="flex items-center gap-3 px-4 py-2.5 my-1.5 text-xs text-fg-soft bg-accent/25 border-l-2 border-accent rounded-r shadow-sm">
+      <div className="flex items-center gap-3 my-1.5 rounded-2xl bg-accent/25 px-4 py-2.5 text-xs text-fg-soft">
         <span className="text-base">🎉</span>
         <div className="flex-1 font-medium leading-relaxed text-fg">
-          {renderContentTokens(message.content)}
+          {renderContentTokens(message.content.replace(/^🎉\s*/u, ''))}
         </div>
-        <span className="text-[11px] text-fg-faint font-mono">{formatTime(message.createdAt)}</span>
+        <span className="text-[11px] text-fg-soft">{formatTime(message.createdAt)}</span>
       </div>
     );
   }
