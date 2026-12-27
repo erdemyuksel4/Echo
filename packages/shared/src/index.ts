@@ -16,3 +16,4 @@ export * from './schemas/bot';
 export * from './schemas/deviceLink';
 export * from './crypto/deviceLinkCrypto';
 export * from './overlay';
+export * from './conversation';

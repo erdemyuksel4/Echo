@@ -12,7 +12,6 @@ import { useChatWindowStore } from './stores/useChatWindowStore';
 import { MemberList } from './components/MemberList';
 import { DirectMessagesView } from './components/DirectMessagesView';
 import { CreateOrJoinModal } from './components/CreateOrJoinModal';
-import { ScreenShareViewer } from './components/ScreenShareViewer';
 import { VoiceStageView } from './components/VoiceStageView';
 import { SettingsModal } from './components/SettingsModal';
 import { OverlayNotice } from './components/overlay/OverlayNotice';
@@ -228,7 +227,6 @@ export const App: React.FC = () => {
               onClose={closeSettings}
               initialTab={settingsTab ?? 'voice'}
             />
-            <ScreenShareViewer />
             <MusicPlayerWidget />
             <MusicModal />
           </div>

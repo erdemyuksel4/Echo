@@ -248,6 +248,7 @@ if (!gotTheLock) {
         permission === 'media' ||
         permission === 'mediaKeySystem' ||
         permission === 'display-capture' ||
+        permission === 'fullscreen' ||
         permission === 'notifications'
       ) {
         callback(true);

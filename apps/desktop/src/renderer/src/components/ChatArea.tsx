@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Hash, Send, CornerUpLeft, X, Image, Paperclip, Users } from 'lucide-react';
-import type { Attachment, GiphyItem } from '@echo/shared';
+import type { Attachment, GiphyItem, Message } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useEscapeClose } from '../hooks/useEscapeClose';
@@ -11,11 +11,15 @@ import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
 import { ChatDockStrip, ChatWindowClose } from './ChatWindow';
+import { NewMessagesLine, OlderMessages } from './ConversationParts';
+import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
 import { GiphyPicker } from './GiphyPicker';
 import { uploadImageAttachment } from '../services/imageCompression';
 import { p2pFileTransferService } from '../services/p2pFileTransfer';
 import { SERVER_HTTP_URL } from '../config';
+
+const NO_MESSAGES: Message[] = [];
 
 interface ChatAreaProps {
   channelId: string | null;
@@ -29,6 +33,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     channels,
     activeGroupId,
     messages,
+    hasOlderMessages,
+    historyVersions,
     typingUsers,
     connectionStatus,
     members,
@@ -50,46 +56,25 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   const [showMentionPopup, setShowMentionPopup] = useState(false);
   const [mentionQuery, setMentionQuery] = useState('');
   const [mentionIndex, setMentionIndex] = useState(0);
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const dragCounterRef = useRef(0);
-  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
-  const prevLastMsgIdRef = useRef<string | null>(null);
-  const scrolledChannelRef = useRef<string | null>(null);
 
   const activeChannel = channels.find((c) => c.id === activeChannelId);
-  const currentMessages = activeChannelId ? (messages[activeChannelId] ?? []) : [];
+  const currentMessages = (activeChannelId && messages[activeChannelId]) || NO_MESSAGES;
   const currentTyping = activeChannelId ? (typingUsers[activeChannelId] ?? []) : [];
   const myMember = members.find((m) => m.userId === identity?.userId);
 
-  // Scroll to the bottom at once when a channel opens, and smoothly for a new message
-  useLayoutEffect(() => {
-    if (currentMessages.length > 0) {
-      const lastMsg = currentMessages[currentMessages.length - 1];
-      if (lastMsg && lastMsg.id !== prevLastMsgIdRef.current) {
-        prevLastMsgIdRef.current = lastMsg.id;
-        const isOpen = scrolledChannelRef.current === activeChannelId;
-        scrolledChannelRef.current = activeChannelId;
-        messagesEndRef.current?.scrollIntoView({ behavior: isOpen ? 'smooth' : 'auto' });
-      }
-    }
-  }, [currentMessages, activeChannelId]);
-
-  const handleScroll = useCallback(
-    (e: React.UIEvent<HTMLDivElement>) => {
-      const { scrollTop } = e.currentTarget;
-      if (scrollTop < 40 && !isLoadingHistory && currentMessages.length > 0 && activeChannelId) {
-        const oldestMsg = currentMessages[0];
-        if (oldestMsg) {
-          setIsLoadingHistory(true);
-          wsService.fetchHistory(activeChannelId, oldestMsg.id);
-          setTimeout(() => setIsLoadingHistory(false), 1500);
-        }
-      }
+  const timeline = useConversationTimeline({
+    conversationId: activeChannelId,
+    messages: currentMessages,
+    historyVersion: (activeChannelId && historyVersions[activeChannelId]) || 0,
+    hasMoreOnServer: Boolean(activeChannelId && hasOlderMessages[activeChannelId]),
+    isOwn: (message) => message.authorId === identity?.userId,
+    fetchOlder: (beforeId) => {
+      if (activeChannelId) wsService.fetchHistory(activeChannelId, beforeId);
     },
-    [isLoadingHistory, currentMessages, activeChannelId],
-  );
+  });
 
   // Fetch channel history on channel change or connection
   useEffect(() => {
@@ -417,42 +402,51 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
         <ChatDockStrip />
 
         {/* Message History */}
-        <div onScroll={handleScroll} className="min-h-0 flex-auto space-y-2 overflow-y-auto p-4">
-          {isLoadingHistory && (
-            <div className="flex justify-center py-2 text-xs text-accent-soft font-medium animate-pulse">
-              Daha eski mesajlar yükleniyor...
-            </div>
-          )}
-          {currentMessages.length === 0 ? (
-            <div className="flex flex-col p-4 select-none">
-              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card text-white">
-                <Hash className="h-9 w-9 text-accent-soft" />
+        <div
+          ref={timeline.listRef}
+          onScroll={timeline.handleScroll}
+          className="min-h-0 flex-auto overflow-y-auto p-4 [overflow-anchor:none]"
+        >
+          <div ref={timeline.contentRef} className="space-y-2">
+            {timeline.hasOlder && (
+              <OlderMessages
+                isLoading={timeline.isLoadingOlder}
+                isListEmpty={timeline.visibleMessages.length === 0}
+                onLoad={timeline.loadOlder}
+              />
+            )}
+            {currentMessages.length === 0 ? (
+              <div className="flex flex-col p-4 select-none">
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-card text-white">
+                  <Hash className="h-9 w-9 text-accent-soft" />
+                </div>
+                <h2 className="mb-2 text-2xl font-semibold text-white">
+                  #{activeChannel.name} kanalına hoş geldin!
+                </h2>
+                <p className="text-xs text-fg-mute max-w-lg leading-relaxed">
+                  Burası <span className="font-semibold text-fg">#{activeChannel.name}</span>{' '}
+                  kanalının başlangıcı. Arkadaşlarınla sohbet etmeye başlamak için ilk mesajı gönder
+                  veya görsel paylaş!
+                </p>
               </div>
-              <h2 className="mb-2 text-2xl font-semibold text-white">
-                #{activeChannel.name} kanalına hoş geldin!
-              </h2>
-              <p className="text-xs text-fg-mute max-w-lg leading-relaxed">
-                Burası <span className="font-semibold text-fg">#{activeChannel.name}</span>{' '}
-                kanalının başlangıcı. Arkadaşlarınla sohbet etmeye başlamak için ilk mesajı gönder
-                veya görsel paylaş!
-              </p>
-            </div>
-          ) : (
-            currentMessages.map((msg) => {
-              const member = members.find((m) => m.userId === msg.authorId);
-              return (
-                <ChatMessageItem
-                  key={msg.id}
-                  message={msg}
-                  channelId={activeChannel.id}
-                  member={member}
-                  currentUserRole={myMember?.role ?? 'member'}
-                  onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
-                />
-              );
-            })
-          )}
-          <div ref={messagesEndRef} />
+            ) : (
+              timeline.visibleMessages.map((msg) => {
+                const member = members.find((m) => m.userId === msg.authorId);
+                return (
+                  <React.Fragment key={msg.id}>
+                    {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
+                    <ChatMessageItem
+                      message={msg}
+                      channelId={activeChannel.id}
+                      member={member}
+                      currentUserRole={myMember?.role ?? 'member'}
+                      onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
+                    />
+                  </React.Fragment>
+                );
+              })
+            )}
+          </div>
         </div>
 
         {/* Typing Indicator */}

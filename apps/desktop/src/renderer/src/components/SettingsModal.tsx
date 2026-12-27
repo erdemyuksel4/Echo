@@ -36,6 +36,7 @@ import {
 } from '../services/webrtc';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import type { SettingsTab } from '../stores/useOverlayStore';
+import { SoundSettings } from './SoundSettings';
 import { OverlaySettings } from './overlay/OverlaySettings';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -970,7 +971,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-white">Bildirim Sesleri</h3>
-                      <p className="text-xs text-fg-mute">Gelen mesajlar için sesli uyarı çal</p>
+                      <p className="text-xs text-fg-mute">Mesaj, giriş, çıkış, yayın ve müzik sesleri</p>
                     </div>
                   </div>
                   <button
@@ -986,6 +987,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     />
                   </button>
                 </div>
+
+                {soundEnabled && <SoundSettings />}
 
                 {/* Desktop Notification Toggle */}
                 <div className="flex items-center justify-between rounded-xl border border-line bg-card p-4">

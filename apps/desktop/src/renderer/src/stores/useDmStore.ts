@@ -14,12 +14,12 @@ interface DmState {
   messages: Record<string, DmMessage[]>; // peerId -> DmMessage[]
   activePeer: ActivePeer | null;
   hasMoreHistory: Record<string, boolean>;
+  historyVersions: Record<string, number>; // peerId -> number of history answers received
 
   setThreads: (threads: DmThread[]) => void;
   setActivePeer: (peer: ActivePeer | null) => void;
   addMessage: (msg: DmMessage, myUserId: string) => void;
-  setMessages: (peerId: string, msgs: DmMessage[]) => void;
-  prependMessages: (peerId: string, msgs: DmMessage[]) => void;
+  mergeHistory: (peerId: string, msgs: DmMessage[], hasMore: boolean) => void;
   markThreadRead: (peerId: string) => void;
   clearUnread: (peerId: string) => void;
 }
@@ -29,6 +29,7 @@ export const useDmStore = create<DmState>((set) => ({
   messages: {},
   activePeer: null,
   hasMoreHistory: {},
+  historyVersions: {},
 
   setThreads: (threads) => set({ threads }),
 
@@ -110,24 +111,20 @@ export const useDmStore = create<DmState>((set) => ({
       };
     }),
 
-  setMessages: (peerId, msgs) =>
-    set((state) => ({
-      messages: {
-        ...state.messages,
-        [peerId]: msgs,
-      },
-    })),
-
-  prependMessages: (peerId, msgs) =>
+  mergeHistory: (peerId, msgs, hasMore) =>
     set((state) => {
-      const existing = state.messages[peerId] ?? [];
-      const newIds = new Set(msgs.map((m) => m.id));
-      const filteredExisting = existing.filter((m) => !newIds.has(m.id));
+      const byId = new Map([...(state.messages[peerId] ?? []), ...msgs].map((m) => [m.id, m]));
+      const merged = [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
+      const reachesOldest = msgs.length === 0 || merged[0]?.id === msgs[0]?.id;
       return {
-        messages: {
-          ...state.messages,
-          [peerId]: [...msgs, ...filteredExisting],
+        messages: { ...state.messages, [peerId]: merged },
+        historyVersions: {
+          ...state.historyVersions,
+          [peerId]: (state.historyVersions[peerId] ?? 0) + 1,
         },
+        ...(reachesOldest
+          ? { hasMoreHistory: { ...state.hasMoreHistory, [peerId]: hasMore } }
+          : {}),
       };
     }),
 

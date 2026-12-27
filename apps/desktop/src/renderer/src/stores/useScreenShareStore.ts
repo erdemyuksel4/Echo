@@ -16,7 +16,6 @@ interface ScreenShareStoreState {
   activeShares: ScreenShareState[];
   viewingShare: ViewingShareState | null;
   viewerCount: number;
-  isModalViewerOpen: boolean;
 
   // Viewer Audio Controls
   viewerVolume: number;
@@ -30,8 +29,6 @@ interface ScreenShareStoreState {
   removeShare: (userId: string) => void;
   setViewingShare: (viewing: ViewingShareState | null) => void;
   setViewerCount: (count: number) => void;
-  openModalViewer: () => void;
-  closeModalViewer: () => void;
 
   startSharing: (
     channelId: string,
@@ -68,7 +65,6 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
   activeShares: [],
   viewingShare: null,
   viewerCount: 0,
-  isModalViewerOpen: false,
 
   viewerVolume: getInitialViewerVolume(),
   isViewerMuted: getInitialViewerMuted(),
@@ -93,8 +89,6 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
 
   setIsSharing: (isSharing, localStream = null) => set({ isSharing, localStream }),
   setActiveShares: (activeShares) => set({ activeShares }),
-  openModalViewer: () => set({ isModalViewerOpen: true }),
-  closeModalViewer: () => set({ isModalViewerOpen: false }),
 
   addOrUpdateShare: (share) =>
     set((state) => {
@@ -168,6 +162,6 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
     if (current) {
       screenShareTransport.stopWatching(current.userId);
     }
-    set({ viewingShare: null, isModalViewerOpen: false });
+    set({ viewingShare: null });
   },
 }));

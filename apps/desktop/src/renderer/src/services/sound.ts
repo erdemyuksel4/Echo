@@ -1,80 +1,176 @@
-/**
- * Notification sound generator using Web Audio API
- * Generates a clean two-tone chime without external audio files
- */
+/** Short interface sounds, generated so that no audio files have to be shipped. */
+
+export type SoundCategory = 'messages' | 'voice' | 'streams' | 'music' | 'ownMic';
+
+export const SOUND_CATEGORIES: { id: SoundCategory; label: string }[] = [
+  { id: 'messages', label: 'Yeni mesaj' },
+  { id: 'voice', label: 'Odaya giriş ve çıkış' },
+  { id: 'streams', label: 'Yayın ve kamera' },
+  { id: 'music', label: 'Müzik botu' },
+  { id: 'ownMic', label: 'Kendi mikrofonun' },
+];
+
+/** Frequency (Hz), start and length (seconds). */
+type Tone = [frequency: number, start: number, length: number];
+
+const SOUNDS = {
+  message: {
+    category: 'messages',
+    tones: [
+      [587, 0, 0.15],
+      [880, 0.08, 0.27],
+    ],
+  },
+  join: {
+    category: 'voice',
+    tones: [
+      [523, 0, 0.12],
+      [784, 0.09, 0.22],
+    ],
+  },
+  leave: {
+    category: 'voice',
+    tones: [
+      [659, 0, 0.12],
+      [440, 0.09, 0.24],
+    ],
+  },
+  streamStart: {
+    category: 'streams',
+    tones: [
+      [440, 0, 0.1],
+      [554, 0.08, 0.1],
+      [740, 0.16, 0.26],
+    ],
+  },
+  streamStop: {
+    category: 'streams',
+    tones: [
+      [740, 0, 0.1],
+      [554, 0.08, 0.1],
+      [415, 0.16, 0.24],
+    ],
+  },
+  cameraOn: {
+    category: 'streams',
+    tones: [
+      [988, 0, 0.08],
+      [1175, 0.06, 0.14],
+    ],
+  },
+  botJoin: {
+    category: 'music',
+    tones: [
+      [392, 0, 0.1],
+      [523, 0.08, 0.1],
+      [659, 0.16, 0.1],
+      [784, 0.24, 0.26],
+    ],
+  },
+  botLeave: {
+    category: 'music',
+    tones: [
+      [784, 0, 0.1],
+      [587, 0.08, 0.1],
+      [392, 0.16, 0.26],
+    ],
+  },
+  mute: {
+    category: 'ownMic',
+    tones: [
+      [494, 0, 0.07],
+      [370, 0.05, 0.1],
+    ],
+  },
+  unmute: {
+    category: 'ownMic',
+    tones: [
+      [370, 0, 0.07],
+      [494, 0.05, 0.1],
+    ],
+  },
+} satisfies Record<string, { category: SoundCategory; tones: Tone[] }>;
+
+export type SoundName = keyof typeof SOUNDS;
+
+const VOLUME = 0.08;
+/** The same sound is not repeated within this time, e.g. when several people join together. */
+const REPEAT_GAP_MS = 500;
+const ENABLED_KEY = 'echo_sound_enabled';
+const DISABLED_CATEGORIES_KEY = 'echo_sound_disabled_categories';
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // The setting then lasts until the app closes
+  }
+}
 
 class SoundService {
   private ctx: AudioContext | null = null;
-  private soundEnabled = true;
+  private isOn = read(ENABLED_KEY) !== 'false';
+  private disabled = new Set((read(DISABLED_CATEGORIES_KEY) ?? '').split(','));
+  private lastPlayed = new Map<SoundName, number>();
 
-  constructor() {
-    // Load setting if stored
+  isEnabled(): boolean {
+    return this.isOn;
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.isOn = enabled;
+    write(ENABLED_KEY, String(enabled));
+  }
+
+  isCategoryEnabled(category: SoundCategory): boolean {
+    return !this.disabled.has(category);
+  }
+
+  setCategoryEnabled(category: SoundCategory, enabled: boolean): void {
+    if (enabled) this.disabled.delete(category);
+    else this.disabled.add(category);
+    write(DISABLED_CATEGORIES_KEY, [...this.disabled].filter(Boolean).join(','));
+  }
+
+  playNotification(): void {
+    this.play('message');
+  }
+
+  play(name: SoundName): void {
+    const { category, tones } = SOUNDS[name];
+    if (!this.isOn || !this.isCategoryEnabled(category)) return;
+    const now = performance.now();
+    if (now - (this.lastPlayed.get(name) ?? -Infinity) < REPEAT_GAP_MS) return;
+    this.lastPlayed.set(name, now);
+
     try {
-      const stored = localStorage.getItem('echo_sound_enabled');
-      if (stored !== null) {
-        this.soundEnabled = stored === 'true';
-      }
-    } catch {
-      // Default to true
+      this.ctx ??= new AudioContext();
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      for (const tone of tones) this.playTone(this.ctx, tone);
+    } catch (err) {
+      console.warn('Could not play a sound:', err);
     }
   }
 
-  public isEnabled(): boolean {
-    return this.soundEnabled;
-  }
-
-  public setEnabled(enabled: boolean): void {
-    this.soundEnabled = enabled;
-    try {
-      localStorage.setItem('echo_sound_enabled', String(enabled));
-    } catch {
-      // Ignore
-    }
-  }
-
-  public playNotification(): void {
-    if (!this.soundEnabled) return;
-
-    try {
-      if (!this.ctx) {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        this.ctx = new AudioCtx();
-      }
-
-      if (this.ctx.state === 'suspended') {
-        void this.ctx.resume();
-      }
-
-      const now = this.ctx.currentTime;
-
-      // Tone 1 (587 Hz - D5)
-      const osc1 = this.ctx.createOscillator();
-      const gain1 = this.ctx.createGain();
-      osc1.type = 'sine';
-      osc1.frequency.setValueAtTime(587.33, now);
-      gain1.gain.setValueAtTime(0.08, now);
-      gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      osc1.connect(gain1);
-      gain1.connect(this.ctx.destination);
-      osc1.start(now);
-      osc1.stop(now + 0.15);
-
-      // Tone 2 (880 Hz - A5)
-      const osc2 = this.ctx.createOscillator();
-      const gain2 = this.ctx.createGain();
-      osc2.type = 'sine';
-      osc2.frequency.setValueAtTime(880, now + 0.08);
-      gain2.gain.setValueAtTime(0.08, now + 0.08);
-      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.35);
-      osc2.connect(gain2);
-      gain2.connect(this.ctx.destination);
-      osc2.start(now + 0.08);
-      osc2.stop(now + 0.35);
-    } catch {
-      // Audio playback failed (e.g. user hasn't interacted with page yet)
-    }
+  private playTone(ctx: AudioContext, [frequency, start, length]: Tone): void {
+    const begin = ctx.currentTime + start;
+    const oscillator = ctx.createOscillator();
+    const gain = ctx.createGain();
+    oscillator.frequency.value = frequency;
+    gain.gain.setValueAtTime(0, begin);
+    gain.gain.linearRampToValueAtTime(VOLUME, begin + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, begin + length);
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start(begin);
+    oscillator.stop(begin + length);
   }
 }
 

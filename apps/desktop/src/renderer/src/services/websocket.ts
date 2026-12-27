@@ -360,8 +360,8 @@ class EchoWebSocketService {
 
       case WsServerEvents.HISTORY_DATA: {
         if (isActive) {
-          const data = envelope.d as { channelId: string; messages: Message[] };
-          chatStore.setHistory(data.channelId, data.messages);
+          const data = envelope.d as { channelId: string; messages: Message[]; hasMore?: boolean };
+          chatStore.setHistory(data.channelId, data.messages, data.hasMore ?? false);
         }
         break;
       }
@@ -442,6 +442,12 @@ class EchoWebSocketService {
         };
         const myUserId = useAuthStore.getState().identity?.userId;
         const voiceStore = useVoiceStore.getState();
+        const wasPresent = voiceStore.channelParticipants[data.channelId]?.some(
+          (p) => p.userId === data.userId,
+        );
+        if (!wasPresent && data.channelId === voiceStore.currentChannelId) {
+          soundService.play(data.userId.startsWith('bot-') ? 'botJoin' : 'join');
+        }
 
         if (data.userId === myUserId) {
           // When current user joins, update full participant list including existing ones and self
@@ -482,7 +488,14 @@ class EchoWebSocketService {
 
       case WsServerEvents.VOICE_USER_LEFT: {
         const data = envelope.d as { channelId: string; userId: string };
-        useVoiceStore.getState().removeChannelParticipant(data.channelId, data.userId);
+        const voiceStore = useVoiceStore.getState();
+        const wasPresent = voiceStore.channelParticipants[data.channelId]?.some(
+          (p) => p.userId === data.userId,
+        );
+        if (wasPresent && data.channelId === voiceStore.currentChannelId) {
+          soundService.play(data.userId.startsWith('bot-') ? 'botLeave' : 'leave');
+        }
+        voiceStore.removeChannelParticipant(data.channelId, data.userId);
         webrtcService.handleUserLeft(data.channelId, data.userId);
         botManager.handleUserLeft(data.userId);
         break;
@@ -515,7 +528,14 @@ class EchoWebSocketService {
           speaking: boolean;
           camera?: boolean;
         };
-        useVoiceStore.getState().updateChannelParticipantState(data.channelId, data.userId, {
+        const voiceStore = useVoiceStore.getState();
+        const before = voiceStore.channelParticipants[data.channelId]?.find(
+          (p) => p.userId === data.userId,
+        );
+        if (data.camera && before && !before.camera) {
+          if (data.channelId === voiceStore.currentChannelId) soundService.play('cameraOn');
+        }
+        voiceStore.updateChannelParticipantState(data.channelId, data.userId, {
           muted: data.muted,
           deafened: data.deafened,
           speaking: data.speaking,
@@ -544,12 +564,20 @@ class EchoWebSocketService {
 
       case WsServerEvents.SHARE_STARTED: {
         const data = envelope.d as ScreenShareState;
-        useScreenShareStore.getState().addOrUpdateShare(data);
+        const shareStore = useScreenShareStore.getState();
+        const isNew = !shareStore.activeShares.some((share) => share.userId === data.userId);
+        if (isNew && data.channelId === useVoiceStore.getState().currentChannelId) {
+          soundService.play('streamStart');
+        }
+        shareStore.addOrUpdateShare(data);
         break;
       }
 
       case WsServerEvents.SHARE_STOPPED: {
         const data = envelope.d as { channelId: string; userId: string };
+        if (data.channelId === useVoiceStore.getState().currentChannelId) {
+          soundService.play('streamStop');
+        }
         useScreenShareStore.getState().removeShare(data.userId);
         break;
       }
@@ -741,7 +769,7 @@ class EchoWebSocketService {
     this.send(WsClientEvents.HISTORY_FETCH, {
       channelId,
       before,
-      limit: 50,
+      limit: before ? 50 : 100,
     });
   }
 

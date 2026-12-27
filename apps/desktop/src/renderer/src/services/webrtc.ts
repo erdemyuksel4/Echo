@@ -7,6 +7,7 @@ import {
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { wsService } from './websocket';
+import { soundService } from './sound';
 import { iceServersService } from './iceServers';
 import {
   createRNNoiseProcessor,
@@ -294,6 +295,7 @@ class WebRTCVoiceService {
     this.currentGroupId = null;
 
     if (exitingChannelId) {
+      soundService.play('leave');
       if (myUserId) {
         voiceStore.removeChannelParticipant(exitingChannelId, myUserId);
       }
@@ -1065,6 +1067,7 @@ class WebRTCVoiceService {
 
     store.setAudioState(nextAudioState, myUserId);
     this.updateAudioTrackState();
+    soundService.play(isCurrentlyMutedOrDeafened ? 'unmute' : 'mute');
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
@@ -1087,6 +1090,8 @@ class WebRTCVoiceService {
 
     store.setAudioState(nextAudioState, myUserId);
     this.updateAudioTrackState();
+
+    soundService.play(isCurrentlyDeafened ? 'unmute' : 'mute');
 
     // Mute/unmute all remote audio elements
     const shouldMutePeers = nextAudioState === UserAudioState.DEAFENED;

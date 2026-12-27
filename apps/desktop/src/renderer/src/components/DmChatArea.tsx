@@ -1,13 +1,17 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Send, ShieldCheck } from 'lucide-react';
-import { parseMarkdownTokens, type MarkdownToken } from '@echo/shared';
+import { parseMarkdownTokens, type DmMessage, type MarkdownToken } from '@echo/shared';
 import { useDmStore, type ActivePeer } from '../stores/useDmStore';
 import { Avatar } from './ui/Avatar';
 import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
+import { NewMessagesLine, OlderMessages } from './ConversationParts';
+import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ChatDockStrip, ChatWindowClose } from './ChatWindow';
+
+const NO_MESSAGES: DmMessage[] = [];
 
 interface DmChatAreaProps {
   peer: ActivePeer;
@@ -15,16 +19,14 @@ interface DmChatAreaProps {
 
 export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   const { identity } = useAuthStore();
-  const { messages } = useDmStore();
+  const { messages, hasMoreHistory, historyVersions } = useDmStore();
   const isDetached = useHostWindow() !== window;
   const content = useChatWindowStore((s) => s.drafts[peer.peerId] ?? '');
   const setDraft = useChatWindowStore((s) => s.setDraft);
   const setContent = (text: string): void => setDraft(peer.peerId, text);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
-  const scrolledPeerRef = useRef<string | null>(null);
 
-  const peerMessages = messages[peer.peerId] ?? [];
+  const peerMessages = messages[peer.peerId] ?? NO_MESSAGES;
 
   // Fetch history on peer change
   useEffect(() => {
@@ -39,13 +41,14 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
     }
   }, [peer.peerId, peerMessages.length]);
 
-  // Scroll to the bottom at once when a conversation opens, and smoothly for a new message
-  useLayoutEffect(() => {
-    if (peerMessages.length === 0) return;
-    const isOpen = scrolledPeerRef.current === peer.peerId;
-    scrolledPeerRef.current = peer.peerId;
-    messagesEndRef.current?.scrollIntoView({ behavior: isOpen ? 'smooth' : 'auto' });
-  }, [peer.peerId, peerMessages]);
+  const timeline = useConversationTimeline({
+    conversationId: peer.peerId,
+    messages: peerMessages,
+    historyVersion: historyVersions[peer.peerId] ?? 0,
+    hasMoreOnServer: hasMoreHistory[peer.peerId] ?? false,
+    isOwn: (message) => message.fromUserId === identity?.userId,
+    fetchOlder: (beforeId) => dmWebSocketService.fetchHistory(peer.peerId, beforeId),
+  });
 
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -175,61 +178,78 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       <ChatDockStrip />
 
       {/* Messages */}
-      <div className="min-h-0 flex-auto overflow-y-auto p-4 space-y-4">
-        {peerMessages.length === 0 ? (
-          <div className="flex flex-col items-center py-6 text-center text-fg-faint">
-            <Avatar
-              id={peer.peerId}
-              name={peer.peerName}
-              color={peer.peerColor}
-              size={64}
-              className="mb-3"
+      <div
+        ref={timeline.listRef}
+        onScroll={timeline.handleScroll}
+        className="min-h-0 flex-auto overflow-y-auto p-4 [overflow-anchor:none]"
+      >
+        <div ref={timeline.contentRef} className="space-y-4">
+          {timeline.hasOlder && (
+            <OlderMessages
+              isLoading={timeline.isLoadingOlder}
+              isListEmpty={timeline.visibleMessages.length === 0}
+              onLoad={timeline.loadOlder}
             />
-            <h3 className="text-base font-semibold text-white mb-1">
-              {peer.peerName} ile konuşmanın başlangıcı
-            </h3>
-            <p className="text-xs max-w-xs text-fg-mute">
-              Bu kullanıcıyla paylaşılan ortak grubunuz bulunuyor. İlk mesajı siz gönderin!
-            </p>
-          </div>
-        ) : (
-          peerMessages.map((msg) => {
-            const isMe = msg.fromUserId === identity?.userId;
-            const timeStr = new Date(msg.createdAt).toLocaleTimeString([], {
-              hour: '2-digit',
-              minute: '2-digit',
-            });
+          )}
+          {peerMessages.length === 0 ? (
+            <div className="flex flex-col items-center py-6 text-center text-fg-faint">
+              <Avatar
+                id={peer.peerId}
+                name={peer.peerName}
+                color={peer.peerColor}
+                size={64}
+                className="mb-3"
+              />
+              <h3 className="text-base font-semibold text-white mb-1">
+                {peer.peerName} ile konuşmanın başlangıcı
+              </h3>
+              <p className="text-xs max-w-xs text-fg-mute">
+                Bu kullanıcıyla paylaşılan ortak grubunuz bulunuyor. İlk mesajı siz gönderin!
+              </p>
+            </div>
+          ) : (
+            timeline.visibleMessages.map((msg) => {
+              const isMe = msg.fromUserId === identity?.userId;
+              const timeStr = new Date(msg.createdAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              });
 
-            return (
-              <div
-                key={msg.id}
-                className={`flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'}`}
-              >
-                <Avatar id={msg.fromUserId} name={msg.fromName} color={msg.fromColor} size={34} />
+              return (
+                <React.Fragment key={msg.id}>
+                  {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
+                  <div className={`flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                    <Avatar
+                      id={msg.fromUserId}
+                      name={msg.fromName}
+                      color={msg.fromColor}
+                      size={34}
+                    />
 
-                <div className={`max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
-                  <div
-                    className={`flex items-center gap-2 mb-1 ${isMe ? 'justify-end' : 'justify-start'}`}
-                  >
-                    <span className="font-semibold text-xs text-white">
-                      {isMe ? 'Sen' : msg.fromName}
-                    </span>
-                    <span className="text-[11px] text-fg-faint">{timeStr}</span>
+                    <div className={`max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
+                      <div
+                        className={`flex items-center gap-2 mb-1 ${isMe ? 'justify-end' : 'justify-start'}`}
+                      >
+                        <span className="font-semibold text-xs text-white">
+                          {isMe ? 'Sen' : msg.fromName}
+                        </span>
+                        <span className="text-[11px] text-fg-faint">{timeStr}</span>
+                      </div>
+
+                      <div
+                        className={`select-text break-words rounded-2xl px-4 py-2.5 text-sm text-fg ${
+                          isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'
+                        }`}
+                      >
+                        {renderContentTokens(msg.content)}
+                      </div>
+                    </div>
                   </div>
-
-                  <div
-                    className={`select-text break-words rounded-2xl px-4 py-2.5 text-sm text-fg ${
-                      isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'
-                    }`}
-                  >
-                    {renderContentTokens(msg.content)}
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-        <div ref={messagesEndRef} />
+                </React.Fragment>
+              );
+            })
+          )}
+        </div>
       </div>
 
       {/* Input */}

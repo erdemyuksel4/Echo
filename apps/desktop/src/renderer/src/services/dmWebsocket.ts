@@ -112,7 +112,7 @@ class DmWebSocketService {
           messages: DmMessage[];
           hasMore: boolean;
         };
-        useDmStore.getState().setMessages(data.peerId, data.messages);
+        useDmStore.getState().mergeHistory(data.peerId, data.messages, data.hasMore);
         break;
       }
       case WsServerEvents.DM_READ: {

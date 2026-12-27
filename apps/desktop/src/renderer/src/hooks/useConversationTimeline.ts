@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { firstUnreadId, recentMessages, type TimelineMessage } from '@echo/shared';
+import { getLastSeen, markSeen } from '../services/lastSeen';
+import { useOverlayStore } from '../stores/useOverlayStore';
+import { useHostWindow } from './useHostWindow';
+
+const BOTTOM_TOLERANCE_PX = 60;
+const LOAD_OLDER_AT_PX = 40;
+const LOAD_TIMEOUT_MS = 1500;
+
+interface Options<T> {
+  conversationId: string | null;
+  messages: T[];
+  /** Counts the history answers received, so the line waits for messages missed while away. */
+  historyVersion: number;
+  hasMoreOnServer: boolean;
+  isOwn: (message: T) => boolean;
+  fetchOlder: (beforeId: string) => void;
+}
+
+interface Timeline<T> {
+  listRef: RefObject<HTMLDivElement | null>;
+  contentRef: RefObject<HTMLDivElement | null>;
+  visibleMessages: T[];
+  newMessagesFromId: string | null;
+  hasOlder: boolean;
+  isLoadingOlder: boolean;
+  loadOlder: () => void;
+  handleScroll: () => void;
+}
+
+/** Scrolling, history length and the "new messages" line, shared by channels and DMs. */
+export function useConversationTimeline<T extends TimelineMessage>({
+  conversationId,
+  messages,
+  historyVersion,
+  hasMoreOnServer,
+  isOwn,
+  fetchOlder,
+}: Options<T>): Timeline<T> {
+  const hostWindow = useHostWindow();
+  const isOverlayOpen = useOverlayStore((s) => s.mode === 'open');
+  const isOnScreen = hostWindow !== window || isOverlayOpen;
+
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const isAtBottomRef = useRef(true);
+  const distanceFromEndRef = useRef<number | null>(null);
+
+  // A visit starts when the conversation is chosen or the panels open on it
+  const visitKey = `${conversationId}|${isOnScreen}`;
+  const [visit, setVisit] = useState({
+    key: '',
+    conversationId: null as string | null,
+    seenAt: undefined as number | undefined,
+    lineId: null as string | null,
+    isLineSet: false,
+    startVersion: 0,
+    openedAt: 0,
+    showsOlder: false,
+  });
+  if (visit.key !== visitKey) {
+    const isSameConversation = visit.conversationId === conversationId;
+    setVisit({
+      key: visitKey,
+      conversationId,
+      seenAt: conversationId ? getLastSeen(conversationId) : undefined,
+      lineId: null,
+      isLineSet: false,
+      // Messages kept arriving for the open conversation, so there is no answer to wait for
+      startVersion: isSameConversation && historyVersion > 0 ? -1 : historyVersion,
+      openedAt: Date.now(),
+      showsOlder: false,
+    });
+  }
+
+  const isHistoryReady = historyVersion > visit.startVersion;
+  if (visit.key === visitKey && isOnScreen && isHistoryReady && !visit.isLineSet) {
+    const lineId = firstUnreadId(messages, visit.seenAt, isOwn);
+    setVisit({ ...visit, lineId, isLineSet: true });
+  }
+
+  const lineIndex = visit.lineId ? messages.findIndex((m) => m.id === visit.lineId) : -1;
+  const hasAnswered = lineIndex >= 0 && messages.slice(lineIndex).some(isOwn);
+
+  const visibleMessages = useMemo(
+    () => (visit.showsOlder ? messages : recentMessages(messages, visit.openedAt)),
+    [messages, visit.showsOlder, visit.openedAt],
+  );
+
+  const scrollToBottom = useCallback(() => {
+    isAtBottomRef.current = true;
+    distanceFromEndRef.current = null;
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, []);
+
+  useLayoutEffect(scrollToBottom, [visitKey, scrollToBottom]);
+
+  // Your own message always comes into view, even while reading further up
+  const last = messages.at(-1);
+  const lastId = last?.id;
+  const isLastOwn = last !== undefined && isOwn(last);
+  useLayoutEffect(() => {
+    if (isLastOwn || isAtBottomRef.current) scrollToBottom();
+  }, [lastId, isLastOwn, scrollToBottom]);
+
+  // Older messages are added above: keep what is being read in place
+  const firstId = visibleMessages[0]?.id;
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list && distanceFromEndRef.current !== null) {
+      list.scrollTop = list.scrollHeight - distanceFromEndRef.current;
+    }
+    distanceFromEndRef.current = null;
+  }, [firstId]);
+
+  // Images load late and panels change size; neither may push the last message out of view
+  useEffect(() => {
+    const list = listRef.current;
+    const content = contentRef.current;
+    if (!list || !content) return;
+    const { ResizeObserver: HostResizeObserver } = hostWindow as Window & typeof globalThis;
+    const observer = new HostResizeObserver(() => {
+      if (isAtBottomRef.current) list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [hostWindow, conversationId]);
+
+  const lastCreatedAt = last?.createdAt;
+  useEffect(() => {
+    if (conversationId && isOnScreen && visit.isLineSet && lastCreatedAt !== undefined) {
+      markSeen(conversationId, lastCreatedAt);
+    }
+  }, [conversationId, isOnScreen, visit.isLineSet, lastCreatedAt]);
+
+  const [isLoadingOlder, setIsLoadingOlder] = useState(false);
+  const hiddenCount = messages.length - visibleMessages.length;
+  const hasOlder = hiddenCount > 0 || (hasMoreOnServer && messages.length > 0);
+  const oldestId = messages[0]?.id;
+
+  useEffect(() => setIsLoadingOlder(false), [oldestId, conversationId]);
+  useEffect(() => {
+    if (!isLoadingOlder) return;
+    const timer = setTimeout(() => setIsLoadingOlder(false), LOAD_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [isLoadingOlder]);
+
+  const loadOlder = useCallback(() => {
+    if (!hasOlder || isLoadingOlder) return;
+    const list = listRef.current;
+    distanceFromEndRef.current = list ? list.scrollHeight - list.scrollTop : null;
+    isAtBottomRef.current = false;
+    setVisit((current) => ({ ...current, showsOlder: true }));
+    if (hiddenCount === 0 && oldestId) {
+      setIsLoadingOlder(true);
+      fetchOlder(oldestId);
+    }
+  }, [hasOlder, isLoadingOlder, hiddenCount, oldestId, fetchOlder]);
+
+  const handleScroll = useCallback(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
+    isAtBottomRef.current = fromBottom < BOTTOM_TOLERANCE_PX;
+    const canScroll = list.scrollHeight > list.clientHeight;
+    if (canScroll && list.scrollTop < LOAD_OLDER_AT_PX && !isAtBottomRef.current) loadOlder();
+  }, [loadOlder]);
+
+  return {
+    listRef,
+    contentRef,
+    visibleMessages,
+    newMessagesFromId: hasAnswered ? null : visit.lineId,
+    hasOlder,
+    isLoadingOlder,
+    loadOlder,
+    handleScroll,
+  };
+}

@@ -43,6 +43,8 @@ interface ChatState {
   members: GroupMember[];
   groupSnapshots: Record<string, GroupSnapshotCache>;
   messages: Record<string, Message[]>; // channelId -> Message[]
+  hasOlderMessages: Record<string, boolean>; // channelId -> server has more history
+  historyVersions: Record<string, number>; // channelId -> number of history answers received
   typingUsers: Record<string, string[]>; // channelId -> array of displayNames
   connectionStatus: 'disconnected' | 'connecting' | 'connected';
   defaultInviteCode: string | null;
@@ -84,7 +86,7 @@ interface ChatState {
   setReplyingTo: (message: Message | null) => void;
   setEditingMessageId: (id: string | null) => void;
   markChannelRead: (channelId: string) => void;
-  setHistory: (channelId: string, messages: Message[]) => void;
+  setHistory: (channelId: string, messages: Message[], hasMore: boolean) => void;
   addChannel: (groupId: string, channel: Channel) => void;
   removeChannel: (groupId: string, channelId: string) => void;
   updateChannel: (groupId: string, channelId: string, name: string) => void;
@@ -130,6 +132,8 @@ export const useChatStore = create<ChatState>((set) => ({
   members: [],
   groupSnapshots: {},
   messages: {},
+  hasOlderMessages: {},
+  historyVersions: {},
   typingUsers: {},
   connectionStatus: 'disconnected',
   defaultInviteCode: null,
@@ -476,14 +480,23 @@ export const useChatStore = create<ChatState>((set) => ({
       unreadCounts: { ...state.unreadCounts, [channelId]: 0 },
     })),
 
-  setHistory: (channelId, messages) =>
+  setHistory: (channelId, messages, hasMore) =>
     set((state) => {
       const existing = state.messages[channelId] ?? [];
       const map = new Map();
       for (const m of existing) map.set(m.id, m);
       for (const m of messages) map.set(m.id, m);
       const merged = Array.from(map.values()).sort((a, b) => a.id.localeCompare(b.id));
+      // Only an answer that reaches back to our oldest message tells what lies before it
+      const reachesOldest = messages.length === 0 || merged[0]?.id === messages[0]?.id;
       return {
+        historyVersions: {
+          ...state.historyVersions,
+          [channelId]: (state.historyVersions[channelId] ?? 0) + 1,
+        },
+        ...(reachesOldest
+          ? { hasOlderMessages: { ...state.hasOlderMessages, [channelId]: hasMore } }
+          : {}),
         messages: {
           ...state.messages,
           [channelId]: merged,
