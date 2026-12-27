@@ -21,7 +21,7 @@ Bu dosya her faz ve görev sonunda güncellenir.
 | Faz 12 | Cihaz Eşleme (QR & Kod ile Oturum Açma) | Tamamlandı | `main`                    | X25519 Diffie-Hellman + AES-256-GCM E2EE kimlik transferi, QR Kod, 6 haneli eşleme kodu, OnboardingModal ve SettingsModal entegrasyonu |
 | Faz 13 | Discord Senkronizasyonu & Mesaj Köprüsü | Tamamlandı | `faz-13-discord-sync`     | Discord Sunucu Widget aktif kişiler & ses odaları gösterimi, çift yönlü Echo ↔ Discord sohbet köprüsü, DiscordSyncModal, dinamik webhook ile yazar adı gösterimi ve izin rehberliği |
 | Faz 14 | Discord Tarzı Alt Mesaj (Thread) Sistemi | Tamamlandı | `faz-14-alt-mesaj-thread` | Mesajdan alt başlık açma, 'X Yanıt' göstergesi, sağ ThreadPanel bağımsız alt mesajlaşma, canlı sayaç güncellemesi |
-| Yeni arayüz | Yüzen widget ve panel arayüzü | Deneme bekliyor | `faz-yeni-arayuz` | Saydam, her zaman üstte pencere; Alt+E ile açılan yüzen paneller; tüm ekranlar yeni görünümde. Yayınlanmadı |
+| Yeni arayüz | Yüzen widget ve panel arayüzü | Tamam | `main` | Saydam, her zaman üstte pencere; Alt+E ile açılan yüzen paneller; tüm ekranlar yeni görünümde. v0.1.75 ile yayınlandı |
 
 ## Faz 0 — Kabul Kriterleri ve Gerçekleşenler
 
