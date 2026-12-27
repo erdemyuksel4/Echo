@@ -419,6 +419,50 @@ const scenarios = {
     check('level: received', Number.isFinite(rms), level);
   },
 
+  // The microphone test in the settings can play your own voice back. The echo canceller would
+  // then cut it, so it must be off, but only then. (It has no effect on the fake microphone, so
+  // this checks the microphone setup and not the resulting sound.)
+  async mictest(a) {
+    const button = (text) =>
+      `[...document.querySelectorAll('button')].find((b) => b.textContent.includes('${text}'))`;
+    const checkTest = async (loopback, label) => {
+      await a.until(
+        `__mics.at(-1)?.readyState === 'live' &&
+         document.querySelector('[data-echo-test-mic]')?.muted === ${!loopback}`,
+        label,
+      );
+      const canceller = await a.eval('__mics.at(-1).getSettings().echoCancellation');
+      check(`mic test, ${label}: echo canceller ${loopback ? 'off' : 'on'}`, canceller === !loopback);
+      const live = await a.eval(`__mics.filter((t) => t.readyState === 'live').length`);
+      check(`mic test, ${label}: one microphone open`, live === 1, live);
+      await a.eval(`(() => {
+        const ctx = new AudioContext();
+        const analyser = ctx.createAnalyser();
+        const { srcObject } = document.querySelector('[data-echo-test-mic]');
+        ctx.createMediaStreamSource(srcObject).connect(analyser);
+        __taps.push({ ctx, analyser });
+      })()`);
+      check(`mic test, ${label}: voice arrives`, (await a.hears()) !== null);
+    };
+    await a.click('Ayarlar');
+    await sleep(500);
+    if (!(await a.eval(`!!${button('Mikrofonu Test Et')}`))) await a.eval(`${button('Ses')}.click()`);
+    await a.until(`!!${button('Mikrofonu Test Et')}`, 'microphone test button');
+    await a.eval(`${button('Mikrofonu Test Et')}.click()`);
+    await checkTest(true, 'playback on');
+    await a.eval(`(() => {
+      let row = [...document.querySelectorAll('div')]
+        .filter((d) => d.textContent.trim().startsWith('Sesimi Bana Yansıt')).at(-1);
+      while (!row.querySelector('button')) row = row.parentElement;
+      row.querySelector('button').click();
+    })()`);
+    await checkTest(false, 'playback off');
+    await a.eval(`${button('Testi Durdur')}.click()`);
+    await sleep(500);
+    const live = await a.eval(`__mics.filter((t) => t.readyState === 'live').length`);
+    check('mic test, stopped: microphone released', live === 0, live);
+  },
+
   // Leaving before the microphone is ready must not leave a ghost in the channel.
   async quickleave(a, b) {
     await a.joinVoice();

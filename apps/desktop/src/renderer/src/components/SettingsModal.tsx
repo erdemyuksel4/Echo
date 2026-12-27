@@ -237,14 +237,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
       setMicLevel(0);
       return undefined;
     }
-  }, [isTestingMic]);
-
-  const handleToggleLoopback = (enabled: boolean) => {
-    setLoopbackEnabled(enabled);
-    if (isTestingMic) {
-      webrtcService.setTestMicLoopback(enabled);
-    }
-  };
+    // Switching the playback restarts the test, because it needs a different microphone setup
+  }, [isTestingMic, loopbackEnabled]);
 
   useEffect(() => {
     if (isTestingCamera && testVideoRef.current) {
@@ -566,7 +560,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleToggleLoopback(!loopbackEnabled)}
+                        onClick={() => setLoopbackEnabled(!loopbackEnabled)}
                         className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                           loopbackEnabled ? 'bg-indigo-600' : 'bg-slate-700'
                         }`}

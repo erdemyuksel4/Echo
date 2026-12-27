@@ -101,6 +101,7 @@ class WebRTCVoiceService {
   /** Changes on every join and leave, so an unfinished join can tell it was superseded. */
   private joinAttempt = 0;
   private isReacquiringMic = false;
+  private isTestMicLoopback = false;
 
   private iceServers: RTCIceServer[] = iceServersService.getIceServers();
 
@@ -1494,7 +1495,7 @@ class WebRTCVoiceService {
       this.rawTestMicStream?.getAudioTracks()[0] ?? this.testMicStream?.getAudioTracks()[0];
     if (testMicTrack) {
       try {
-        await testMicTrack.applyConstraints(this.getAudioConstraints());
+        await testMicTrack.applyConstraints(this.getTestMicConstraints());
         console.log('[Echo WebRTC] Applied audio processing constraints to test mic live:', this.audioProcessing);
       } catch (err) {
         console.warn('[Echo WebRTC] Failed to apply audio constraints to test mic dynamically:', err);
@@ -1739,10 +1740,21 @@ class WebRTCVoiceService {
     return this.selectedOutputDeviceId;
   }
 
+  /**
+   * Hearing yourself during the microphone test makes the echo canceller treat your own voice
+   * as an echo and cut it, so it stays off for as long as the test plays the voice back.
+   */
+  private getTestMicConstraints(): MediaTrackConstraints {
+    const constraints = this.getAudioConstraints();
+    if (!this.isTestMicLoopback) return constraints;
+    return Object.assign(constraints, { echoCancellation: false, googEchoCancellation: false });
+  }
+
   testMicrophone(
     onLevel: (rms: number) => void,
     enableLoopback: boolean = true,
   ): () => void {
+    this.isTestMicLoopback = enableLoopback;
     let active = true;
     let testAudioContext: AudioContext | null = null;
     let rawStream: MediaStream | null = null;
@@ -1752,7 +1764,7 @@ class WebRTCVoiceService {
     void (async () => {
       try {
         const constraints: MediaStreamConstraints = {
-          audio: this.getAudioConstraints(),
+          audio: this.getTestMicConstraints(),
           video: false,
         };
         rawStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -1867,12 +1879,6 @@ class WebRTCVoiceService {
       if (testAudioContext) void testAudioContext.close();
       onLevel(0);
     };
-  }
-
-  setTestMicLoopback(enable: boolean): void {
-    if (this.testMicAudioEl) {
-      this.testMicAudioEl.muted = !enable;
-    }
   }
 
   getLocalCameraStream(): MediaStream | null {
