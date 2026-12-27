@@ -167,6 +167,12 @@ class Client {
     await this.cdp('Runtime.enable');
     await this.cdp('Page.enable');
     await this.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${pageHooks})()` });
+    if (process.env.ECHO_E2E_NS) {
+      const settings = JSON.stringify({ noiseSuppressionMode: process.env.ECHO_E2E_NS });
+      await this.cdp('Page.addScriptToEvaluateOnNewDocument', {
+        source: `localStorage.setItem('echo_audio_processing', ${JSON.stringify(settings)})`,
+      });
+    }
     await this.cdp('Page.reload');
     await this.until(`!!document.querySelector('input[placeholder="Örn: Erdem"]')`, 'onboarding');
     await this.eval(`__type('Örn: Erdem', 'Test ${this.name}')`);
@@ -394,9 +400,23 @@ const scenarios = {
       console.log(`      %${percent}: rms ${(20 * Math.log10(rms)).toFixed(1)} dB, max ${max.toFixed(2)}`);
     }
     const db = (x, y) => 20 * Math.log10(levels[x].rms / levels[y].rms);
-    check('volume: 200% is clearly louder than 100%', db(200, 100) > 4.5, `${db(200, 100).toFixed(1)} dB`);
+    // A voice that already peaks near full scale cannot get much louder without clipping
+    const minBoost = levels[100].max < 0.5 ? 12 : 0;
+    check(`volume: 200% is over ${minBoost} dB louder than 100%`, db(200, 100) > minBoost, `${db(200, 100).toFixed(1)} dB`);
     check('volume: 50% is quieter than 100%', db(50, 100) < -4.5, `${db(50, 100).toFixed(1)} dB`);
     check('volume: 200% does not clip', levels[200].max < 1, levels[200].max.toFixed(2));
+  },
+
+  // Prints how loud the microphone file arrives. ECHO_E2E_NS picks the noise suppression mode.
+  async level(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await b.until('__taps.length > 0', 'remote audio');
+    await sleep(4000);
+    const { rms, max } = await b.eval('__loudness(13800)');
+    const level = `rms ${(20 * Math.log10(rms)).toFixed(1)} dB, max ${max.toFixed(3)}`;
+    check('level: received', Number.isFinite(rms), level);
   },
 
   // Leaving before the microphone is ready must not leave a ghost in the channel.

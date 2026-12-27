@@ -1183,3 +1183,5 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Canlı TURN denendi: UDP, TCP ve TLS üzerinden yalnızca röle ile veri aktarıldı.
 - Açık: gerçek farklı ağlarda ve 3+ kişiyle deneme yapılmadı; mikrofonu olmayan kullanıcı kanala giremiyor ve uyarı görmüyor.
 - Kullanıcı sesi çubuğu (%0-200): %100'ün üstü artık belirgin yükseltir (%200 = +18 dB, önceden +6 dB) ve sınırlayıcı cızırtıyı önler. `volume` senaryosu ölçer.
+- Klavye sesi: AI modunda gürültü filtresinden sonra konuşma kapısı var (`rnnoise/speechGateWorklet.js`); konuşma yokken kalan tıkırtıyı keser. Yalnızca gönderen tarafta çalışır, yani gürültüyü yapanın güncellemesi gerekir. "Standart" ve "Kapalı" modlar klavyeyi kesmez. Sentetik klavye sesiyle ölçüldü, gerçek klavyeyle denenmedi.
+- AI modunda stereo gelen mikrofonun sesi 6 dB kısık gidiyordu, düzeltildi.

@@ -48,19 +48,30 @@ function peerVolumeToGain(volume: number): number {
   return volume <= 1 ? volume : 1 + (volume - 1) * (MAX_PEER_BOOST - 1);
 }
 
+interface PeerLimiter {
+  compressor: DynamicsCompressorNode;
+  makeupCompensation: GainNode;
+}
+
+const peerLimiters = new WeakMap<GainNode, PeerLimiter>();
+
 /** Plays a peer through a limiter, so that boosted voices do not clip. */
 function connectPeerOutput(gainNode: GainNode, context: AudioContext): void {
-  const limiter = new DynamicsCompressorNode(context, {
-    threshold: -8,
-    knee: 0,
-    ratio: 20,
-    attack: 0,
-    release: 0.1,
-  });
+  const compressor = new DynamicsCompressorNode(context, { knee: 0, attack: 0, release: 0.1 });
+  const makeupCompensation = new GainNode(context);
+  gainNode.connect(compressor).connect(makeupCompensation).connect(context.destination);
+  peerLimiters.set(gainNode, { compressor, makeupCompensation });
+}
+
+/** Limits only boosted voices; up to 100% the signal passes through unchanged. */
+function setPeerLimiting(gainNode: GainNode, enabled: boolean, now: number): void {
+  const limiter = peerLimiters.get(gainNode);
+  if (!limiter) return;
+  limiter.compressor.threshold.setValueAtTime(enabled ? -8 : 0, now);
+  limiter.compressor.ratio.setValueAtTime(enabled ? 20 : 1, now);
   // The compressor always adds make-up gain, (1 / gain at full scale) ^ 0.6 = 4.56 dB with
-  // these settings. Undo it to keep 100% at the original level and leave room for peaks.
-  const makeupCompensation = new GainNode(context, { gain: 10 ** (-4.56 / 20) });
-  gainNode.connect(limiter).connect(makeupCompensation).connect(context.destination);
+  // these settings. Undo it to leave room for peaks.
+  limiter.makeupCompensation.gain.setValueAtTime(enabled ? 10 ** (-4.56 / 20) : 1, now);
 }
 
 /** The DTLS fingerprint identifies the RTCPeerConnection that produced an SDP. */
@@ -1665,6 +1676,7 @@ class WebRTCVoiceService {
         const now = this.peerAudioContext?.currentTime ?? 0;
         gainNode.gain.cancelScheduledValues(now);
         gainNode.gain.setValueAtTime(targetGain, now);
+        setPeerLimiting(gainNode, targetGain > 1, now);
       } catch (err) {
         console.warn('[Echo WebRTC] Failed to set gain on GainNode:', err);
       }

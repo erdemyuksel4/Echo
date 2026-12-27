@@ -7,6 +7,7 @@ import {
 import gtcrnWorkletSource from '@sapphi-red/web-noise-suppressor/gtcrnWorklet.js?raw';
 import gtcrnWasmUrl from '@sapphi-red/web-noise-suppressor/gtcrn.wasm?url';
 import rnnoiseWorkletSource from '@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?raw';
+import speechGateSource from './speechGateWorklet.js?raw';
 import rnnoiseWasmUrl from '@sapphi-red/web-noise-suppressor/rnnoise.wasm?url';
 import rnnoiseSimdWasmUrl from '@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url';
 
@@ -71,8 +72,14 @@ async function ensureWorkletModule(ctx: AudioContext): Promise<void> {
   const rnnoiseBlob = new Blob([rnnoiseWorkletSource], { type: 'text/javascript' });
   const rnnoiseBlobUrl = URL.createObjectURL(rnnoiseBlob);
 
+  const gateBlob = new Blob([speechGateSource], { type: 'text/javascript' });
+  const gateBlobUrl = URL.createObjectURL(gateBlob);
+
   try {
     await Promise.all([
+      ctx.audioWorklet.addModule(gateBlobUrl).catch((err: unknown) => {
+        console.warn('[Echo AI Denoise] Speech gate worklet load warning:', err);
+      }),
       ctx.audioWorklet.addModule(gtcrnBlobUrl).catch((err: unknown) => {
         console.warn('[Echo AI Denoise] GTCRN worklet load warning:', err);
       }),
@@ -85,6 +92,38 @@ async function ensureWorkletModule(ctx: AudioContext): Promise<void> {
   } finally {
     URL.revokeObjectURL(gtcrnBlobUrl);
     URL.revokeObjectURL(rnnoiseBlobUrl);
+    URL.revokeObjectURL(gateBlobUrl);
+  }
+}
+
+// How far each denoiser's output lags behind its input
+const GTCRN_LATENCY_SECONDS = 0.032;
+const RNNOISE_LATENCY_SECONDS = 0.01;
+
+/**
+ * Adds a gate after the denoiser that stays closed unless someone is speaking.
+ * Without it the denoiser is used on its own.
+ */
+function connectSpeechGate(
+  rawNode: AudioNode,
+  denoiseNode: AudioNode,
+  denoiseLatency: number,
+): AudioNode {
+  const { context } = denoiseNode;
+  try {
+    const gate = new AudioWorkletNode(context, 'echo-speech-gate', {
+      numberOfInputs: 2,
+      channelCount: 1,
+      channelCountMode: 'explicit',
+      outputChannelCount: [1],
+    });
+    const alignedRaw = new DelayNode(context, { delayTime: denoiseLatency });
+    denoiseNode.connect(gate, 0, 0);
+    rawNode.connect(alignedRaw).connect(gate, 0, 1);
+    return gate;
+  } catch (err) {
+    console.warn('[Echo AI Denoise] Speech gate unavailable:', err);
+    return denoiseNode;
   }
 }
 
@@ -117,11 +156,16 @@ export async function createRNNoiseProcessor(
   // 1. High-Pass Filter (85 Hz, Q 0.707): Eliminates desk thumps from cups, table bumps & low rumble
   const highpass = audioContext.createBiquadFilter();
   highpass.type = 'highpass';
+  // Microphones often arrive as stereo, but the denoiser fills only the first channel. Without
+  // this downmix the empty second channel makes the voice 6 dB quieter for everyone else.
+  highpass.channelCount = 1;
+  highpass.channelCountMode = 'explicit';
   highpass.frequency.setValueAtTime(85, audioContext.currentTime);
   highpass.Q.setValueAtTime(0.707, audioContext.currentTime);
 
   // 2. Core Neural Denoise (GTCRN 2024 Deep Learning, fallback to RNNoise SIMD)
   let denoiseNode: AudioNode;
+  let denoiseLatency = GTCRN_LATENCY_SECONDS;
   try {
     const wasmBinary = await getGtcrnWasmBinary();
     denoiseNode = new GtcrnWorkletNode(audioContext, {
@@ -132,6 +176,7 @@ export async function createRNNoiseProcessor(
   } catch (gtcrnErr) {
     console.warn('[Echo AI Denoise] GTCRN initialization failed, falling back to RNNoise SIMD:', gtcrnErr);
     const wasmBinary = await getRnnoiseWasmBinary();
+    denoiseLatency = RNNOISE_LATENCY_SECONDS;
     denoiseNode = new RnnoiseWorkletNode(audioContext, {
       wasmBinary,
       maxChannels: 1,
@@ -167,11 +212,12 @@ export async function createRNNoiseProcessor(
   bypassGain.gain.setValueAtTime(initialEnabled ? 0.0 : 1.0, audioContext.currentTime);
 
   // Audio Graph:
-  // Denoised branch: sourceNode -> highpass -> denoiseNode -> clarityEq -> airEq -> peakLimiter -> denoiseGain -> destinationNode
+  // Denoised branch: sourceNode -> highpass -> denoiseNode -> speech gate -> clarityEq -> airEq -> peakLimiter -> denoiseGain -> destinationNode
   // Bypassed branch: sourceNode -> bypassGain -> destinationNode
   sourceNode.connect(highpass);
   highpass.connect(denoiseNode);
-  denoiseNode.connect(clarityEq);
+  const gatedNode = connectSpeechGate(highpass, denoiseNode, denoiseLatency);
+  gatedNode.connect(clarityEq);
   clarityEq.connect(airEq);
   airEq.connect(peakLimiter);
   peakLimiter.connect(denoiseGain);
@@ -197,6 +243,7 @@ export async function createRNNoiseProcessor(
       sourceNode.disconnect();
       highpass.disconnect();
       denoiseNode.disconnect();
+      gatedNode.disconnect();
       clarityEq.disconnect();
       airEq.disconnect();
       peakLimiter.disconnect();
