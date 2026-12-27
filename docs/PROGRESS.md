@@ -1190,11 +1190,11 @@ Bu dosya her faz ve görev sonunda güncellenir.
 
 ## Yeni Arayüz (yüzen widget)
 
-- Plan: `docs/plans/faz-yeni-arayuz.md`. Dal: `faz-yeni-arayuz`. Henüz yayınlanmadı.
+- Plan: `docs/plans/faz-yeni-arayuz.md`. Patron denedi ve yayını onayladı; v0.1.75 ile yayınlandı.
 - Pencere iki halli: pasif (kenarda sestekiler ve okunmamış sayısı, tıklama geçirir) ve açık (yüzen paneller). Kod: `main/overlay.ts`, `components/overlay/`, `packages/shared/src/overlay.ts`.
 - Denendi (iki test istemcisi, yerel sunucu): sohbet, DM, gelen kutusu, alt başlık, ses, kamera, ayarlar, menüler, Esc sırası, kapalıyken okunmamış sayısı. 1366×768 tüm ekranlar; 1920×1080 ana ekranlar; 2560×1440 yalnızca ses ekranı. `pnpm test:voice` senaryolarının hepsi geçti.
 - Ölçüldü: pasif pencere doğru yerde, her zaman üstte, tıklama geçiren ve odak almayan durumda; Alt+E kaydı alınıyor.
-- **Denenmedi:** gerçek masaüstünde saydamlık, kısayola basarak açma/kapama, odağın oyuna dönmesi, görev çubuğunda görünmeme, oyunla ve kare hızıyla deneme, iki ekran, %125/%150 ölçek, AltGr+E, ekran paylaşımı izleme penceresi, müzik penceresi.
+- **İşçi tarafından denenmedi (patronun denemesinin ayrıntısı kayıtlı değil):** gerçek masaüstünde saydamlık, kısayola basarak açma/kapama, odağın oyuna dönmesi, görev çubuğunda görünmeme, oyunla ve kare hızıyla deneme, iki ekran, %125/%150 ölçek, AltGr+E, ekran paylaşımı izleme penceresi, müzik penceresi.
 - Bas-konuş yalnızca paneller açıkken çalışır (önceden de pencerenin odakta olması gerekiyordu).
 - Büyük dosyalar (`SettingsModal`, `VoiceStageView`, `ChatArea`) planda yazıldığı gibi bölünmedi.
 - Bilinen eski hata: gruba sonradan katılan üye, başka gruba/DM'e geçip dönünce yeniden bağlanana kadar üye listesinde görünmez (`useChatStore` grup önbelleği `member.joined` ile güncellenmiyor).

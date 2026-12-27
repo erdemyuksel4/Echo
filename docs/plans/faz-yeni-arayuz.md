@@ -1,6 +1,6 @@
 # Faz: Yeni Arayüz (yüzen widget)
 
-Durum: **onaylandı, kod tamam; gerçek masaüstünde ve oyunda deneme bekliyor**
+Durum: **onaylandı, kod tamam; patron denedi, v0.1.75 ile yayınlandı**
 
 ## Hedef
 
