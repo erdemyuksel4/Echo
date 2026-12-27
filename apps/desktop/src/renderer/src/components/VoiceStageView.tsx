@@ -27,7 +27,6 @@ import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
 import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
 import { StreamTile } from './stream/StreamTile';
-import { RemoteControlPromptModal } from './RemoteControlPromptModal';
 
 interface Props {
   channel: Channel;
@@ -458,7 +457,6 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
           onClose={() => setContextMenu(null)}
         />
       )}
-      <RemoteControlPromptModal />
     </div>
   );
 };

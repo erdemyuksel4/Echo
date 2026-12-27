@@ -2313,7 +2313,7 @@ export class GroupDO extends DurableObject<Env> {
         if (!room.has(botId)) {
           const botParticipant: VoiceParticipant = {
             userId: botId,
-            displayName: 'Eqo Müzik',
+            displayName: 'Echo Müzik',
             muted: false,
             deafened: false,
             speaking: true,
@@ -2326,7 +2326,7 @@ export class GroupDO extends DurableObject<Env> {
           room.set(botId, botParticipant);
           this.sql.exec(
             `INSERT OR REPLACE INTO voice_participants (channel_id, user_id, display_name, muted, deafened, speaking, camera, is_bot, joined_at)
-             VALUES (?, ?, 'Eqo Müzik', 0, 0, 1, 0, 1, ?)`,
+             VALUES (?, ?, 'Echo Müzik', 0, 0, 1, 0, 1, ?)`,
             channelId,
             botId,
             now,
@@ -2334,7 +2334,7 @@ export class GroupDO extends DurableObject<Env> {
           this.broadcast(WsServerEvents.VOICE_USER_JOINED, {
             channelId,
             userId: botId,
-            displayName: 'Eqo Müzik',
+            displayName: 'Echo Müzik',
             currentParticipants: existingParticipants,
           });
           this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, {

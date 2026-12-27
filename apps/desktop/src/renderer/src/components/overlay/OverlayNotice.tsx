@@ -38,7 +38,7 @@ export const OverlayNotice: React.FC = () => {
         <button
           type="button"
           className="pill-primary shrink-0"
-          onClick={() => openSettings('overlay')}
+          onClick={() => openSettings('shortcuts')}
         >
           Kısayol seç
         </button>

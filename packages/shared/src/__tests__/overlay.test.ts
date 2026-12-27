@@ -4,7 +4,9 @@ import {
   computeWidgetBounds,
   DEFAULT_OVERLAY_HOTKEY,
   DEFAULT_OVERLAY_PLACEMENT,
+  createPressFilter,
   hotkeyFromKeyEvent,
+  isHotkeyInUse,
   normalizeOverlayHotkey,
   OverlaySettingsSchema,
   OverlayWidgetSizeSchema,
@@ -95,6 +97,7 @@ describe('overlay settings', () => {
       }),
     ).toEqual({
       hotkey: DEFAULT_OVERLAY_HOTKEY,
+      shortcuts: { mute: null, deafen: null, camera: null, leave: null },
       placement: DEFAULT_OVERLAY_PLACEMENT,
       displayId: null,
       introSeen: true,
@@ -105,6 +108,32 @@ describe('overlay settings', () => {
   it('refuses widget sizes that could cover the screen', () => {
     expect(OverlayWidgetSizeSchema.safeParse({ width: 4000, height: 100 }).success).toBe(false);
     expect(OverlayWidgetSizeSchema.safeParse({ width: 0, height: 0 }).success).toBe(true);
+  });
+});
+
+describe('shortcuts', () => {
+  const settings = OverlaySettingsSchema.parse({
+    shortcuts: { mute: 'F9', deafen: 'M', camera: 'Alt+C' },
+  });
+
+  it('start unassigned and drop only the damaged key', () => {
+    expect(settings.shortcuts).toEqual({ mute: 'F9', deafen: null, camera: 'Alt+C', leave: null });
+  });
+
+  it('act once while the key is held', () => {
+    const isNewPress = createPressFilter();
+    const times = [0, 500, 533, 566, 1100, 1133, 1800];
+    expect(times.map(isNewPress)).toEqual([true, false, false, false, false, false, true]);
+  });
+
+  it('finds keys Echo already uses', () => {
+    expect(isHotkeyInUse('F9', settings, 'deafen')).toBe(true);
+    expect(isHotkeyInUse('F9', settings, 'open')).toBe(true);
+    expect(isHotkeyInUse('Alt+E', settings, 'mute')).toBe(true);
+    expect(isHotkeyInUse('Alt+1', settings, 'mute')).toBe(true);
+    expect(isHotkeyInUse('F9', settings, 'mute')).toBe(false);
+    expect(isHotkeyInUse('Alt+E', settings, 'open')).toBe(false);
+    expect(isHotkeyInUse('F10', settings, 'mute')).toBe(false);
   });
 });
 

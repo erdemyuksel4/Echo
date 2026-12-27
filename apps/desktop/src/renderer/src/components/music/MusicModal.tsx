@@ -205,7 +205,7 @@ export const MusicModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
-      <div className="w-full max-w-xl rounded-2xl border border-line bg-[#0f172a] shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-xl rounded-2xl border border-line bg-panel shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5 bg-panel">
           <div className="flex items-center gap-2.5 text-accent-soft">

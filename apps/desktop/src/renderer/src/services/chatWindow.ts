@@ -1,5 +1,6 @@
-import { CHAT_WINDOW_NAME } from '@echo/shared';
+import { APP_NAME, CHAT_WINDOW_NAME } from '@echo/shared';
 import { closeTopLayer } from '../hooks/useEscapeClose';
+import { applyTheme } from './theme';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 
 const CLOSE_CHECK_MS = 100;
@@ -24,9 +25,10 @@ export function detachChat(): void {
   const child = window.open('about:blank', CHAT_WINDOW_NAME);
   if (!child) return;
   child.document.documentElement.lang = 'tr';
-  child.document.title = 'Echo sohbet';
+  child.document.title = `${APP_NAME} sohbet`;
   child.document.body.className = 'chat-window text-fg antialiased select-none';
   copyStyles(child.document);
+  applyTheme(child.document);
 
   // Closing the window from outside, such as with Alt+F4, raises no event here.
   const watch = setInterval(() => {

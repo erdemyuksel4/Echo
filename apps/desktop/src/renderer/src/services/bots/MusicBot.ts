@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 export class MusicBot extends VoiceBot {
   public override readonly manifest: BotManifest = {
     id: 'bot-music',
-    name: 'Eqo Müzik',
+    name: 'Echo Müzik',
     description: 'Discord tarzı yüksek kaliteli WebRTC müzik botu',
     avatarUrl: '',
     type: 'music',

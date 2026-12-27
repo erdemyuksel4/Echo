@@ -4,6 +4,7 @@ import { closeTopLayer } from '../hooks/useEscapeClose';
 import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
+import { runShortcut } from './shortcuts';
 import { handleViewKey, trackSelection } from './views';
 
 const PAINT_TIMEOUT_MS = 80;
@@ -65,12 +66,14 @@ export function startOverlay(): () => void {
   const { overlay } = window.echoApi;
   const stopState = overlay.onState(applyState);
   const stopSettings = overlay.onOpenSettings(() => useOverlayStore.getState().openSettings());
+  const stopShortcuts = overlay.onShortcut(runShortcut);
   const stopTracking = trackSelection();
   void overlay.getState().then(applyState);
   window.addEventListener('keydown', handleKeyDown);
   return () => {
     stopState();
     stopSettings();
+    stopShortcuts();
     stopTracking();
     window.removeEventListener('keydown', handleKeyDown);
   };

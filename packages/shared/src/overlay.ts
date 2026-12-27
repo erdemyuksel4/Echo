@@ -51,6 +51,42 @@ export function normalizeOverlayHotkey(input: string): string | null {
   return RESERVED_HOTKEYS.has(hotkey) ? null : hotkey;
 }
 
+/** What a person can put on a key of their own choice. Nothing is assigned at first. */
+export const SHORTCUT_ACTIONS = ['mute', 'deafen', 'camera', 'leave'] as const;
+export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
+export type ShortcutKeys = Record<ShortcutAction, string | null>;
+export const ShortcutActionSchema = z.enum(SHORTCUT_ACTIONS);
+
+/** `duplicate`: Echo already uses the key. `taken`: another program owns it. */
+export type HotkeyResult = 'ok' | 'invalid' | 'duplicate' | 'taken';
+
+/** Windows repeats a held key after 250 to 500 ms by default, then about every 33 ms. */
+const KEY_REPEAT_GAP_MS = 600;
+
+/** Tells presses from the repeats of a held key; every repeat keeps the key counted as held. */
+export function createPressFilter(): (now: number) => boolean {
+  let last = -Infinity;
+  return (now) => {
+    const isNewPress = now - last >= KEY_REPEAT_GAP_MS;
+    last = now;
+    return isNewPress;
+  };
+}
+
+/** Alt+1, 2 and 3 switch views while the panels are open; a global key would swallow them. */
+const VIEW_HOTKEYS = ['Alt+1', 'Alt+2', 'Alt+3'];
+
+/** True when the hotkey already does something else in Echo. */
+export function isHotkeyInUse(
+  hotkey: string,
+  settings: Pick<OverlaySettings, 'hotkey' | 'shortcuts'>,
+  target: ShortcutAction | 'open',
+): boolean {
+  if (VIEW_HOTKEYS.includes(hotkey)) return true;
+  if (target !== 'open' && settings.hotkey === hotkey) return true;
+  return SHORTCUT_ACTIONS.some((a) => a !== target && settings.shortcuts[a] === hotkey);
+}
+
 export interface HotkeyEventLike {
   code: string;
   ctrlKey: boolean;
@@ -87,11 +123,27 @@ export const OverlayWidgetSizeSchema = z.object({
 });
 export type OverlayWidgetSize = z.infer<typeof OverlayWidgetSizeSchema>;
 
+const ShortcutKeySchema = z
+  .string()
+  .refine((value) => normalizeOverlayHotkey(value) === value)
+  .nullable()
+  .catch(null);
+
+const NO_SHORTCUTS: ShortcutKeys = { mute: null, deafen: null, camera: null, leave: null };
+
 export const OverlaySettingsSchema = z.object({
   hotkey: z
     .string()
     .refine((value) => normalizeOverlayHotkey(value) === value)
     .catch(DEFAULT_OVERLAY_HOTKEY),
+  shortcuts: z
+    .object({
+      mute: ShortcutKeySchema,
+      deafen: ShortcutKeySchema,
+      camera: ShortcutKeySchema,
+      leave: ShortcutKeySchema,
+    })
+    .catch(NO_SHORTCUTS),
   placement: OverlayPlacementSchema.catch(DEFAULT_OVERLAY_PLACEMENT),
   displayId: z.number().nullable().catch(null),
   introSeen: z.boolean().catch(false),
@@ -105,6 +157,9 @@ export interface OverlayState {
   hotkey: string;
   /** False when another application already owns the hotkey. */
   hotkeyRegistered: boolean;
+  shortcuts: ShortcutKeys;
+  /** Assigned shortcuts that another application owns, so they do not work. */
+  unavailableShortcuts: ShortcutAction[];
   placement: OverlayPlacement;
   introSeen: boolean;
 }

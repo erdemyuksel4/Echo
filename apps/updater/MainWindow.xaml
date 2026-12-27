@@ -159,8 +159,8 @@
 
                 <!-- Echo Logo / Icon -->
                 <Border Grid.Column="0" Width="44" Height="44" CornerRadius="12"
-                        Background="#1e1b4b" BorderBrush="#4338ca" BorderThickness="1">
-                    <Image Source="icon.png" Width="28" Height="28"
+                        Background="Transparent">
+                    <Image Source="icon.png" Width="42" Height="42"
                            HorizontalAlignment="Center" VerticalAlignment="Center"
                            RenderOptions.BitmapScalingMode="HighQuality" />
                 </Border>

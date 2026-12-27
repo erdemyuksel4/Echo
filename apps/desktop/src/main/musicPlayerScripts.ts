@@ -173,7 +173,7 @@ export const INSTALL_SCRIPT = `
         else peer.candidates.push(candidate);
       }
     } catch (err) {
-      console.warn('[Eqo bot] signal failed: ' + err);
+      console.warn('[Echo bot] signal failed: ' + err);
     }
   };
 })();

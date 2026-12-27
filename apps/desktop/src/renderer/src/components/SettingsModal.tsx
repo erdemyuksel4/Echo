@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Volume2,
   Bell,
+  Palette,
   Shield,
   X,
   Mic,
@@ -36,7 +37,10 @@ import {
 } from '../services/webrtc';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import type { SettingsTab } from '../stores/useOverlayStore';
+import appIconUrl from '../../../../resources/icon.svg';
+import { ThemeSettings } from './ThemeSettings';
 import { SoundSettings } from './SoundSettings';
+import { ShortcutSettings } from './overlay/ShortcutSettings';
 import { OverlaySettings } from './overlay/OverlaySettings';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -53,7 +57,9 @@ interface Props {
 
 const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: 'voice', label: 'Ses', icon: Mic },
+  { id: 'shortcuts', label: 'Kısayollar', icon: Keyboard },
   { id: 'overlay', label: 'Widget', icon: PictureInPicture2 },
+  { id: 'appearance', label: 'Görünüm', icon: Palette },
   { id: 'notifications', label: 'Bildirimler', icon: Bell },
   { id: 'devices', label: 'Cihazlar', icon: Smartphone },
   { id: 'about', label: 'Hakkında', icon: Info },
@@ -407,7 +413,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 select-none ">
-      <div className="w-full max-w-2xl max-h-[90vh] flex flex-col panel">
+      <div className="w-full max-w-3xl max-h-[90vh] flex flex-col panel">
         {/* Header with Navigation Tabs */}
         <div className="shrink-0 bg-ink px-5 pb-4 pt-4">
           <div className="mb-3 flex items-center justify-between">
@@ -424,7 +430,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                 role="tab"
                 aria-selected={activeTab === id}
                 onClick={() => setActiveTab(id)}
-                className={`${activeTab === id ? 'pill-primary' : 'pill-quiet'} !gap-1.5 !px-3.5 !py-1.5`}
+                className={`${activeTab === id ? 'pill-primary' : 'pill-quiet'} !gap-1 !px-2.5 !py-1.5`}
               >
                 <Icon className="h-4 w-4" />
                 <span>{label}</span>
@@ -436,7 +442,11 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Tab 1: Voice & Audio Settings */}
+          {activeTab === 'shortcuts' && <ShortcutSettings />}
+
           {activeTab === 'overlay' && <OverlaySettings />}
+
+          {activeTab === 'appearance' && <ThemeSettings />}
 
           {activeTab === 'voice' && (
             <div>
@@ -1036,9 +1046,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
               {/* Hero Banner */}
               <div className="relative overflow-hidden rounded-2xl border border-accent/25 bg-gradient-to-br from-accent/25 via-panel to-ink p-5 shadow-lg">
                 <div className="relative z-10 flex items-center gap-4">
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-accent to-violet-500 text-white shadow-xl shadow-accent/30 ring-2 ring-accent/20">
-                    <Sparkles className="h-7 w-7" />
-                  </div>
+                  <img src={appIconUrl} alt="" className="h-14 w-14" />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <h3 className="text-lg font-semibold tracking-tight text-white">Echo</h3>
@@ -1071,7 +1079,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                       <span>Protokol Sürümü</span>
                     </div>
                     <div className="font-mono text-xs font-semibold text-white">
-                      Echo Protocol v{appInfo?.protocolVersion || 1}
+                      Protokol v{appInfo?.protocolVersion || 1}
                     </div>
                   </div>
 

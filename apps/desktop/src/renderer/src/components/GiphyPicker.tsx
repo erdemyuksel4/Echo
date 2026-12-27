@@ -126,10 +126,10 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
   return (
     <div
       ref={containerRef}
-      className="absolute bottom-16 right-4 z-40 w-80 md:w-96 h-96 max-h-[calc(100vh-9rem)] bg-[#2b2d31] border border-[#1f2023] rounded-xl shadow-2xl flex flex-col overflow-hidden fade-in slide-in-from-bottom-2 "
+      className="absolute bottom-16 right-4 z-40 w-80 md:w-96 h-96 max-h-[calc(100vh-9rem)] bg-panel border border-line rounded-xl shadow-2xl flex flex-col overflow-hidden fade-in slide-in-from-bottom-2 "
     >
       {/* Search Header */}
-      <div className="p-3 border-b border-[#1f2023] flex items-center gap-2 bg-[#232428]">
+      <div className="p-3 border-b border-line flex items-center gap-2 bg-ink">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-fg-mute absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -138,7 +138,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Tenor / GIPHY'de GIF ara..."
             autoFocus
-            className="w-full bg-[#1e1f22] text-sm text-fg pl-8 pr-7 py-1.5 rounded-md outline-none border border-transparent focus:border-accent placeholder-fg-faint transition"
+            className="w-full bg-ink text-sm text-fg pl-8 pr-7 py-1.5 rounded-md outline-none border border-transparent focus:border-accent placeholder-fg-faint transition"
           />
           {query && (
             <button
@@ -151,7 +151,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
         </div>
         <button
           onClick={onClose}
-          className="p-1 text-fg-mute hover:text-white rounded hover:bg-[#35373c] transition"
+          className="p-1 text-fg-mute hover:text-white rounded hover:bg-raised transition"
         >
           <X className="w-4 h-4" />
         </button>
@@ -184,7 +184,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
               <button
                 key={gif.id}
                 onClick={() => onSelect(gif)}
-                className="group relative h-28 rounded-lg overflow-hidden bg-[#1e1f22] hover:opacity-90 transition border border-transparent hover:border-accent"
+                className="group relative h-28 rounded-lg overflow-hidden bg-ink hover:opacity-90 transition border border-transparent hover:border-accent"
               >
                 <img
                   src={gif.previewUrl || gif.url}
@@ -199,7 +199,7 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
       </div>
 
       {/* Footer Attribution */}
-      <div className="px-3 py-1.5 bg-[#1e1f22] border-t border-[#1f2023] flex items-center justify-between text-[11px] text-fg-faint">
+      <div className="px-3 py-1.5 bg-ink border-t border-line flex items-center justify-between text-[11px] text-fg-faint">
         <span>GIPHY / Tenor Entegrasyonu</span>
         <span className="font-semibold text-fg-mute">ECHO MEDIA</span>
       </div>

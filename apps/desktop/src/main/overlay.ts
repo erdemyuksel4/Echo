@@ -3,15 +3,21 @@ import { join } from 'path';
 import { app, globalShortcut, ipcMain, screen, type BrowserWindow, type Display } from 'electron';
 import {
   computeWidgetBounds,
+  createPressFilter,
+  isHotkeyInUse,
   normalizeOverlayHotkey,
   OverlayPlacementSchema,
   OverlaySettingsSchema,
   OverlayWidgetSizeSchema,
+  SHORTCUT_ACTIONS,
+  ShortcutActionSchema,
+  type HotkeyResult,
   type OverlayMode,
   type OverlaySettings,
   type OverlayState,
   type OverlayWidgetSize,
   type Rect,
+  type ShortcutAction,
 } from '@echo/shared';
 
 // Above the taskbar, so the widget and panels are not covered by it.
@@ -31,11 +37,12 @@ export class OverlayController {
   private mode: OverlayMode = 'passive';
   private widgetSize: OverlayWidgetSize = { width: 0, height: 0 };
   private hotkeyRegistered = false;
+  private unavailableShortcuts: ShortcutAction[] = [];
   private transition = 0;
   private resolveRendered: (() => void) | null = null;
 
   constructor() {
-    this.hotkeyRegistered = this.registerHotkey(this.settings.hotkey);
+    this.registerHotkeys();
     app.on('will-quit', () => globalShortcut.unregisterAll());
 
     const reposition = (): void => this.applyBounds();
@@ -164,13 +171,55 @@ export class OverlayController {
     );
   }
 
-  private registerHotkey(hotkey: string): boolean {
+  /** Takes the assigned keys from Windows again, e.g. after one changed. */
+  private registerHotkeys(): void {
+    globalShortcut.unregisterAll();
+    this.hotkeyRegistered = this.register(this.settings.hotkey, () => this.toggle());
+    this.unavailableShortcuts = SHORTCUT_ACTIONS.filter((action) => {
+      const key = this.settings.shortcuts[action];
+      return key !== null && !this.register(key, () => this.runShortcut(action));
+    });
+  }
+
+  private register(hotkey: string, onPress: () => void): boolean {
     try {
-      return globalShortcut.register(hotkey, () => this.toggle());
+      const isNewPress = createPressFilter();
+      return globalShortcut.register(hotkey, () => {
+        if (isNewPress(performance.now())) onPress();
+      });
     } catch (error) {
       console.warn('[Echo Overlay] Hotkey could not be registered:', hotkey, error);
       return false;
     }
+  }
+
+  private runShortcut(action: ShortcutAction): void {
+    if (this.window && !this.window.isDestroyed()) {
+      this.window.webContents.send('overlay:shortcut', action);
+    }
+  }
+
+  /** Keeps the previous key when the new one cannot be used. */
+  private assignHotkey(target: ShortcutAction | 'open', input: unknown): HotkeyResult {
+    const next = typeof input === 'string' ? normalizeOverlayHotkey(input) : null;
+    if (!next) return 'invalid';
+    if (isHotkeyInUse(next, this.settings, target)) return 'duplicate';
+
+    const { hotkey, shortcuts } = this.settings;
+    const patch =
+      target === 'open' ? { hotkey: next } : { shortcuts: { ...shortcuts, [target]: next } };
+    this.settings = { ...this.settings, ...patch };
+    this.registerHotkeys();
+    const isTaken =
+      target === 'open' ? !this.hotkeyRegistered : this.unavailableShortcuts.includes(target);
+    if (isTaken) {
+      this.settings = { ...this.settings, hotkey, shortcuts };
+      this.registerHotkeys();
+      this.sendState();
+      return 'taken';
+    }
+    this.updateSettings(patch);
+    return 'ok';
   }
 
   private state(): OverlayState {
@@ -178,6 +227,8 @@ export class OverlayController {
       mode: this.mode,
       hotkey: this.settings.hotkey,
       hotkeyRegistered: this.hotkeyRegistered,
+      shortcuts: this.settings.shortcuts,
+      unavailableShortcuts: this.unavailableShortcuts,
       placement: this.settings.placement,
       introSeen: this.settings.introSeen,
     };
@@ -215,21 +266,22 @@ export class OverlayController {
 
     ipcMain.handle('overlay:setIntroSeen', () => this.updateSettings({ introSeen: true }));
 
-    ipcMain.handle('overlay:setHotkey', (_, input: unknown): boolean => {
-      const next = typeof input === 'string' ? normalizeOverlayHotkey(input) : null;
-      if (!next) return false;
-      const previous = this.settings.hotkey;
-      if (next === previous && this.hotkeyRegistered) return true;
+    ipcMain.handle('overlay:setHotkey', (_, input: unknown) => this.assignHotkey('open', input));
 
-      if (this.hotkeyRegistered) globalShortcut.unregister(previous);
-      if (this.registerHotkey(next)) {
-        this.hotkeyRegistered = true;
-        this.updateSettings({ hotkey: next });
-        return true;
-      }
-      if (this.hotkeyRegistered) this.hotkeyRegistered = this.registerHotkey(previous);
-      this.sendState();
-      return false;
+    ipcMain.handle('overlay:setShortcut', (_, target: unknown, input: unknown): HotkeyResult => {
+      const action = ShortcutActionSchema.safeParse(target);
+      if (!action.success) return 'invalid';
+      if (input !== null) return this.assignHotkey(action.data, input);
+      this.updateSettings({ shortcuts: { ...this.settings.shortcuts, [action.data]: null } });
+      this.registerHotkeys();
+      return 'ok';
+    });
+
+    // While a new key is being chosen, the old ones must reach the page instead of acting.
+    ipcMain.handle('overlay:suspendHotkeys', (_, isSuspended: unknown) => {
+      if (isSuspended === true) globalShortcut.unregisterAll();
+      else this.registerHotkeys();
+      if (isSuspended !== true) this.sendState();
     });
   }
 

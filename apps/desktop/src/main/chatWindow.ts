@@ -5,6 +5,7 @@ import {
   type WindowOpenHandlerResponse,
 } from 'electron';
 import {
+  APP_NAME,
   CHAT_WINDOW_MIN_HEIGHT,
   CHAT_WINDOW_MIN_WIDTH,
   CHAT_WINDOW_NAME,
@@ -56,7 +57,7 @@ export function attachChatWindow(
         fullscreenable: false,
         skipTaskbar: true,
         alwaysOnTop: true,
-        title: 'Echo sohbet',
+        title: `${APP_NAME} sohbet`,
       },
     };
   });

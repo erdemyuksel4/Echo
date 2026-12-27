@@ -49,7 +49,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
     >
       {/* Top Bar Controls */}
       <div
-        className="absolute top-4 right-6 flex items-center gap-2 bg-[#18191c]/80 px-3 py-1.5 rounded-lg border border-white/10 text-white z-10"
+        className="absolute top-4 right-6 flex items-center gap-2 bg-ink/80 px-3 py-1.5 rounded-lg border border-white/10 text-white z-10"
         onClick={(e) => e.stopPropagation()}
       >
         <span className="text-xs text-fg-soft mr-2 max-w-[200px] truncate">{imageName}</span>

@@ -1,4 +1,4 @@
-import type { UserProfile, ScreenShareSource, TransferredIdentity, OverlayPlacement, OverlayState, OverlayWidgetSize } from '@echo/shared';
+import type { UserProfile, ScreenShareSource, TransferredIdentity, OverlayPlacement, OverlayState, HotkeyResult, ShortcutAction, OverlayWidgetSize } from '@echo/shared';
 export interface AppInfo {
     appName: string;
     protocolVersion: number;
@@ -75,7 +75,10 @@ export interface EchoApi {
         close: () => Promise<void>;
         setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
         setPlacement: (placement: OverlayPlacement) => Promise<void>;
-        setHotkey: (hotkey: string) => Promise<boolean>;
+        setHotkey: (hotkey: string) => Promise<HotkeyResult>;
+        setShortcut: (action: ShortcutAction, hotkey: string | null) => Promise<HotkeyResult>;
+        suspendHotkeys: (isSuspended: boolean) => Promise<void>;
+        onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
         setIntroSeen: () => Promise<void>;
     };
     music: {

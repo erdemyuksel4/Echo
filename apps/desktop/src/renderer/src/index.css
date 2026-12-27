@@ -23,7 +23,7 @@ body,
 
 /* The detached chat window is opaque and is moved by its header. */
 body.chat-window {
-  background: #2e2f35;
+  background: rgb(var(--panel));
 }
 .chat-window .panel {
   border-radius: 0;
@@ -39,11 +39,11 @@ body.chat-window {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #53565f transparent;
+  scrollbar-color: rgb(var(--raised-hi)) transparent;
 }
 
 :focus-visible {
-  outline: 2px solid #b3c0f5;
+  outline: 2px solid rgb(var(--accent-soft));
   outline-offset: 2px;
 }
 

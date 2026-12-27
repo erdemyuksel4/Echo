@@ -5,6 +5,8 @@ import type {
   TransferredIdentity,
   OverlayPlacement,
   OverlayState,
+  HotkeyResult,
+  ShortcutAction,
   OverlayWidgetSize,
 } from '@echo/shared';
 
@@ -76,7 +78,10 @@ export interface EchoApi {
     close: () => Promise<void>;
     setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
     setPlacement: (placement: OverlayPlacement) => Promise<void>;
-    setHotkey: (hotkey: string) => Promise<boolean>;
+    setHotkey: (hotkey: string) => Promise<HotkeyResult>;
+    setShortcut: (action: ShortcutAction, hotkey: string | null) => Promise<HotkeyResult>;
+    suspendHotkeys: (isSuspended: boolean) => Promise<void>;
+    onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
     setIntroSeen: () => Promise<void>;
   };
   music: {
@@ -242,6 +247,16 @@ const echoApi: EchoApi = {
     setWidgetSize: (size) => ipcRenderer.invoke('overlay:setWidgetSize', size),
     setPlacement: (placement) => ipcRenderer.invoke('overlay:setPlacement', placement),
     setHotkey: (hotkey) => ipcRenderer.invoke('overlay:setHotkey', hotkey),
+    setShortcut: (action, hotkey) => ipcRenderer.invoke('overlay:setShortcut', action, hotkey),
+    suspendHotkeys: (isSuspended) => ipcRenderer.invoke('overlay:suspendHotkeys', isSuspended),
+    onShortcut: (cb) => {
+      const handler = (_event: Electron.IpcRendererEvent, action: ShortcutAction): void =>
+        cb(action);
+      ipcRenderer.on('overlay:shortcut', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:shortcut', handler);
+      };
+    },
     setIntroSeen: () => ipcRenderer.invoke('overlay:setIntroSeen'),
   },
   music: {

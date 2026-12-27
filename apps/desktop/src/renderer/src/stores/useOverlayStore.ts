@@ -1,7 +1,14 @@
 import { create } from 'zustand';
 import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_OVERLAY_PLACEMENT, type OverlayState } from '@echo/shared';
 
-export type SettingsTab = 'voice' | 'overlay' | 'notifications' | 'devices' | 'about';
+export type SettingsTab =
+  | 'voice'
+  | 'shortcuts'
+  | 'overlay'
+  | 'appearance'
+  | 'notifications'
+  | 'devices'
+  | 'about';
 
 interface OverlayUiState extends OverlayState {
   settingsTab: SettingsTab | null;
@@ -17,6 +24,8 @@ export const useOverlayStore = create<OverlayUiState>((set) => ({
   mode: 'passive',
   hotkey: DEFAULT_OVERLAY_HOTKEY,
   hotkeyRegistered: true,
+  shortcuts: { mute: null, deafen: null, camera: null, leave: null },
+  unavailableShortcuts: [],
   placement: DEFAULT_OVERLAY_PLACEMENT,
   introSeen: true,
 

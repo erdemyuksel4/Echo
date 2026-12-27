@@ -1203,3 +1203,21 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Bas-konuş yalnızca paneller açıkken çalışır (önceden de pencerenin odakta olması gerekiyordu).
 - Büyük dosyalar (`SettingsModal`, `VoiceStageView`, `ChatArea`) planda yazıldığı gibi bölünmedi.
 - v0.1.77: Gruba sonradan katılan üyenin, başka görünüme geçip dönünce listeden kaybolması düzeltildi: üye, kanal ve çevrimiçi değişiklikleri artık grup önbelleğine de yazılır (iki istemciyle denendi).
+
+## Echo: Birinci Yayın (müzik, sohbet, sesler, kısayollar, ikon, tema)
+
+- Plan: `docs/plans/faz-widget-2.md` (üç yayın). Bu bölüm birinci yayındır; ayrılabilir widget'lar, arkaya tıklama, sağ tık menüleri, grup fotoğrafı ve giriş/çıkış sesleri sonraki iki yayında.
+- **Ad:** Patronun kararıyla "Echo" kaldı ("Eqo Eqo" denendi, vazgeçildi).
+- **İkon:** Kaynak `apps/desktop/resources/icon.svg`; `.ico`/`.png` ondan üretildi (16-256 px, saydam).
+- **Tema:** Altı renk (`packages/shared/src/themes.ts`), Ayarlar > Görünüm. Renkler CSS değişkeni; ayrı sohbet penceresine de uygulanır. Okunabilirlik (4.5:1) testle korunur.
+- **Müzik botu:** Sunucu, bot sinyalini müziği açan kişiye yönlendirir (`durable/musicBot.ts`), oynatıcı kodu `main/musicPlayerScripts.ts`. Odadaki herkes duyar. **Eski sürümü kullananlar duymaz**, hem sunucu hem istemci güncel olmalı.
+- **Sohbet:** En altta açılır, son 2 günü gösterir, eskisi istenince gelir; kaçırılan mesajların üstünde kırmızı "Yeni mesajlar" çizgisi (`hooks/useConversationTimeline.ts`). DM'lerde de aynı.
+- **Sesler:** Giriş/çıkış, yayın, kamera, müzik botu ve kendi mikrofonun; Ayarlar > Bildirimler'den tek tek kapatılır.
+- **Yayın:** Küçükken yalnızca tam ekran ve kapat; kaydet ve ses sağ tıkta. Tam ekran izni eksikti, yeni düğme çalışsın diye eklendi (yalnızca `fullscreen`).
+- **Kısayollar:** Mikrofon, kulaklık, kamera ve kanaldan ayrılma için tuşu herkes kendisi atar (Ayarlar > Kısayollar); hepsi boş başlar. `globalShortcut` kullanılır, klavye kancası yok. Basılı tutulan tuş bir kez sayılır (600 ms), Alt+E için de.
+- Ölçüldü: Aynı sahte tuş normal pencere öndeyken kısayolu çalıştırdı, yönetici olarak açılmış pencere öndeyken çalıştırmadı. Gerçek klavyeyle denenmedi; ayarlarda uyarı var.
+- **Kaldırıldı (şimdilik):** Uzaktan kontrol ve ekrana çizim. Sunucu olayları ve şemalar eski sürümler için duruyor; yeni istemci bu olayları yok sayar. Mobilde çizim duruyor.
+- **Sonra araştırılacak:** Oyun içi basılı tutarak konuşma (ilk aday Raw Input). Native modül veya yardımcı program gerekirse önce patrona sorulur.
+- Denendi (yerel sunucu, 2-3 istemci): sohbet, yayın, tema, gerçek YouTube ile müzik (sıradaki şarkı, duraklatma, sonradan katılan), ses senaryoları.
+- **Denenmedi:** şarkı kendiliğinden bitince sıradakine geçiş, müziği açan kişi odadan çıkınca devir, gerçek oyun, iki ekran.
+- Bilinen: Müzik ilk kullanımda geç başlar, çünkü YouTube sayfayı bir kez yeniler ve reklam gösterebilir.

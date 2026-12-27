@@ -7,8 +7,6 @@ import {
   Minimize2,
   Monitor,
   MonitorOff,
-  MousePointer2,
-  Pen,
   Radio,
   Square,
   Volume2,
@@ -18,15 +16,10 @@ import {
 import type { ScreenShareState } from '@echo/shared';
 import { useScreenShareStore } from '../../stores/useScreenShareStore';
 import { formatRecordingDuration, useRecordingStore } from '../../stores/useRecordingStore';
-import { useAnnotationStore } from '../../stores/useAnnotationStore';
-import { useRemoteControlStore } from '../../stores/useRemoteControlStore';
 import { screenRecorderService } from '../../services/screenRecorder';
-import { wsService } from '../../services/websocket';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useHostWindow } from '../../hooks/useHostWindow';
 import { useScreenShareViewerDucking } from '../../hooks/useScreenShareViewerDucking';
-import { ScreenAnnotationOverlay } from '../ScreenAnnotationOverlay';
-import { RemoteControlOverlay } from '../RemoteControlOverlay';
 import { Avatar } from '../ui/Avatar';
 import { ContextMenu, type MenuItems, type MenuPosition } from '../ui/ContextMenu';
 
@@ -96,9 +89,6 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
 
   const { isRecording, isSaving, recordingTargetName, durationSeconds } = useRecordingStore();
   const isRecordingThis = isRecording && recordingTargetName === name;
-  const { isDrawingOpen, toggleDrawingOpen } = useAnnotationStore();
-  const { isControlling, controllingStreamUserId, reset: resetControl } = useRemoteControlStore();
-  const isControllingThis = isControlling && controllingStreamUserId === share.userId;
 
   const { isDucked, effectiveVolume } = useScreenShareViewerDucking({
     videoRef,
@@ -138,11 +128,6 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
     else stopWatching();
   };
 
-  const releaseControl = (): void => {
-    wsService.sendRemoteControlStop(channelId, share.userId);
-    resetControl();
-  };
-
   const menuItems: MenuItems = [
     !isLocal && {
       type: 'slider',
@@ -169,17 +154,6 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
         else screenRecorderService.startRecording(stream, name);
       },
     },
-    stream && {
-      label: isDrawingOpen ? 'Çizimi kapat' : 'Ekrana çiz',
-      icon: Pen,
-      onSelect: toggleDrawingOpen,
-    },
-    !isLocal &&
-      stream && {
-        label: 'Uzaktan kontrol iste',
-        icon: MousePointer2,
-        onSelect: () => wsService.sendRemoteControlRequest(channelId, share.userId),
-      },
     { type: 'separator' },
     {
       label: isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran',
@@ -198,39 +172,24 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
     <div
       ref={containerRef}
       data-stream-tile
-      onDoubleClick={() => {
-        if (!isControllingThis && !isDrawingOpen) toggleFullscreen();
-      }}
+      onDoubleClick={toggleFullscreen}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        // While controlling, the right button belongs to the other computer
-        if (!isControllingThis) setMenuPosition({ x: e.clientX, y: e.clientY });
+        setMenuPosition({ x: e.clientX, y: e.clientY });
       }}
       className={`group relative flex items-center justify-center overflow-hidden bg-black ${
         isFullscreen ? 'h-full w-full' : 'aspect-video rounded-2xl'
       }`}
     >
       {stream ? (
-        <>
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted={isLocal}
-            className="h-full w-full object-contain"
-          />
-          <ScreenAnnotationOverlay
-            channelId={channelId}
-            streamUserId={share.userId}
-            isLocal={isLocal}
-          />
-          <RemoteControlOverlay
-            channelId={channelId}
-            streamUserId={share.userId}
-            isLocal={isLocal}
-          />
-        </>
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted={isLocal}
+          className="h-full w-full object-contain"
+        />
       ) : (
         <div className="flex flex-col items-center gap-3 text-xs text-fg-soft">
           {isLocal ? (
@@ -263,16 +222,6 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
           </div>
         )}
       </div>
-
-      {isControllingThis && (
-        <button
-          type="button"
-          onClick={releaseControl}
-          className="absolute bottom-2.5 left-1/2 z-30 -translate-x-1/2 rounded-full bg-black/70 px-3 py-1.5 text-xs font-semibold text-white hover:bg-black"
-        >
-          Kontrol sende · Esc ile bırak
-        </button>
-      )}
 
       {!isFullscreen && (
         <div className="absolute right-2.5 top-2.5 z-30 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">

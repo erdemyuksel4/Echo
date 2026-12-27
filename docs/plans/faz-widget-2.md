@@ -1,6 +1,6 @@
 # Faz: Ayrılabilir widget'lar, sağ tık menüleri, sesler ve müzik botu
 
-Durum: **onaylandı (28.12.2026). Ad: Eqo Eqo, ikon: 2 numara Buz mavisi. İlk yayına tema renkleri de eklendi**. Kod yazılmadı. Tarih: 2026-12-28
+Durum: **onaylandı (28.12.2026)**. Birinci yayın tamam. Sonraki kararlar: ad "Echo" kaldı, ikon 2 numara Buz mavisi, tema renkleri ve atanabilir kısayollar eklendi, uzaktan kontrol ve ekrana çizim şimdilik kaldırıldı (aşağıdaki menü tablolarında da geçersiz), oyun içi bas-konuş ayrıca araştırılacak.
 
 ## Kararlar (patronun isteği)
 
