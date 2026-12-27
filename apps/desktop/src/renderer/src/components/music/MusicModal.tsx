@@ -23,18 +23,22 @@ import { useMusicStore } from '../../stores/useMusicStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { wsService } from '../../services/websocket';
+import { webrtcService } from '../../services/webrtc';
 import { SERVER_HTTP_URL } from '../../config';
 
+const MUSIC_BOT_ID = 'bot-music';
+
 export const MusicModal: React.FC = () => {
-  const { currentChannelId } = useVoiceStore();
+  const { currentChannelId, peerVolumes, peerMuted } = useVoiceStore();
+  const volume = Math.round((peerVolumes[MUSIC_BOT_ID] ?? 1) * 100);
+  const isMuted = Boolean(peerMuted[MUSIC_BOT_ID]);
+  const setVolume = (percent: number): void =>
+    webrtcService.setPeerVolume(MUSIC_BOT_ID, percent / 100);
+  const toggleMute = (): void => webrtcService.setPeerMuted(MUSIC_BOT_ID, !isMuted);
   const { identity } = useAuthStore();
   const {
     isPanelOpen,
     setPanelOpen,
-    volume,
-    setVolume,
-    isMuted,
-    toggleMute,
     isAdPlaying,
     setIsAdPlaying,
   } = useMusicStore();

@@ -50,6 +50,7 @@ import {
 import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
+import { loadMusicStates, pickMusicHost, routeVoiceSignal, saveMusicState } from './musicBot';
 
 interface WsSessionAttachment {
   userId: string;
@@ -111,6 +112,7 @@ export class GroupDO extends DurableObject<Env> {
     super(ctx, env);
     this.sql = this.ctx.storage.sql;
     this.initDatabase();
+    this.musicStates = loadMusicStates(this.sql);
 
     // Auto respond to 'ping' with 'pong'
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -206,6 +208,11 @@ export class GroupDO extends DurableObject<Env> {
         is_bot INTEGER NOT NULL DEFAULT 0,
         joined_at INTEGER NOT NULL,
         PRIMARY KEY(channel_id, user_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS music_states (
+        channel_id TEXT PRIMARY KEY,
+        state TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS discord_channel_mappings (
@@ -1861,6 +1868,7 @@ export class GroupDO extends DurableObject<Env> {
           mState.positionSeconds = 0;
           mState.hostUserId = '';
           mState.hostDisplayName = '';
+          saveMusicState(this.sql, mState);
           this.broadcast(WsServerEvents.MUSIC_STATE, mState);
         }
       } else if (humansLeft.length > 0 && humansLeft[0]) {
@@ -1868,6 +1876,7 @@ export class GroupDO extends DurableObject<Env> {
         if (mState && mState.hostUserId === userId) {
           mState.hostUserId = humansLeft[0].userId;
           mState.hostDisplayName = humansLeft[0].displayName;
+          saveMusicState(this.sql, mState);
           this.broadcast(WsServerEvents.MUSIC_STATE, mState);
         }
       }
@@ -1911,29 +1920,12 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceSignalPayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { channelId, targetUserId, signal, asBotId } = parse.data;
-
-    // Relay targeting bot to the bot's current host
-    if (targetUserId.startsWith('bot-')) {
-      const mState = this.musicStates.get(channelId);
-      if (mState?.hostUserId) {
-        this.sendToUser(mState.hostUserId, WsServerEvents.VOICE_SIGNAL, {
-          channelId,
-          fromUserId: session.userId,
-          signal,
-        });
-      }
-      return;
-    }
-
-    const fromUserId = asBotId && asBotId.startsWith('bot-') ? asBotId : session.userId;
-
-    // Direct relay to target user
-    this.sendToUser(targetUserId, WsServerEvents.VOICE_SIGNAL, {
-      channelId,
-      fromUserId,
-      signal,
-    });
+    const route = routeVoiceSignal(
+      session.userId,
+      parse.data,
+      this.musicStates.get(parse.data.channelId)?.hostUserId,
+    );
+    if (route) this.sendToUser(route.toUserId, WsServerEvents.VOICE_SIGNAL, route.signal);
   }
 
   private handleVoiceState(session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -2183,6 +2175,7 @@ export class GroupDO extends DurableObject<Env> {
 
     const action = parse.data;
     const { channelId } = action;
+    this.ensureVoiceRoomsLoaded();
 
     let state = this.musicStates.get(channelId);
     if (!state) {
@@ -2260,8 +2253,10 @@ export class GroupDO extends DurableObject<Env> {
             state.status = 'playing';
             state.positionSeconds = 0;
             state.lastUpdatedTimestamp = now;
-            state.hostUserId = _session.userId;
-            state.hostDisplayName = _session.displayName;
+            const room = this.voiceRooms.get(channelId);
+            const host = pickMusicHost(state.hostUserId, _session.userId, room);
+            if (host === _session.userId) state.hostDisplayName = _session.displayName;
+            state.hostUserId = host;
           } else {
             state.currentTrack = null;
             state.status = 'stopped';
@@ -2279,6 +2274,8 @@ export class GroupDO extends DurableObject<Env> {
           state.status = 'playing';
           state.positionSeconds = 0;
           state.lastUpdatedTimestamp = now;
+          state.hostUserId = _session.userId;
+          state.hostDisplayName = _session.displayName;
         }
         break;
       }
@@ -2316,7 +2313,7 @@ export class GroupDO extends DurableObject<Env> {
         if (!room.has(botId)) {
           const botParticipant: VoiceParticipant = {
             userId: botId,
-            displayName: 'Echo Müzik',
+            displayName: 'Eqo Müzik',
             muted: false,
             deafened: false,
             speaking: true,
@@ -2329,7 +2326,7 @@ export class GroupDO extends DurableObject<Env> {
           room.set(botId, botParticipant);
           this.sql.exec(
             `INSERT OR REPLACE INTO voice_participants (channel_id, user_id, display_name, muted, deafened, speaking, camera, is_bot, joined_at)
-             VALUES (?, ?, 'Echo Müzik', 0, 0, 1, 0, 1, ?)`,
+             VALUES (?, ?, 'Eqo Müzik', 0, 0, 1, 0, 1, ?)`,
             channelId,
             botId,
             now,
@@ -2337,7 +2334,7 @@ export class GroupDO extends DurableObject<Env> {
           this.broadcast(WsServerEvents.VOICE_USER_JOINED, {
             channelId,
             userId: botId,
-            displayName: 'Echo Müzik',
+            displayName: 'Eqo Müzik',
             currentParticipants: existingParticipants,
           });
           this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, {
@@ -2403,6 +2400,7 @@ export class GroupDO extends DurableObject<Env> {
       }
     }
 
+    saveMusicState(this.sql, state);
     this.broadcast(WsServerEvents.MUSIC_STATE, state, envelope.id);
   }
 

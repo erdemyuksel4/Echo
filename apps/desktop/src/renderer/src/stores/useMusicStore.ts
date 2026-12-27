@@ -1,20 +1,13 @@
 import { create } from 'zustand';
 import type { MusicPlaybackState } from '@echo/shared';
 
-const SAVED_VOLUME = Number(localStorage.getItem('echo_music_volume') ?? '75');
-
 interface MusicStoreState {
   playbackStates: Record<string, MusicPlaybackState>;
-  volume: number; // 0 - 100
-  isMuted: boolean;
   isPanelOpen: boolean;
   isExpandedStage: boolean;
   isAdPlaying: boolean;
 
   setPlaybackState: (state: MusicPlaybackState) => void;
-  setVolume: (volume: number) => void;
-  toggleMute: () => void;
-  setIsMuted: (isMuted: boolean) => void;
   setPanelOpen: (open: boolean) => void;
   setExpandedStage: (expanded: boolean) => void;
   setIsAdPlaying: (isAd: boolean) => void;
@@ -23,8 +16,6 @@ interface MusicStoreState {
 
 export const useMusicStore = create<MusicStoreState>((set, get) => ({
   playbackStates: {},
-  volume: isNaN(SAVED_VOLUME) ? 75 : Math.max(0, Math.min(100, SAVED_VOLUME)),
-  isMuted: false,
   isPanelOpen: false,
   isExpandedStage: true,
   isAdPlaying: false,
@@ -44,16 +35,6 @@ export const useMusicStore = create<MusicStoreState>((set, get) => ({
         },
       };
     }),
-
-  setVolume: (volume) => {
-    const clamped = Math.max(0, Math.min(100, volume));
-    localStorage.setItem('echo_music_volume', String(clamped));
-    set({ volume: clamped });
-  },
-
-  toggleMute: () => set((prev) => ({ isMuted: !prev.isMuted })),
-
-  setIsMuted: (isMuted) => set({ isMuted }),
 
   setPanelOpen: (isPanelOpen) => set({ isPanelOpen }),
 

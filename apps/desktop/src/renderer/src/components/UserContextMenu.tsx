@@ -87,17 +87,11 @@ export const UserContextMenu: React.FC<Props> = ({ user, position, onClose }) =>
   const handleVolumeChange = (newPercent: number) => {
     const vol = newPercent / 100;
     webrtcService.setPeerVolume(user.userId, vol);
-    if (user.userId.startsWith('bot-') && window.echoApi?.music) {
-      void window.echoApi.music.setVolume(newPercent, isMuted);
-    }
   };
 
   const handleToggleMute = () => {
     const newMuted = !isMuted;
     webrtcService.setPeerMuted(user.userId, newMuted);
-    if (user.userId.startsWith('bot-') && window.echoApi?.music) {
-      void window.echoApi.music.setVolume(volumePercent, newMuted);
-    }
   };
 
   const handleOpenDm = () => {

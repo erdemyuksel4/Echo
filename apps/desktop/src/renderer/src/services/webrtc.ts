@@ -6,7 +6,6 @@ import {
 } from '@echo/shared';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useMusicStore } from '../stores/useMusicStore';
 import { wsService } from './websocket';
 import { iceServersService } from './iceServers';
 import {
@@ -98,6 +97,8 @@ class WebRTCVoiceService {
   private pendingCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
   private prevStats: Map<string, PreviousPeerStats> = new Map();
   private peerRecoveryTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+  /** Whose client plays the music we are connected to. */
+  private botHostId: string | null = null;
   /** Changes on every join and leave, so an unfinished join can tell it was superseded. */
   private joinAttempt = 0;
   private isReacquiringMic = false;
@@ -470,11 +471,8 @@ class WebRTCVoiceService {
       // WE just joined: We are the polite peer. Initiate WebRTC offers to ALL existing participants!
       for (const peer of existingParticipants) {
         if (peer.userId !== myUserId) {
-          if (peer.userId.startsWith('bot-')) {
-            const currentPlayback = useMusicStore.getState().getChannelPlayback(channelId);
-            const isHost = currentPlayback?.hostUserId === myUserId;
-            if (isHost) continue;
-          }
+          // The music state that follows tells who speaks for the bot; see syncBotPeerState.
+          if (peer.userId.startsWith('bot-')) continue;
           // Others dropped their side when our signaling connection was lost, so a leftover
           // connection from before the reconnect is unusable: always start fresh.
           this.closePeer(peer.userId);
@@ -484,66 +482,25 @@ class WebRTCVoiceService {
     } else {
       // Someone else joined: Register their display name and wait for their offer
       this.peerDisplayNames.set(joinedUserId, joinedDisplayName);
-
-      // If a bot joined and we are a listener (not host), initiate an offer to receive bot audio
-      if (joinedUserId.startsWith('bot-')) {
-        const myUserId = useAuthStore.getState().identity?.userId;
-        const currentPlayback = useMusicStore.getState().getChannelPlayback(channelId);
-        const isHost = currentPlayback?.hostUserId === myUserId;
-        if (!isHost) {
-          void this.initiateOffer(joinedUserId, joinedDisplayName);
-        }
-      }
     }
     this.updateConnectionStatusGate();
   }
 
-  syncBotPeerState(channelId: string, isHost: boolean, botId: string = 'bot-music'): void {
+  /** Connects to the bot through the client that plays the music, and again when that changes. */
+  syncBotPeerState(channelId: string, hostUserId: string | undefined, botId = 'bot-music'): void {
     if (channelId !== this.currentChannelId) return;
+    const myUserId = useAuthStore.getState().identity?.userId;
+    const participants = useVoiceStore.getState().channelParticipants[channelId] ?? [];
+    const bot = participants.find((p) => p.userId === botId);
 
-    if (isHost) {
-      // If we are host, close any listener peer connection to the bot
-      const pc = this.peers.get(botId);
-      if (pc) {
-        try {
-          pc.ontrack = null;
-          pc.onicecandidate = null;
-          pc.onconnectionstatechange = null;
-          pc.close();
-        } catch {
-          // Ignore
-        }
-        this.peers.delete(botId);
-      }
-      const audio = this.peerAudioElements.get(botId);
-      if (audio) {
-        try {
-          audio.pause();
-          audio.srcObject = null;
-          audio.remove();
-        } catch {
-          // Ignore
-        }
-        this.peerAudioElements.delete(botId);
-      }
-      const botGain = this.peerGainNodes.get(botId);
-      if (botGain) {
-        try {
-          botGain.disconnect();
-        } catch {
-          // Ignore
-        }
-        this.peerGainNodes.delete(botId);
-      }
-    } else {
-      // If we are listener, ensure we have an active WebRTC peer connection to the bot
-      const voiceStore = useVoiceStore.getState();
-      const participants = voiceStore.channelParticipants[channelId] ?? [];
-      const botParticipant = participants.find((p) => p.userId === botId);
-      if (botParticipant && !this.peers.has(botId)) {
-        void this.initiateOffer(botId, botParticipant.displayName);
-      }
+    if (!bot || !hostUserId || hostUserId === myUserId) {
+      this.closePeer(botId);
+      this.botHostId = hostUserId ?? null;
+      return;
     }
+    if (this.botHostId !== hostUserId) this.closePeer(botId);
+    this.botHostId = hostUserId;
+    if (!this.peers.has(botId)) void this.initiateOffer(botId, bot.displayName);
   }
 
   handleUserLeft(channelId: string, leftUserId: string): void {
@@ -628,7 +585,6 @@ class WebRTCVoiceService {
 
   /** Replaces the connection with a new one unless it gets connected within the delay. */
   private schedulePeerRecovery(peerId: string, pc: RTCPeerConnection, delayMs: number): void {
-    if (peerId.startsWith('bot-')) return;
     this.clearPeerRecovery(peerId);
     const delay = delayMs + (this.isLeadingPeer(peerId) ? 0 : PEER_BACKUP_EXTRA_MS);
     this.peerRecoveryTimers.set(
@@ -657,7 +613,9 @@ class WebRTCVoiceService {
     }
   }
 
-  private syncTracks(pc: RTCPeerConnection): void {
+  private syncTracks(pc: RTCPeerConnection, peerId: string): void {
+    // The bot only sends; our microphone and camera are none of its business.
+    if (peerId.startsWith('bot-')) return;
     if (this.localStream) {
       const audioTrack = this.localStream.getAudioTracks()[0];
       if (audioTrack) {
@@ -703,7 +661,7 @@ class WebRTCVoiceService {
     }
 
     // Ensure local audio and video tracks are attached before offer
-    this.syncTracks(pc);
+    this.syncTracks(pc, peerId);
 
     try {
       const offer = await pc.createOffer({
@@ -765,7 +723,7 @@ class WebRTCVoiceService {
     }
 
     // Ensure local audio and video tracks are attached before answer
-    this.syncTracks(pc);
+    this.syncTracks(pc, peerId);
 
     try {
       await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp }));
@@ -891,7 +849,7 @@ class WebRTCVoiceService {
     this.schedulePeerRecovery(peerId, pc, PEER_CONNECT_TIMEOUT_MS);
 
     // Synchronize local tracks (audio and camera video)
-    this.syncTracks(pc);
+    this.syncTracks(pc, peerId);
 
     // ICE Candidate generation (only non-empty candidates)
     pc.onicecandidate = (event) => {
@@ -1689,32 +1647,16 @@ class WebRTCVoiceService {
       audio.volume = Math.max(0, Math.min(1.0, targetGain));
     }
 
-    if (peerId.startsWith('bot-') && window.echoApi?.music) {
-      const volPercent = Math.round(userVolumeMultiplier * 100);
-      void window.echoApi.music.setVolume(volPercent, isDeafened || isPeerMuted);
-    }
   }
 
   setPeerVolume(userId: string, volume: number): void {
     useVoiceStore.getState().setPeerVolume(userId, volume);
     this.applyPeerGain(userId);
-    if (userId.startsWith('bot-') && window.echoApi?.music) {
-      const isMuted = Boolean(useVoiceStore.getState().peerMuted[userId]);
-      const volPercent = Math.round(volume * 100);
-      void window.echoApi.music.setVolume(volPercent, isMuted);
-      useMusicStore.getState().setVolume(volPercent);
-    }
   }
 
   setPeerMuted(userId: string, muted: boolean): void {
     useVoiceStore.getState().setPeerMuted(userId, muted);
     this.applyPeerGain(userId);
-    if (userId.startsWith('bot-') && window.echoApi?.music) {
-      const vol = useVoiceStore.getState().peerVolumes[userId] ?? 1.0;
-      const volPercent = Math.round(vol * 100);
-      void window.echoApi.music.setVolume(volPercent, muted);
-      useMusicStore.getState().setIsMuted(muted);
-    }
   }
 
   setOutputVolume(volume: number): void {
@@ -2003,8 +1945,9 @@ class WebRTCVoiceService {
 
         // Add track to each existing peer and renegotiate
         for (const [peerId, pc] of this.peers.entries()) {
+          if (peerId.startsWith('bot-')) continue;
           try {
-            this.syncTracks(pc);
+            this.syncTracks(pc, peerId);
             const displayName = this.peerDisplayNames.get(peerId) || 'Kullanıcı';
             await this.initiateOffer(peerId, displayName);
           } catch (e) {
@@ -2040,6 +1983,7 @@ class WebRTCVoiceService {
 
       // Remove video senders and renegotiate
       for (const [peerId, pc] of this.peers.entries()) {
+        if (peerId.startsWith('bot-')) continue;
         try {
           const senders = pc.getSenders();
           for (const sender of senders) {

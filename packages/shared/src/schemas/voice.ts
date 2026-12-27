@@ -106,6 +106,8 @@ export const ServerVoiceSignalPayloadSchema = z.object({
   channelId: z.string(),
   fromUserId: z.string(),
   signal: VoiceSignalDataSchema,
+  /** Set when the signal is for a bot that the receiving client runs, not for the client itself. */
+  targetBotId: z.string().optional(),
 });
 
 export type ServerVoiceSignalPayload = z.infer<typeof ServerVoiceSignalPayloadSchema>;

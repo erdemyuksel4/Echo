@@ -3,18 +3,19 @@ import { useMusicStore } from '../../stores/useMusicStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { wsService } from '../../services/websocket';
-import { webrtcService } from '../../services/webrtc';
 
 export const MusicPlayerWidget: React.FC = () => {
   const lastLoadedTrackIdRef = useRef<string | null>(null);
   const lastSyncedSeekPosRef = useRef<number>(-1);
 
-  const { currentChannelId } = useVoiceStore();
+  const { currentChannelId, peerVolumes, peerMuted, isDeafened } = useVoiceStore();
   const { identity } = useAuthStore();
   const playbackState = useMusicStore((state) =>
     currentChannelId ? state.playbackStates[currentChannelId] ?? null : null,
   );
-  const { volume, isMuted, isAdPlaying, setIsAdPlaying } = useMusicStore();
+  const { isAdPlaying, setIsAdPlaying } = useMusicStore();
+  const volume = Math.min(100, Math.round((peerVolumes['bot-music'] ?? 1) * 100));
+  const isMuted = isDeafened || Boolean(peerMuted['bot-music']);
 
   const currentTrack = playbackState?.currentTrack;
   const trackId = currentTrack?.id;
@@ -101,16 +102,9 @@ export const MusicPlayerWidget: React.FC = () => {
     }
   }, [status, trackId, currentChannelId, isHost]);
 
-  // 3. Sync Volume & Mute (Host controls local Chromium player, listeners control incoming bot WebRTC audio)
+  // 3. The host hears the player itself; everyone else hears the bot as a voice peer
   useEffect(() => {
-    if (isHost) {
-      if (window.echoApi?.music) {
-        void window.echoApi.music.setVolume(volume, isMuted);
-      }
-    } else {
-      const effectiveVol = isMuted ? 0 : volume;
-      webrtcService.setPeerVolume('bot-music', effectiveVol);
-    }
+    if (isHost) void window.echoApi?.music?.setVolume(volume, isMuted);
   }, [volume, isMuted, isHost]);
 
   // 4. Listen for Track End event from main process -> trigger skip (HOST ONLY)

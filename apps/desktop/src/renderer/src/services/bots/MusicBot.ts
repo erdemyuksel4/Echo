@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/useAuthStore';
 export class MusicBot extends VoiceBot {
   public override readonly manifest: BotManifest = {
     id: 'bot-music',
-    name: 'Echo Müzik',
+    name: 'Eqo Müzik',
     description: 'Discord tarzı yüksek kaliteli WebRTC müzik botu',
     avatarUrl: '',
     type: 'music',
@@ -40,7 +40,7 @@ export class MusicBot extends VoiceBot {
         name: 'skip',
         description: 'Sıradaki şarkıya geçer',
         usage: '!skip',
-        aliases: ['s', 'atla', 'geç'],
+        aliases: ['s', 'next', 'atla', 'geç'],
       },
       {
         name: 'stop',
@@ -58,7 +58,7 @@ export class MusicBot extends VoiceBot {
         name: 'help',
         description: 'Kullanılabilir bot komutlarını listeler',
         usage: '!help',
-        aliases: ['yardım', 'komutlar', 'h'],
+        aliases: ['yardım', 'komutlar', 'h', 'müzik', 'music'],
       },
     ],
   };
@@ -123,8 +123,12 @@ export class MusicBot extends VoiceBot {
     _rawText: string,
     context: { channelId: string; groupId: string },
   ): Promise<boolean> {
-    const currentVoiceChannelId = useVoiceStore.getState().currentChannelId || context.channelId;
-    if (!currentVoiceChannelId) return false;
+    const currentVoiceChannelId = useVoiceStore.getState().currentChannelId;
+    if (!currentVoiceChannelId) {
+      if (command === 'help') return this.postHelp(context.channelId);
+      this.postNotice(context.channelId, '⚠️ Müzik için önce bir ses kanalına katıl.');
+      return true;
+    }
 
     switch (command) {
       case 'play': {
@@ -167,6 +171,8 @@ export class MusicBot extends VoiceBot {
             } else {
               this.postNotice(context.channelId, `❌ **"${query}"** için sonuç bulunamadı.`);
             }
+          } else {
+            this.postNotice(context.channelId, `❌ Şarkı aranamadı (HTTP ${res.status}).`);
           }
         } catch {
           this.postNotice(context.channelId, '❌ Şarkı aranırken bir hata oluştu.');
@@ -222,25 +228,22 @@ export class MusicBot extends VoiceBot {
         return true;
       }
 
-      case 'help': {
-        let helpMsg = '🤖 **Echo Müzik Botu Komutları:**\n';
-        for (const cmd of this.commands) {
-          helpMsg += `• \`${cmd.usage || `${this.prefix}${cmd.name}`}\` — ${cmd.description}\n`;
-        }
-        this.postNotice(context.channelId, helpMsg);
-        return true;
-      }
+      case 'help':
+        return this.postHelp(context.channelId);
 
       default:
         return false;
     }
   }
 
+  private postHelp(channelId: string): true {
+    const lines = this.commands.map((cmd) => `• \`${cmd.usage}\` — ${cmd.description}`);
+    this.postNotice(channelId, ['🤖 **Müzik komutları:**', ...lines].join('\n'));
+    return true;
+  }
+
   private postNotice(channelId: string, content: string): void {
-    const groupId = useVoiceStore.getState().currentGroupId;
-    if (groupId) {
-      wsService.sendMessage(groupId, channelId, content);
-    }
+    wsService.sendMessage(channelId, content);
   }
 
   public override destroy(): void {

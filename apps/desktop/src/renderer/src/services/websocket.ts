@@ -269,7 +269,9 @@ class EchoWebSocketService {
           chatStore.addMessage(message.channelId, message);
         }
 
-        if (message.content && message.content.trim().startsWith('!')) {
+        // Only the sender's client runs a command, otherwise every member would run it once more
+        const isOwnMessage = message.authorId === useAuthStore.getState().identity?.userId;
+        if (isOwnMessage && message.content?.trim().startsWith('!')) {
           void botManager.handleMessage(message.content, {
             groupId,
             channelId: message.channelId,
@@ -617,7 +619,7 @@ class EchoWebSocketService {
         const myUserId = useAuthStore.getState().identity?.userId;
         const isHost = data.hostUserId === myUserId;
         botManager.syncHostStatus(isHost, data.channelId);
-        webrtcService.syncBotPeerState(data.channelId, isHost, 'bot-music');
+        webrtcService.syncBotPeerState(data.channelId, data.hostUserId);
         break;
       }
 
