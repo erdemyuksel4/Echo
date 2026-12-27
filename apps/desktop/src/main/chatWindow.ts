@@ -1,4 +1,9 @@
-import { screen, type BrowserWindow, type WindowOpenHandlerResponse } from 'electron';
+import {
+  screen,
+  type BrowserWindow,
+  type Rectangle,
+  type WindowOpenHandlerResponse,
+} from 'electron';
 import {
   CHAT_WINDOW_MIN_HEIGHT,
   CHAT_WINDOW_MIN_WIDTH,
@@ -8,6 +13,7 @@ import {
 import type { OverlayController } from './overlay';
 
 const SAVE_DELAY_MS = 400;
+const TOP_EDGE = 8;
 
 /**
  * The detached conversation. The renderer opens it with window.open and draws into it, so it
@@ -61,18 +67,42 @@ export function attachChatWindow(
     // A file dropped beside the chat must not replace the page.
     chat.webContents.on('will-navigate', (event) => event.preventDefault());
 
+    // Windows answers a double-click on the top resize edge by stretching the window over the
+    // full height, and the page never sees it. Treat it like one on the bar just below.
+    let bounds = chat.getBounds();
+    const wasTopEdgeDoubleClicked = (next: Rectangle): boolean => {
+      const { workArea } = screen.getDisplayMatching(next);
+      const isStretched =
+        next.height !== bounds.height &&
+        next.width === bounds.width &&
+        Math.abs(next.y - workArea.y) <= 1 &&
+        Math.abs(next.height - workArea.height) <= 1;
+      // Dragging the edge up to the top of the screen stretches the window too: leave that be.
+      if (bounds.y - workArea.y <= TOP_EDGE) return false;
+      return isStretched && Math.abs(screen.getCursorScreenPoint().y - bounds.y) <= TOP_EDGE;
+    };
+
     let timer: NodeJS.Timeout | undefined;
-    const save = (): void => {
+    let isClosing = false;
+    const handleChange = (): void => {
+      if (isClosing) return;
       clearTimeout(timer);
+      const next = chat.getBounds();
+      if (wasTopEdgeDoubleClicked(next)) {
+        isClosing = true;
+        setImmediate(() => chat.close());
+        return;
+      }
+      bounds = next;
       timer = setTimeout(() => {
-        if (!chat.isDestroyed()) overlay.saveChatWindowBounds(chat.getBounds());
+        overlay.saveChatWindowBounds(bounds);
       }, SAVE_DELAY_MS);
     };
-    chat.on('move', save);
-    chat.on('resize', save);
+    chat.on('move', handleChange);
+    chat.on('resize', handleChange);
     chat.on('close', () => {
       clearTimeout(timer);
-      overlay.saveChatWindowBounds(chat.getBounds());
+      overlay.saveChatWindowBounds(bounds);
     });
   });
 }

@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
-import { ChatDetachStrip, ChatWindowClose } from './ChatWindow';
+import { ChatDockStrip, ChatWindowClose } from './ChatWindow';
 
 interface DmChatAreaProps {
   peer: ActivePeer;
@@ -153,7 +153,6 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
         isDetached ? 'h-full' : 'max-h-full min-h-[300px]'
       }`}
     >
-      {!isDetached && <ChatDetachStrip />}
       {/* Header */}
       <div className="panel-header">
         <div className="flex items-center gap-3">
@@ -173,6 +172,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
           {isDetached && <ChatWindowClose />}
         </div>
       </div>
+      <ChatDockStrip />
 
       {/* Messages */}
       <div className="min-h-0 flex-auto overflow-y-auto p-4 space-y-4">

@@ -2,7 +2,7 @@ import { CHAT_WINDOW_NAME } from '@echo/shared';
 import { closeTopLayer } from '../hooks/useEscapeClose';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 
-const CLOSE_CHECK_MS = 300;
+const CLOSE_CHECK_MS = 100;
 
 function copyStyles(target: Document): void {
   for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {

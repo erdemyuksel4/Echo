@@ -32,7 +32,8 @@ body.chat-window {
 .chat-window .panel-header {
   -webkit-app-region: drag;
 }
-.chat-window .panel-header button {
+.chat-window .panel-header button,
+.chat-window .chat-dock-strip {
   -webkit-app-region: no-drag;
 }
 

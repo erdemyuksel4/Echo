@@ -12,7 +12,7 @@ import { e2eeService } from '../services/e2eeService';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
-import { ChatDetachStrip, ChatWindowClose } from './ChatWindow';
+import { ChatDockStrip, ChatWindowClose } from './ChatWindow';
 import { ThreadPanel } from './ThreadPanel';
 import { GiphyPicker } from './GiphyPicker';
 import { uploadImageAttachment } from '../services/imageCompression';
@@ -529,8 +529,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
         onDragOver={handleDragOver}
         onDrop={handleDrop}
       >
-        {!isDetached && <ChatDetachStrip />}
-
         {/* Drag Overlay */}
         {isDraggingOver && (
           <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-ink/90 m-3 rounded-2xl border-2 border-dashed border-accent-soft pointer-events-none">
@@ -571,6 +569,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
             {isDetached && <ChatWindowClose />}
           </div>
         </div>
+        <ChatDockStrip />
 
         {/* Message History */}
         <div onScroll={handleScroll} className="min-h-0 flex-auto space-y-2 overflow-y-auto p-4">

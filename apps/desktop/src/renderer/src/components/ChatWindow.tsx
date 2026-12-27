@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, X } from 'lucide-react';
-import { HostWindowContext } from '../hooks/useHostWindow';
+import { X } from 'lucide-react';
+import { HostWindowContext, useHostWindow } from '../hooks/useHostWindow';
 import { attachChat, detachChat, handleChatWindowKeyDown } from '../services/chatWindow';
 import { useChatStore } from '../stores/useChatStore';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
@@ -9,19 +9,32 @@ import { useDmStore } from '../stores/useDmStore';
 import { ChatArea } from './ChatArea';
 import { DmChatArea } from './DmChatArea';
 
-/** A faint bar along the top edge of the chat panel. Double-click moves the chat to a window. */
-export const ChatDetachStrip: React.FC = () => (
-  <button
-    type="button"
-    title="Ayrı pencereye almak için çift tıkla"
-    aria-label="Sohbeti ayrı pencereye al"
-    className="absolute inset-x-0 top-0 z-20 h-2.5 cursor-default bg-white/5 transition-colors hover:bg-white/15"
-    onDoubleClick={detachChat}
-    onKeyDown={(event) => {
-      if (event.key === 'Enter') detachChat();
-    }}
-  />
-);
+/**
+ * A faint bar along the top edge of the chat. Double-click detaches it, or puts it back.
+ * It must come after the header: a later no-drag area cuts a hole in the header's drag area.
+ */
+export const ChatDockStrip: React.FC = () => {
+  const isDetached = useHostWindow() !== window;
+  const toggle = isDetached ? attachChat : detachChat;
+  const label = isDetached
+    ? 'Yerine takmak için çift tıkla'
+    : 'Ayrı pencereye almak için çift tıkla';
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={isDetached ? 'Sohbeti yerine tak' : 'Sohbeti ayrı pencereye al'}
+      className={`chat-dock-strip absolute inset-x-0 top-0 z-20 cursor-default bg-white/5 transition-colors hover:bg-white/15 ${
+        // The window's resize edge covers the first few pixels, so the bar is taller there.
+        isDetached ? 'h-4' : 'h-2.5'
+      }`}
+      onDoubleClick={toggle}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') toggle();
+      }}
+    />
+  );
+};
 
 export const ChatWindowClose: React.FC = () => (
   <button
@@ -35,23 +48,13 @@ export const ChatWindowClose: React.FC = () => (
   </button>
 );
 
-/** Stands where the chat panel was, so a chat window left on another screen can be recalled. */
-export const DetachedChatCard: React.FC = () => (
-  <div className="panel flex shrink-0 select-none items-center gap-3 p-3">
-    <MessageSquare className="ml-2 h-[18px] w-[18px] shrink-0 text-accent-soft" />
-    <span className="text-xs font-semibold text-fg-soft">Sohbet ayrı pencerede</span>
-    <button type="button" className="pill-quiet" onClick={attachChat}>
-      Geri al
-    </button>
-  </div>
-);
-
 const EmptyConversation: React.FC = () => (
-  <div className="flex h-full flex-col">
+  <div className="relative flex h-full flex-col">
     <div className="panel-header">
       <h1 className="panel-title">Sohbet</h1>
       <ChatWindowClose />
     </div>
+    <ChatDockStrip />
     <p className="m-auto p-6 text-center text-xs text-fg-mute">
       Echo&apos;dan bir kanal veya kişi seç, sohbet burada açılır.
     </p>

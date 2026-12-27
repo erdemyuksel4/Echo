@@ -7,7 +7,7 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { Sidebar } from './components/Sidebar';
 import { ChannelList } from './components/ChannelList';
 import { ChatArea } from './components/ChatArea';
-import { ChatWindow, DetachedChatCard } from './components/ChatWindow';
+import { ChatWindow } from './components/ChatWindow';
 import { useChatWindowStore } from './stores/useChatWindowStore';
 import { MemberList } from './components/MemberList';
 import { DirectMessagesView } from './components/DirectMessagesView';
@@ -212,10 +212,8 @@ export const App: React.FC = () => {
                 <>
                   {activeChannel?.type === 'voice' ? (
                     <VoiceStageView channel={activeChannel} />
-                  ) : isChatDetached ? (
-                    <DetachedChatCard />
                   ) : (
-                    <ChatArea channelId={activeChannelId} />
+                    !isChatDetached && <ChatArea channelId={activeChannelId} />
                   )}
                   {isMemberListOpen && <MemberList />}
                 </>
