@@ -3,11 +3,10 @@ import { app } from '../src/index';
 import { generateKeyPair, signMessage, deriveUserId } from '@echo/shared';
 
 describe('Faz 5 - DM Endpoints', () => {
-  it('GET /api/dm/check fails when userId is missing', async () => {
-    const res = await app.request('/api/dm/check');
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { allowed: boolean; reason?: string };
-    expect(body.allowed).toBe(false);
+  it('does not tell strangers who shares a group', async () => {
+    // The address answered this for anybody without a signature, and no app used it.
+    const res = await app.request('/api/dm/check?userIdA=a&userIdB=b');
+    expect(res.status).toBe(404);
   });
 
   it('GET /ws/user rejects missing userId or pubkey', async () => {

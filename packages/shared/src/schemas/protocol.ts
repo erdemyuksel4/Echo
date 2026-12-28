@@ -128,7 +128,7 @@ export const ClientMsgSendPayloadSchema = z
   .object({
     channelId: z.string(),
     content: z.string().max(4000).default(''),
-    attachments: z.array(AttachmentSchema).default([]),
+    attachments: z.array(AttachmentSchema).max(20).default([]),
     replyTo: z.string().nullable().optional(),
     threadId: z.string().nullable().optional(),
   })
@@ -243,7 +243,13 @@ export const ServerPresencePayloadSchema = z.object({
 
 export const ServerGroupDeletedPayloadSchema = z.object({
   groupId: z.string(),
+  /** Set when the group still exists but the receiver is no longer in it. */
+  reason: z.enum(['left', 'removed']).optional(),
 });
+export type ServerGroupDeletedPayload = z.infer<typeof ServerGroupDeletedPayloadSchema>;
+
+export const ServerInviteCreatedPayloadSchema = z.object({ inviteCode: z.string().min(1) });
+export type ServerInviteCreatedPayload = z.infer<typeof ServerInviteCreatedPayloadSchema>;
 
 export const ServerMemberLeftPayloadSchema = z.object({
   groupId: z.string(),
@@ -266,6 +272,13 @@ export const ClientDmSendPayloadSchema = z
   .object({
     toUserId: z.string(),
     content: z.string().max(4000).default(''),
+    /** How the sender's app shows the other person; only names the sender's own conversation. */
+    peerName: z.string().trim().min(1).max(32).optional().catch(undefined),
+    peerColor: z
+      .string()
+      .regex(/^#[0-9a-fA-F]{6}$/)
+      .optional()
+      .catch(undefined),
   })
   .refine((d) => d.content.trim().length > 0, {
     message: 'DM içeriği boş olamaz',

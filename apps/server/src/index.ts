@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { ulid } from 'ulidx';
 import {
@@ -23,6 +23,7 @@ import {
 } from '@echo/shared';
 import { GroupDO } from './durable/GroupDO';
 import { UserDO } from './durable/UserDO';
+import { clientAddress, readJson, searchLimiter } from './lib/requests';
 
 export { GroupDO, UserDO };
 
@@ -40,6 +41,11 @@ export interface Env {
 export const app = new Hono<{ Bindings: Env }>();
 
 app.use('*', cors());
+
+app.onError((err, c) => {
+  console.error('Unhandled error:', err);
+  return c.json({ error: 'Sunucuda bir hata oluştu, tekrar dene' }, 500);
+});
 
 // Root landing page
 app.get('/', (c) => {
@@ -66,7 +72,7 @@ app.get('/', (c) => {
           <div class="badge"><span class="dot"></span> Sunucu Aktif ve Çalışıyor</div>
           <h1>Echo Server</h1>
           <p>Echo arka plan sunucusu Cloudflare Workers & Durable Objects üzerinde başarıyla devrede.</p>
-          <div class="meta">Echo v0.1.0 • Cloudflare Workers (Free) • Durum: OK</div>
+          <div class="meta">Cloudflare Workers (Free) • Durum: OK</div>
         </div>
       </body>
     </html>
@@ -88,7 +94,10 @@ interface SignedHttpAuthError {
 }
 
 function verifySignedHttpRequest(
-  req: { header: (name: string) => string | undefined; query: (name: string) => string | undefined },
+  req: {
+    header: (name: string) => string | undefined;
+    query: (name: string) => string | undefined;
+  },
   expectedTarget: string,
 ): SignedHttpAuthResult | SignedHttpAuthError {
   const userId = req.header('X-Echo-User-Id') ?? req.query('userId') ?? '';
@@ -118,6 +127,57 @@ function verifySignedHttpRequest(
   return { ok: true, userId, pubkey };
 }
 
+/** A file of 10 MB grows by a third as text. */
+const MAX_UPLOAD_BYTES = 14 * 1024 * 1024;
+
+const groupStubOf = (env: Env, groupId: string) =>
+  env.GROUP_DO.get(env.GROUP_DO.idFromName(groupId.toLowerCase()));
+const userStubOf = (env: Env, userId: string) => env.USER_DO.get(env.USER_DO.idFromName(userId));
+
+/** Without this entry the group does not appear in the person's list, so it is tried twice. */
+async function addMembership(
+  env: Env,
+  userId: string,
+  membership: { groupId: string; groupName: string; isOwner?: boolean },
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await userStubOf(env, userId).fetch('http://do/internal/add-membership', {
+        method: 'POST',
+        body: JSON.stringify(membership),
+      });
+      if (res.ok) return true;
+    } catch (err) {
+      console.warn('Failed to register membership in UserDO:', err);
+    }
+  }
+  return false;
+}
+
+async function removeMembership(env: Env, userId: string, groupId: string): Promise<void> {
+  try {
+    await userStubOf(env, userId).fetch('http://do/internal/remove-membership', {
+      method: 'POST',
+      body: JSON.stringify({ groupId }),
+    });
+  } catch (err) {
+    console.warn('Failed to remove membership from UserDO:', err);
+  }
+}
+
+/** Relay traffic can cost money, so only members of a group get it, and not without end. */
+async function mayUseTurn(env: Env, userId: string): Promise<boolean> {
+  try {
+    const res = await userStubOf(env, userId).fetch('http://do/internal/turn-access', {
+      method: 'POST',
+    });
+    return res.ok && ((await res.json()) as { allowed: boolean }).allowed;
+  } catch (err) {
+    console.warn('Failed to check TURN access:', err);
+    return false;
+  }
+}
+
 async function isUserMemberOfGroup(env: Env, userId: string, groupId: string): Promise<boolean> {
   try {
     const userStub = env.USER_DO.get(env.USER_DO.idFromName(userId));
@@ -142,7 +202,7 @@ app.get('/api/turn', async (c) => {
   const turnApiToken = c.env?.CLOUDFLARE_TURN_API_TOKEN;
 
   // 1. If Cloudflare Calls TURN credentials are set in secrets, generate ephemeral credentials
-  if (turnKeyId && turnApiToken) {
+  if (turnKeyId && turnApiToken && (await mayUseTurn(c.env, auth.userId))) {
     try {
       const cfRes = await fetch(
         `https://rtc.live.cloudflare.com/v1/turn/keys/${turnKeyId}/credentials/generate-ice-servers`,
@@ -152,6 +212,7 @@ app.get('/api/turn', async (c) => {
             Authorization: `Bearer ${turnApiToken}`,
             'Content-Type': 'application/json',
           },
+          // An expired credential cuts a running call, so this covers the longest one.
           body: JSON.stringify({ ttl: 86400 }),
         },
       );
@@ -163,7 +224,7 @@ app.get('/api/turn', async (c) => {
           return c.json(parsed.data);
         }
       } else {
-        console.error('Cloudflare Calls TURN credentials generation error:', cfRes.status, await cfRes.text());
+        console.error('Cloudflare Calls TURN credentials generation error:', cfRes.status);
       }
     } catch (err) {
       console.error('Error fetching Cloudflare Calls TURN credentials:', err);
@@ -198,39 +259,45 @@ function getDeviceLinkDO(env: Env) {
 
 // 1. Yeni Cihaz (Cihaz B): Oturum başlatır (6 haneli kod & oturum id alır)
 app.post('/api/auth/link/init', async (c) => {
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c);
   const parse = DeviceLinkInitRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz parametreler' }, 400);
   }
 
   const stub = getDeviceLinkDO(c.env);
-  return stub.fetch('http://do/internal/device-link/init', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(parse.data),
-  });
+  return stub.fetch(
+    `http://do/internal/device-link/init?address=${encodeURIComponent(clientAddress(c))}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(parse.data),
+    },
+  );
 });
 
 // 2. Giriş Yapılmış Cihaz (Cihaz A): 6 haneli kodu girer ve oturumu sorgulayıp talep eder
 app.post('/api/auth/link/claim', async (c) => {
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c);
   const parse = DeviceLinkClaimRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz kod veya parametre' }, 400);
   }
 
   const stub = getDeviceLinkDO(c.env);
-  return stub.fetch('http://do/internal/device-link/claim', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(parse.data),
-  });
+  return stub.fetch(
+    `http://do/internal/device-link/claim?address=${encodeURIComponent(clientAddress(c))}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(parse.data),
+    },
+  );
 });
 
 // 3. Giriş Yapılmış Cihaz (Cihaz A): Onay verir ve şifreli kimliği yükler
 app.post('/api/auth/link/approve', async (c) => {
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c);
   const parse = DeviceLinkApproveRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz onay parametresi' }, 400);
@@ -246,7 +313,7 @@ app.post('/api/auth/link/approve', async (c) => {
 
 // 4. Giriş Yapılmış Cihaz (Cihaz A): Talebi reddeder
 app.post('/api/auth/link/reject', async (c) => {
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c);
   const parse = DeviceLinkRejectRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz istek' }, 400);
@@ -264,14 +331,17 @@ app.post('/api/auth/link/reject', async (c) => {
 app.get('/api/auth/link/status/:sessionId', async (c) => {
   const sessionId = c.req.param('sessionId');
   const stub = getDeviceLinkDO(c.env);
-  return stub.fetch(`http://do/internal/device-link/status?sessionId=${encodeURIComponent(sessionId)}`, {
-    method: 'GET',
-  });
+  return stub.fetch(
+    `http://do/internal/device-link/status?sessionId=${encodeURIComponent(sessionId)}`,
+    {
+      method: 'GET',
+    },
+  );
 });
 
 // Create Group
 app.post('/api/groups', async (c) => {
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c);
   const parse = CreateGroupRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz grup oluşturma parametreleri' }, 400);
@@ -303,23 +373,24 @@ app.post('/api/groups', async (c) => {
 
   // 3b. Per-user group creation limit (max 10 groups per user)
   const MAX_GROUPS_PER_USER = 10;
+  let createdCount: number;
   try {
-    const ownerDoId = c.env.USER_DO.idFromName(userId);
-    const ownerStub = c.env.USER_DO.get(ownerDoId);
-    const countRes = await ownerStub.fetch('http://do/internal/created-groups/count');
-    if (countRes.ok) {
-      const { count } = (await countRes.json()) as { count?: number };
-      if ((count ?? 0) >= MAX_GROUPS_PER_USER) {
-        return c.json(
-          {
-            error: `En fazla ${MAX_GROUPS_PER_USER} grup oluşturabilirsiniz. Yeni grup açmak için mevcut gruplarınızdan birini silin.`,
-          },
-          403,
-        );
-      }
-    }
+    const countRes = await userStubOf(c.env, userId).fetch(
+      'http://do/internal/created-groups/count',
+    );
+    if (!countRes.ok) throw new Error(`status ${countRes.status}`);
+    createdCount = ((await countRes.json()) as { count: number }).count;
   } catch (err) {
     console.warn('Failed to check created groups limit in UserDO:', err);
+    return c.json({ error: 'Şu an grup oluşturulamıyor, tekrar dene' }, 503);
+  }
+  if (createdCount >= MAX_GROUPS_PER_USER) {
+    return c.json(
+      {
+        error: `En fazla ${MAX_GROUPS_PER_USER} grup oluşturabilirsiniz. Yeni grup açmak için mevcut gruplarınızdan birini silin.`,
+      },
+      403,
+    );
   }
 
   // 4. Generate unique Group ID and initialize GroupDO
@@ -346,15 +417,12 @@ app.post('/api/groups', async (c) => {
   const initData = (await initRes.json()) as { defaultInviteCode: string };
 
   // 5. Add membership to owner's UserDO (marked as owner for group creation quota)
-  try {
-    const userDoId = c.env.USER_DO.idFromName(userId);
-    const userStub = c.env.USER_DO.get(userDoId);
-    await userStub.fetch('http://do/internal/add-membership', {
+  if (!(await addMembership(c.env, userId, { groupId, groupName: name, isOwner: true }))) {
+    await groupStub.fetch('http://do/internal/delete', {
       method: 'POST',
-      body: JSON.stringify({ groupId, groupName: name, isOwner: true }),
+      body: JSON.stringify({ userId }),
     });
-  } catch (err) {
-    console.warn('Failed to register membership in UserDO:', err);
+    return c.json({ error: 'Grup oluşturulamadı, tekrar dene' }, 503);
   }
 
   return c.json({
@@ -367,7 +435,7 @@ app.post('/api/groups', async (c) => {
 
 // Join Group via Invite
 app.post('/api/groups/join', async (c) => {
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c);
   const parse = JoinGroupRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz davet katılım parametreleri' }, 400);
@@ -421,19 +489,9 @@ app.post('/api/groups/join', async (c) => {
 
   const joinData = (await joinRes.json()) as { snapshot: { group: { id: string; name: string } } };
 
-  // Add membership to UserDO
-  try {
-    const userDoId = c.env.USER_DO.idFromName(userId);
-    const userStub = c.env.USER_DO.get(userDoId);
-    await userStub.fetch('http://do/internal/add-membership', {
-      method: 'POST',
-      body: JSON.stringify({
-        groupId: joinData.snapshot.group.id,
-        groupName: joinData.snapshot.group.name,
-      }),
-    });
-  } catch (err) {
-    console.warn('Failed to register membership in UserDO:', err);
+  const { id: groupId, name: groupName } = joinData.snapshot.group;
+  if (!(await addMembership(c.env, userId, { groupId, groupName }))) {
+    return c.json({ error: 'Gruba katılma tamamlanamadı, kodu tekrar gir' }, 503);
   }
 
   return c.json(joinData);
@@ -446,13 +504,7 @@ app.delete('/api/groups/:id', async (c) => {
     return c.json({ error: 'Grup ID zorunludur' }, 400);
   }
 
-  let body: { sig: string; pubkey: string; ts: number };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Geçersiz JSON gövdesi' }, 400);
-  }
-
+  const body = await readJson(c);
   const parseResult = DeleteGroupRequestSchema.safeParse(body);
   if (!parseResult.success) {
     return c.json({ error: 'Geçersiz istek parametreleri' }, 400);
@@ -489,18 +541,8 @@ app.delete('/api/groups/:id', async (c) => {
 
   // Remove membership from UserDO for all members
   if (delData.memberUserIds && Array.isArray(delData.memberUserIds)) {
-    for (const memberId of delData.memberUserIds) {
-      try {
-        const uId = c.env.USER_DO.idFromName(memberId);
-        const uStub = c.env.USER_DO.get(uId);
-        await uStub.fetch('http://do/internal/remove-membership', {
-          method: 'POST',
-          body: JSON.stringify({ groupId }),
-        });
-      } catch (err) {
-        console.warn('Failed to remove membership from UserDO:', err);
-      }
-    }
+    const { memberUserIds } = delData;
+    await Promise.all(memberUserIds.map((id) => removeMembership(c.env, id, groupId)));
   }
 
   return c.json({ success: true, groupId });
@@ -513,13 +555,7 @@ app.post('/api/groups/:id/leave', async (c) => {
     return c.json({ error: 'Grup ID zorunludur' }, 400);
   }
 
-  let body: { sig: string; pubkey: string; ts: number };
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'Geçersiz JSON gövdesi' }, 400);
-  }
-
+  const body = await readJson(c);
   const parseResult = LeaveGroupRequestSchema.safeParse(body);
   if (!parseResult.success) {
     return c.json({ error: 'Geçersiz istek parametreleri' }, 400);
@@ -555,17 +591,7 @@ app.post('/api/groups/:id/leave', async (c) => {
     );
   }
 
-  // Remove membership from UserDO for this user
-  try {
-    const uId = c.env.USER_DO.idFromName(userId);
-    const uStub = c.env.USER_DO.get(uId);
-    await uStub.fetch('http://do/internal/remove-membership', {
-      method: 'POST',
-      body: JSON.stringify({ groupId }),
-    });
-  } catch (err) {
-    console.warn('Failed to remove membership from UserDO:', err);
-  }
+  await removeMembership(c.env, userId, groupId);
 
   return c.json({ success: true, groupId });
 });
@@ -587,14 +613,42 @@ app.get('/api/groups/:id/invite', async (c) => {
     return c.json({ error: 'Bu grubun üyesi değilsiniz' }, 403);
   }
 
-  const groupDoId = c.env.GROUP_DO.idFromName(groupId.toLowerCase());
-  const groupStub = c.env.GROUP_DO.get(groupDoId);
-  const snapRes = await groupStub.fetch('http://do/internal/snapshot');
-  if (!snapRes.ok) {
-    return c.json({ error: 'Grup bulunamadı' }, 404);
+  const res = await groupStubOf(c.env, groupId).fetch(
+    `http://do/internal/invite?userId=${encodeURIComponent(auth.userId)}`,
+  );
+  return c.json((await res.json()) as object, res.status as 200 | 403 | 404);
+});
+
+// A new invite code; every earlier one stops working (owner only)
+app.post('/api/groups/:id/invite/renew', async (c) => {
+  const groupId = c.req.param('id');
+  const auth = verifySignedHttpRequest(c.req, `invite-renew:${groupId.toLowerCase()}`);
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
   }
-  const snapshot = (await snapRes.json()) as { inviteCode?: string };
-  return c.json({ inviteCode: snapshot.inviteCode ?? `ECHO-${groupId.toLowerCase()}` });
+  const res = await groupStubOf(c.env, groupId).fetch('http://do/internal/invite/renew', {
+    method: 'POST',
+    body: JSON.stringify({ userId: auth.userId }),
+  });
+  return c.json((await res.json()) as object, res.status as 200 | 403 | 404);
+});
+
+// Remove a member (owner only); the invite code changes too, because they know it
+app.delete('/api/groups/:id/members/:userId', async (c) => {
+  const { id: groupId, userId: targetUserId } = c.req.param();
+  const auth = verifySignedHttpRequest(
+    c.req,
+    `member-remove:${groupId.toLowerCase()}:${targetUserId}`,
+  );
+  if (!auth.ok) {
+    return c.json({ error: auth.error }, auth.status);
+  }
+  const res = await groupStubOf(c.env, groupId).fetch('http://do/internal/members/remove', {
+    method: 'POST',
+    body: JSON.stringify({ userId: auth.userId, targetUserId }),
+  });
+  if (res.ok) await removeMembership(c.env, targetUserId, groupId);
+  return c.json((await res.json()) as object, res.status as 200 | 403 | 404);
 });
 
 // User memberships (requires signed auth matching :userId)
@@ -653,7 +707,7 @@ app.post('/api/groups/:id/attachments', async (c) => {
     return c.json({ error: 'Bu grubun üyesi değilsiniz' }, 403);
   }
 
-  const rawBody = await c.req.json();
+  const rawBody = await readJson(c, MAX_UPLOAD_BYTES);
   const parse = AttachmentUploadRequestSchema.safeParse(rawBody);
   if (!parse.success) {
     return c.json({ error: 'Geçersiz ek verisi' }, 400);
@@ -663,7 +717,7 @@ app.post('/api/groups/:id/attachments', async (c) => {
   const groupStub = c.env.GROUP_DO.get(groupDoId);
 
   const res = await groupStub.fetch(
-    `http://do/internal/attachments/upload?groupId=${encodeURIComponent(groupId)}`,
+    `http://do/internal/attachments/upload?userId=${encodeURIComponent(auth.userId)}`,
     {
       method: 'POST',
       body: JSON.stringify(parse.data),
@@ -695,19 +749,41 @@ app.get('/api/groups/:id/attachments/:attachmentId', async (c) => {
   const groupDoId = c.env.GROUP_DO.idFromName(groupId.toLowerCase());
   const groupStub = c.env.GROUP_DO.get(groupDoId);
 
-  return groupStub.fetch(`http://do/internal/attachments/${attachmentId}`);
+  return groupStub.fetch(
+    `http://do/internal/attachments/${encodeURIComponent(attachmentId)}?userId=${encodeURIComponent(auth.userId)}`,
+  );
 });
+
+const MAX_QUERY_LENGTH = 500;
+
+/**
+ * v0.1.80 and older search without a signature, so for now one is only checked when it is there.
+ * It becomes required once those versions are gone.
+ */
+function refuseSearch(c: Context): { status: 401 | 429; error: string } | null {
+  let who = clientAddress(c);
+  if (c.req.header('X-Echo-Sig')) {
+    const auth = verifySignedHttpRequest(c.req, 'search');
+    if (!auth.ok) return { status: 401, error: auth.error };
+    who = auth.userId;
+  }
+  return searchLimiter.allows(who, Date.now())
+    ? null
+    : { status: 429, error: 'Çok fazla arama yapıldı, biraz bekle' };
+}
 
 // Giphy Search Proxy (uses GIPHY_API_KEY secret only — no hardcoded keys)
 app.get('/api/giphy/search', async (c) => {
   const q = c.req.query('q')?.trim() || '';
-  const limit = Math.min(parseInt(c.req.query('limit') || '25', 10), 50);
-  const offset = parseInt(c.req.query('offset') || '0', 10);
+  const limit = Math.min(Math.max(parseInt(c.req.query('limit') ?? '', 10) || 25, 1), 50);
+  const offset = Math.max(parseInt(c.req.query('offset') ?? '', 10) || 0, 0);
   const apiKey = c.env?.GIPHY_API_KEY?.trim();
 
   if (!apiKey) {
     return c.json({ results: [], configured: false });
   }
+  const refusal = refuseSearch(c);
+  if (refusal) return c.json({ results: [], error: refusal.error }, refusal.status);
 
   try {
     const endpoint = q
@@ -756,23 +832,31 @@ app.get('/api/giphy/search', async (c) => {
 // YouTube & Spotify Music Search Proxy (Zero API keys needed, fast & resilient)
 app.get('/api/music/search', async (c) => {
   const q = c.req.query('q')?.trim() || '';
-  if (!q) {
+  if (!q || q.length > MAX_QUERY_LENGTH) {
     return c.json({ results: [] });
   }
+  const refusal = refuseSearch(c);
+  if (refusal) return c.json({ results: [], error: refusal.error }, refusal.status);
 
   let searchQuery = q;
 
   // 1. Direct Spotify URL resolution via public oEmbed and OpenGraph
-  const spotifyMatch = q.match(/https?:\/\/(?:open\.)?spotify\.com\/(?:[a-zA-Z-]+\/)?(track|album|playlist|artist)\/([a-zA-Z0-9]+)/i);
+  const spotifyMatch = q.match(
+    /https?:\/\/(?:open\.)?spotify\.com\/(?:[a-zA-Z-]+\/)?(track|album|playlist|artist)\/([a-zA-Z0-9]+)/i,
+  );
   if (spotifyMatch) {
+    // Only the recognised part is fetched: the text around it could name any other site.
+    const spotifyUrl = `https://open.spotify.com/${spotifyMatch[1]}/${spotifyMatch[2]}`;
     try {
-      const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(q)}`);
+      const oembedRes = await fetch(
+        `https://open.spotify.com/oembed?url=${encodeURIComponent(spotifyUrl)}`,
+      );
       if (oembedRes.ok) {
         const spotData = (await oembedRes.json()) as { title?: string };
         if (spotData.title) {
           searchQuery = spotData.title;
           try {
-            const pageRes = await fetch(q, {
+            const pageRes = await fetch(spotifyUrl, {
               headers: { 'User-Agent': 'facebookexternalhit/1.1' },
             });
             if (pageRes.ok) {
@@ -932,27 +1016,6 @@ app.get('/api/music/search', async (c) => {
   }
 });
 
-// ── DM: Helper — check common group membership ───────────────────────────────
-
-async function hasCommonGroup(env: Env, userIdA: string, userIdB: string): Promise<boolean> {
-  try {
-    const [stubA, stubB] = [
-      env.USER_DO.get(env.USER_DO.idFromName(userIdA)),
-      env.USER_DO.get(env.USER_DO.idFromName(userIdB)),
-    ];
-    const [resA, resB] = await Promise.all([
-      stubA.fetch('http://do/internal/memberships'),
-      stubB.fetch('http://do/internal/memberships'),
-    ]);
-    const memA = (await resA.json()) as { group_id: string }[];
-    const memB = (await resB.json()) as { group_id: string }[];
-    const setA = new Set(memA.map((m) => m.group_id));
-    return memB.some((m) => setA.has(m.group_id));
-  } catch {
-    return false;
-  }
-}
-
 // ── DM: User WebSocket endpoint ──────────────────────────────────────────────
 // Auth: same signed header as group WS. Tags: [userId, displayName, color]
 
@@ -1032,12 +1095,7 @@ app.post('/api/admin/announce-update', async (c) => {
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
-  let rawBody: unknown;
-  try {
-    rawBody = await c.req.json();
-  } catch {
-    return c.json({ error: 'Invalid JSON body' }, 400);
-  }
+  const rawBody = await readJson(c);
 
   const parsed = ServerAppUpdateAvailablePayloadSchema.safeParse(rawBody);
   if (!parsed.success) {
@@ -1089,18 +1147,6 @@ app.get('/api/users/:userId/dm-threads', async (c) => {
   const res = await userStub.fetch('http://do/internal/dm/threads');
   const threads = await res.json();
   return c.json(threads);
-});
-
-// ── DM: Check if DM is allowed (common group check) ─────────────────────────
-
-app.get('/api/dm/check', async (c) => {
-  const userIdA = c.req.query('userIdA') ?? '';
-  const userIdB = c.req.query('userIdB') ?? '';
-  if (!userIdA || !userIdB) {
-    return c.json({ allowed: false, reason: 'Missing userId' }, 400);
-  }
-  const allowed = await hasCommonGroup(c.env, userIdA, userIdB);
-  return c.json({ allowed });
 });
 
 export default app;

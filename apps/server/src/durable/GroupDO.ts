@@ -1,9 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import { Buffer } from 'node:buffer';
 import { ulid } from 'ulidx';
 import {
-  sha256,
-  bytesToHex,
   verifySignature,
   buildAuthPayload,
   deriveUserId,
@@ -43,7 +40,6 @@ import {
   type GroupSnapshot,
   type Channel,
   type GroupMember,
-  type Message,
   type Attachment,
   MusicActionSchema,
   type MusicPlaybackState,
@@ -52,6 +48,19 @@ import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
 import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from './groupPhoto';
+import {
+  countInviteUse,
+  createInvite,
+  currentInvite,
+  isInviteUsable,
+  renewInvite,
+  replaceGuessableInvites,
+} from './invites';
+import { makeRoom, measureUpload, readAttachment, storeAttachment } from './attachments';
+import { MessageStore } from './messageStore';
+import { parseEnvelope } from './envelope';
+import { EventRates } from './rateLimits';
+import { firstRow, runOnce } from './sql';
 import { findReplaced, isPlaceHeld } from './voicePlaces';
 import { loadMusicStates, pickMusicHost, routeVoiceSignal, saveMusicState } from './musicBot';
 
@@ -65,7 +74,12 @@ interface WsSessionAttachment {
   deviceId?: string;
   /** Set while this connection holds a place in a voice channel. */
   voiceChannelId?: string;
+  /** Set while this connection shares its screen in that channel. */
+  share?: Pick<ScreenShareState, 'quality' | 'mode' | 'hasAudio'>;
 }
+
+/** Songs waiting in one channel; the whole list goes to everybody on every change. */
+const MAX_QUEUE_LENGTH = 100;
 
 interface SqlChannelRow {
   id: string;
@@ -84,45 +98,53 @@ interface SqlMemberRow {
   banned: number;
 }
 
-interface SqlMessageRow {
-  id: string;
-  channel_id: string;
-  author_id: string;
-  author_name: string;
-  content: string;
-  reply_to: string | null;
-  reply_to_author_name?: string | null;
-  reply_to_content?: string | null;
-  attachments_json?: string | null;
-  created_at: number;
-  thread_id?: string | null;
-  thread_count?: number;
-  thread_last_reply_at?: number | null;
-
-  edited_at: number | null;
-  deleted: number;
-  external_source?: string | null;
-  external_avatar_url?: string | null;
-}
-
 export class GroupDO extends DurableObject<Env> {
   private sql: SqlStorage;
   private typingMap: Map<string, number> = new Map(); // userId -> lastTypingTimestamp
   private voiceRooms: Map<string, Map<string, VoiceParticipant>> = new Map(); // channelId -> (userId -> participant)
   private userVoiceChannel: Map<string, string> = new Map(); // userId -> channelId
-  private screenShares: Map<string, Map<string, ScreenShareState>> = new Map(); // channelId -> (userId -> ScreenShareState)
+  private readonly rates = new EventRates();
   private readonly photoLimiter = new EventLimiter(30, 60_000);
   private readonly renameLimiter = new EventLimiter(10, 60_000);
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
+  private readonly messages: MessageStore;
+  /** An object starts for any address somebody makes up; only real groups may store anything. */
+  private exists = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = this.ctx.storage.sql;
-    this.initDatabase();
-    this.musicStates = loadMusicStates(this.sql);
+    this.messages = new MessageStore(this.sql);
+    this.exists = this.hasGroup();
+    if (this.exists) {
+      this.initDatabase();
+      this.musicStates = loadMusicStates(this.sql);
+    }
 
     // Auto respond to 'ping' with 'pong'
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  private hasGroup(): boolean {
+    const table = this.sql.exec(
+      `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'group_meta'`,
+    );
+    return (
+      firstRow(table) !== null &&
+      firstRow(this.sql.exec(`SELECT id FROM group_meta LIMIT 1`)) !== null
+    );
+  }
+
+  private groupId(): string {
+    return String(firstRow(this.sql.exec(`SELECT id FROM group_meta LIMIT 1`))?.id ?? '');
+  }
+
+  private isMember(userId: string | null): boolean {
+    const row = this.sql.exec(
+      `SELECT user_id FROM members WHERE user_id = ? AND banned = 0`,
+      userId ?? '',
+    );
+    return firstRow(row) !== null;
   }
 
   private initDatabase(): void {
@@ -368,22 +390,27 @@ export class GroupDO extends DurableObject<Env> {
       console.error('[Discord Cleanup] Failed:', err);
     }
 
-    // Ensure at least one voice channel exists in existing groups
+    this.messages.prepare();
+
     try {
-      const voiceCursor = this.sql.exec(`SELECT id FROM channels WHERE type = 'voice' LIMIT 1`);
-      if ([...voiceCursor].length === 0) {
-        const metaCursor = this.sql.exec(`SELECT id FROM group_meta LIMIT 1`);
-        if ([...metaCursor].length > 0) {
-          const voiceChanId = ulid();
+      this.ctx.storage.transactionSync(() => {
+        const now = Date.now();
+        replaceGuessableInvites(this.sql, now);
+        // Groups from before voice channels get one, but a deleted one does not come back.
+        runOnce(this.sql, 'default-voice-channel', now, () => {
+          if (firstRow(this.sql.exec(`SELECT id FROM channels WHERE type = 'voice' LIMIT 1`)))
+            return;
+          if (!firstRow(this.sql.exec(`SELECT id FROM group_meta LIMIT 1`))) return;
           this.sql.exec(
             `INSERT INTO channels (id, name, type, position, created_at) VALUES (?, 'Genel Ses', 'voice', 1, ?)`,
-            voiceChanId,
-            Date.now(),
+            ulid(),
+            now,
           );
-        }
-      }
-    } catch {
-      // Ignore
+        });
+      });
+    } catch (err) {
+      // Rolled back; retried the next time this object starts
+      console.error('[Group Migration] Failed:', err);
     }
 
     // Schedule 24-hour cleanup alarm if not scheduled
@@ -398,6 +425,11 @@ export class GroupDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    if (!this.exists) {
+      // Left by an address that was never a group, or by a deleted one
+      await this.ctx.storage.deleteAll();
+      return;
+    }
     const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
     this.sql.exec(`DELETE FROM messages WHERE created_at < ?`, ninetyDaysAgo);
     this.sql.exec(`DELETE FROM reactions WHERE message_id NOT IN (SELECT id FROM messages)`);
@@ -439,6 +471,8 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     if (url.pathname === '/internal/init' && request.method === 'POST') {
+      if (this.exists) return Response.json({ error: 'Grup zaten var' }, { status: 409 });
+      this.initDatabase();
       const body = (await request.json()) as {
         groupId: string;
         name: string;
@@ -480,18 +514,14 @@ export class GroupDO extends DurableObject<Env> {
         now + 1,
       );
 
-      // Create default permanent invite
-      const inviteCode = `ECHO-${body.groupId.toLowerCase()}-${ulid().substring(0, 6)}`;
-      const secretHash = bytesToHex(sha256(new TextEncoder().encode(inviteCode)));
-      this.sql.exec(
-        `INSERT INTO invites (code, secret_hash, created_by, created_at, uses) VALUES (?, ?, ?, ?, 0)`,
-        inviteCode,
-        secretHash,
-        body.ownerId,
-        now,
-      );
+      const inviteCode = createInvite(this.sql, body.groupId, body.ownerId, now);
+      this.exists = true;
 
       return Response.json({ success: true, groupId: body.groupId, defaultInviteCode: inviteCode });
+    }
+
+    if (!this.exists) {
+      return Response.json({ error: 'Grup bulunamadı' }, { status: 404 });
     }
 
     if (url.pathname === '/internal/join' && request.method === 'POST') {
@@ -502,22 +532,14 @@ export class GroupDO extends DurableObject<Env> {
         pubkey: string;
       };
 
-      // Verify invite
-      const inviteCursor = this.sql.exec(
-        `SELECT * FROM invites WHERE code = ? AND revoked = 0`,
-        body.inviteCode,
-      );
-      const inviteRows = [...inviteCursor];
-      if (inviteRows.length === 0) {
+      const now = Date.now();
+      if (!isInviteUsable(this.sql, body.inviteCode, now)) {
         return Response.json({ error: 'Geçersiz veya süresi dolmuş davet kodu' }, { status: 400 });
       }
-
-      const invite = inviteRows[0] as { max_uses: number | null; uses: number };
-      if (invite.max_uses && invite.uses >= invite.max_uses) {
-        return Response.json({ error: 'Davet kodunun kullanım limiti dolmuş' }, { status: 400 });
+      // Using the code again, for example on a second device, changes nothing for the others.
+      if (this.isMember(body.userId)) {
+        return Response.json({ success: true, snapshot: this.getGroupSnapshot() });
       }
-
-      const now = Date.now();
       // Add or update member
       this.sql.exec(
         `INSERT OR IGNORE INTO members (user_id, display_name, pubkey, role, joined_at, banned) VALUES (?, ?, ?, 'member', ?, 0)`,
@@ -527,7 +549,7 @@ export class GroupDO extends DurableObject<Env> {
         now,
       );
 
-      this.sql.exec(`UPDATE invites SET uses = uses + 1 WHERE code = ?`, body.inviteCode);
+      countInviteUse(this.sql, body.inviteCode);
 
       // 1. Broadcast member.joined to all connected sockets
       const newMember: GroupMember = {
@@ -547,35 +569,17 @@ export class GroupDO extends DurableObject<Env> {
       ] as { id: string }[];
       const genelChanId = genelRows[0]?.id;
       if (genelChanId) {
-        const welcomeId = ulid();
-        const welcomeContent = `🎉 **${body.displayName}** gruba katıldı. Hoş geldin!`;
-        this.sql.exec(
-          `INSERT INTO messages (id, channel_id, author_id, author_name, content, created_at, deleted)
-           VALUES (?, ?, 'system', 'Echo Sistemi', ?, ?, 0)`,
-          welcomeId,
-          genelChanId,
-          welcomeContent,
-          now,
-        );
-
-        const welcomeMsg: Message = {
-          id: welcomeId,
+        const welcomeMsg = this.messages.add({
+          id: ulid(),
           channelId: genelChanId,
           authorId: 'system',
           authorName: 'Echo Sistemi',
-          content: welcomeContent,
-          replyTo: null,
-          replyToAuthorName: null,
-          replyToContent: null,
+          content: `🎉 **${body.displayName}** gruba katıldı. Hoş geldin!`,
           attachments: [],
-          createdAt: now,
-          editedAt: null,
-          deleted: false,
-          reactions: {},
+          replyTo: null,
           threadId: null,
-          threadCount: 0,
-          threadLastReplyAt: null,
-        };
+          createdAt: now,
+        });
         this.broadcast(WsServerEvents.MSG_NEW, welcomeMsg);
       }
 
@@ -583,8 +587,38 @@ export class GroupDO extends DurableObject<Env> {
       return Response.json({ success: true, snapshot });
     }
 
-    if (url.pathname === '/internal/snapshot' && request.method === 'GET') {
-      return Response.json(this.getGroupSnapshot());
+    if (url.pathname === '/internal/invite' && request.method === 'GET') {
+      if (!this.isMember(url.searchParams.get('userId'))) {
+        return Response.json({ error: 'Bu grubun üyesi değilsiniz' }, { status: 403 });
+      }
+      return Response.json({ inviteCode: this.getGroupSnapshot().inviteCode });
+    }
+
+    if (url.pathname === '/internal/invite/renew' && request.method === 'POST') {
+      const { userId } = (await request.json()) as { userId: string };
+      if (!this.isOwner(userId)) {
+        return Response.json({ error: 'Kodu yalnızca grup sahibi yenileyebilir' }, { status: 403 });
+      }
+      return Response.json({ inviteCode: this.replaceInvite(userId) });
+    }
+
+    if (url.pathname === '/internal/members/remove' && request.method === 'POST') {
+      const { userId, targetUserId } = (await request.json()) as {
+        userId: string;
+        targetUserId: string;
+      };
+      if (!this.isOwner(userId) || targetUserId === userId) {
+        return Response.json(
+          { error: 'Üyeleri yalnızca grup sahibi çıkarabilir' },
+          { status: 403 },
+        );
+      }
+      if (!this.isMember(targetUserId)) {
+        return Response.json({ error: 'Bu kişi grubun üyesi değil' }, { status: 404 });
+      }
+      this.dropMember(targetUserId, 'removed');
+      // The person knows the old code.
+      return Response.json({ inviteCode: this.replaceInvite(userId) });
     }
 
     if (url.pathname === '/internal/delete' && request.method === 'POST') {
@@ -619,8 +653,11 @@ export class GroupDO extends DurableObject<Env> {
       // 3. Clear all voice room mappings
       this.voiceRooms.clear();
       this.userVoiceChannel.clear();
+      this.musicStates.clear();
 
       // 4. Delete all stored DO data
+      this.exists = false;
+      await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
 
       return Response.json({ success: true, groupId: meta.id, memberUserIds });
@@ -651,29 +688,7 @@ export class GroupDO extends DurableObject<Env> {
 
       const memberDisplayName = memberRows[0]!.display_name;
 
-      this.sql.exec(`DELETE FROM members WHERE user_id = ?`, userId);
-
-      // Leave any active voice channel
-      this.ensureVoiceRoomsLoaded();
-      const currentChannelId = this.userVoiceChannel.get(userId);
-      if (currentChannelId) {
-        this.leaveVoiceRoom(userId, currentChannelId);
-      }
-
-      // Broadcast member.left to remaining sockets
-      this.broadcast(WsServerEvents.MEMBER_LEFT, { groupId: meta.id, userId });
-
-      // Close any websockets belonging to this user
-      for (const ws of this.ctx.getWebSockets()) {
-        try {
-          const attachment = ws.deserializeAttachment() as WsSessionAttachment | null;
-          if (attachment?.userId === userId) {
-            ws.close(1000, 'Left group');
-          }
-        } catch {
-          // ignore
-        }
-      }
+      this.dropMember(userId, 'left');
 
       return Response.json({ success: true, groupId: meta.id, displayName: memberDisplayName });
     }
@@ -686,60 +701,28 @@ export class GroupDO extends DurableObject<Env> {
       }
 
       const body = parse.data;
-      const MAX_GROUP_ATTACHMENTS_BYTES = 1.5 * 1024 * 1024 * 1024; // 1.5 GB limit
-
-      // Check storage quota
-      const sizeRows = [
-        ...this.sql.exec(`SELECT SUM(size_bytes) as total_size FROM attachments`),
-      ] as { total_size: number | null }[];
-      const currentTotal = sizeRows[0]?.total_size ?? 0;
-      if (currentTotal + body.sizeBytes > MAX_GROUP_ATTACHMENTS_BYTES) {
-        const oldestRows = [
-          ...this.sql.exec(`SELECT id, size_bytes FROM attachments ORDER BY created_at ASC`),
-        ] as { id: string; size_bytes: number }[];
-        let freed = 0;
-        const needed = currentTotal + body.sizeBytes - MAX_GROUP_ATTACHMENTS_BYTES;
-        for (const oldAtt of oldestRows) {
-          this.sql.exec(`DELETE FROM attachment_chunks WHERE attachment_id = ?`, oldAtt.id);
-          this.sql.exec(`DELETE FROM attachments WHERE id = ?`, oldAtt.id);
-          freed += oldAtt.size_bytes;
-          if (freed >= needed) break;
-        }
+      const uploadedBy = url.searchParams.get('userId') ?? '';
+      if (!this.isMember(uploadedBy)) {
+        return Response.json({ error: 'Bu grubun üyesi değilsiniz' }, { status: 403 });
+      }
+      const sizeBytes = measureUpload(body);
+      if (sizeBytes === null) {
+        return Response.json({ error: 'Dosya eksik, bozuk veya çok büyük' }, { status: 400 });
       }
 
       const attachmentId = ulid();
-      this.sql.exec(
-        `INSERT INTO attachments (id, file_name, mime_type, size_bytes, total_chunks, uploaded_by, created_at)
-         VALUES (?, ?, ?, ?, ?, '', ?)`,
-        attachmentId,
-        body.filename,
-        body.mimeType,
-        body.sizeBytes,
-        body.totalChunks,
-        Date.now(),
-      );
-
-      for (const chunk of body.chunks) {
-        this.sql.exec(
-          `INSERT OR REPLACE INTO attachment_chunks (attachment_id, chunk_index, data_base64) VALUES (?, ?, ?)`,
-          attachmentId,
-          chunk.index,
-          chunk.dataBase64,
-        );
-      }
-
-      const queryGroupId = url.searchParams.get('groupId');
-      const metaRows = [...this.sql.exec(`SELECT id FROM group_meta LIMIT 1`)];
-      const dbGroupId = (metaRows[0] as { id: string } | undefined)?.id;
-      const groupId = queryGroupId || dbGroupId || 'default';
+      this.ctx.storage.transactionSync(() => {
+        makeRoom(this.sql, sizeBytes);
+        storeAttachment(this.sql, attachmentId, body, sizeBytes, uploadedBy, Date.now());
+      });
 
       const attachmentType: 'image' | 'gif' = body.mimeType === 'image/gif' ? 'gif' : 'image';
       const attachment: Attachment = {
         id: attachmentId,
         name: body.filename,
-        size: body.sizeBytes,
+        size: sizeBytes,
         mimeType: body.mimeType,
-        url: `/api/groups/${groupId}/attachments/${attachmentId}`,
+        url: `/api/groups/${this.groupId()}/attachments/${attachmentId}`,
         type: attachmentType,
         width: body.width,
         height: body.height,
@@ -752,46 +735,48 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     if (url.pathname.startsWith('/internal/attachments/') && request.method === 'GET') {
-      const attachmentId = url.pathname.replace('/internal/attachments/', '');
-      const attRows = [
-        ...this.sql.exec(`SELECT * FROM attachments WHERE id = ?`, attachmentId),
-      ] as {
-        file_name: string;
-        mime_type: string;
-        size_bytes: number;
-        total_chunks: number;
-      }[];
-
-      if (attRows.length === 0 || !attRows[0]) {
-        return new Response('Attachment not found', { status: 404 });
+      if (!this.isMember(url.searchParams.get('userId'))) {
+        return Response.json({ error: 'Bu grubun üyesi değilsiniz' }, { status: 403 });
       }
-
-      const att = attRows[0];
-      const chunkRows = [
-        ...this.sql.exec(
-          `SELECT chunk_index, data_base64 FROM attachment_chunks WHERE attachment_id = ? ORDER BY chunk_index ASC`,
-          attachmentId,
-        ),
-      ] as { chunk_index: number; data_base64: string }[];
-
-      if (chunkRows.length < att.total_chunks) {
-        return new Response('Attachment incomplete', { status: 425 });
-      }
-
-      const buffers = chunkRows.map((c) => Buffer.from(c.data_base64, 'base64'));
-      const totalBuffer = Buffer.concat(buffers);
-
-      return new Response(totalBuffer, {
-        status: 200,
-        headers: {
-          'Content-Type': att.mime_type,
-          'Content-Disposition': `inline; filename="${encodeURIComponent(att.file_name)}"`,
-          'Cache-Control': 'public, max-age=31536000, immutable',
-        },
-      });
+      return readAttachment(this.sql, url.pathname.replace('/internal/attachments/', ''));
     }
 
     return new Response('Not Found', { status: 404 });
+  }
+
+  private isOwner(userId: string): boolean {
+    const meta = firstRow(this.sql.exec(`SELECT owner_id FROM group_meta LIMIT 1`));
+    return meta?.owner_id === userId;
+  }
+
+  private replaceInvite(userId: string): string {
+    const inviteCode = this.ctx.storage.transactionSync(() =>
+      renewInvite(this.sql, this.groupId(), userId, Date.now()),
+    );
+    this.broadcast(WsServerEvents.INVITE_CREATED, { inviteCode });
+    return inviteCode;
+  }
+
+  /** The person's own devices forget the group, and everybody else sees them leave. */
+  private dropMember(userId: string, reason: 'left' | 'removed'): void {
+    const groupId = this.groupId();
+    this.ensureVoiceRoomsLoaded();
+    const channelId = this.userVoiceChannel.get(userId);
+    if (channelId) this.leaveVoiceRoom(userId, channelId);
+    this.sql.exec(`DELETE FROM members WHERE user_id = ?`, userId);
+
+    this.sendToUser(userId, WsServerEvents.GROUP_DELETED, { groupId, reason });
+    for (const { socket, session } of this.otherSessions()) {
+      if (session.userId !== userId) continue;
+      // Still open for a moment, but it must hear nothing more.
+      socket.serializeAttachment({ ...session, authenticated: false, userId: '' });
+      try {
+        socket.close(4003, 'Not a member');
+      } catch {
+        // already closed
+      }
+    }
+    this.broadcast(WsServerEvents.MEMBER_LEFT, { groupId, userId });
   }
 
   private getGroupSnapshot(): GroupSnapshot {
@@ -842,23 +827,10 @@ export class GroupDO extends DurableObject<Env> {
       status: onlineUserIds.has(r.user_id) ? 'online' : 'offline',
     }));
 
-    const inviteCursor = this.sql.exec(
-      `SELECT code FROM invites WHERE revoked = 0 ORDER BY created_at ASC LIMIT 1`,
-    );
-    const inviteRows = [...inviteCursor] as { code: string }[];
-    let inviteCode = inviteRows[0]?.code;
-
-    if (!inviteCode && groupMeta.id && groupMeta.id !== 'unknown') {
-      inviteCode = `ECHO-${groupMeta.id.toLowerCase()}-${ulid().substring(0, 6)}`;
-      const secretHash = bytesToHex(sha256(new TextEncoder().encode(inviteCode)));
-      this.sql.exec(
-        `INSERT INTO invites (code, secret_hash, created_by, created_at, uses) VALUES (?, ?, ?, ?, 0)`,
-        inviteCode,
-        secretHash,
-        groupMeta.ownerId || 'system',
-        Date.now(),
-      );
-    }
+    const now = Date.now();
+    const inviteCode =
+      currentInvite(this.sql, now) ??
+      createInvite(this.sql, groupMeta.id, groupMeta.ownerId || 'system', now);
 
     return {
       group: groupMeta,
@@ -879,10 +851,8 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    let envelope: WsEnvelope;
-    try {
-      envelope = JSON.parse(message);
-    } catch {
+    const envelope = parseEnvelope(message);
+    if (!envelope) {
       this.sendError(ws, 'INVALID_JSON', 'Geçersiz mesaj formatı');
       return;
     }
@@ -890,6 +860,10 @@ export class GroupDO extends DurableObject<Env> {
     const session = ws.deserializeAttachment() as WsSessionAttachment | null;
     if (!session) {
       ws.close(1008, 'Session missing');
+      return;
+    }
+    if (!this.exists) {
+      ws.close(4003, 'Group not found');
       return;
     }
 
@@ -911,7 +885,7 @@ export class GroupDO extends DurableObject<Env> {
       if (now - session.lastMessageTime < 1000) {
         session.messageCountWindow++;
         if (session.messageCountWindow > 5) {
-          this.sendRateLimited(ws, 1000);
+          this.sendRateLimited(ws, 1000, envelope.id);
           return;
         }
       } else {
@@ -919,6 +893,11 @@ export class GroupDO extends DurableObject<Env> {
         session.messageCountWindow = 1;
       }
       ws.serializeAttachment(session);
+    }
+
+    if (!this.rates.allows(envelope.t, session.userId, Date.now())) {
+      this.sendRateLimited(ws, 10_000, envelope.id);
+      return;
     }
 
     // 3. Event routing
@@ -1050,9 +1029,7 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     // Verify Ed25519 signature
-    const metaRows = [...this.sql.exec(`SELECT id FROM group_meta LIMIT 1`)];
-    const groupId = (metaRows[0] as { id: string } | undefined)?.id ?? '';
-    const payload = buildAuthPayload(groupId, ts);
+    const payload = buildAuthPayload(this.groupId(), ts);
 
     const isSigValid = verifySignature(payload, sig, pubkey);
     if (!isSigValid) {
@@ -1121,8 +1098,9 @@ export class GroupDO extends DurableObject<Env> {
       if (!channelId) continue;
       if (channelId === voiceChannelId) {
         session.voiceChannelId = channelId;
+        session.share = old.share;
         const socket = others.find((o) => o.session === old)?.socket;
-        socket?.serializeAttachment({ ...old, voiceChannelId: undefined });
+        socket?.serializeAttachment({ ...old, voiceChannelId: undefined, share: undefined });
       } else {
         this.leaveVoiceRoom(old.userId, channelId);
       }
@@ -1138,6 +1116,7 @@ export class GroupDO extends DurableObject<Env> {
         socket.serializeAttachment({
           ...session,
           voiceChannelId: isHolder ? channelId : undefined,
+          share: isHolder && session.voiceChannelId === channelId ? session.share : undefined,
         });
       }
     }
@@ -1149,7 +1128,7 @@ export class GroupDO extends DurableObject<Env> {
     try {
       const rows = [
         ...this.sql.exec(
-          `SELECT channel_id, user_id, display_name, muted, deafened, speaking, camera, is_bot FROM voice_participants`,
+          `SELECT channel_id, user_id, display_name, muted, deafened, camera, is_bot FROM voice_participants`,
         ),
       ] as {
         channel_id: string;
@@ -1157,7 +1136,6 @@ export class GroupDO extends DurableObject<Env> {
         display_name: string;
         muted: number;
         deafened: number;
-        speaking: number;
         camera: number;
         is_bot: number;
       }[];
@@ -1180,7 +1158,7 @@ export class GroupDO extends DurableObject<Env> {
           displayName: row.display_name,
           muted: Boolean(row.muted),
           deafened: Boolean(row.deafened),
-          speaking: Boolean(row.speaking),
+          speaking: isBot && this.musicStates.get(row.channel_id)?.status === 'playing',
           camera: Boolean(row.camera),
           isBot,
         };
@@ -1216,108 +1194,52 @@ export class GroupDO extends DurableObject<Env> {
   ): void {
     const parse = ClientMsgSendPayloadSchema.safeParse(envelope.d);
     if (!parse.success) {
-      this.sendError(ws, 'INVALID_PAYLOAD', 'Mesaj içeriği geçersiz');
+      this.sendError(ws, 'INVALID_PAYLOAD', 'Mesaj içeriği geçersiz', envelope.id);
       return;
     }
 
-    const { channelId, content = '', replyTo, threadId, attachments = [] } = parse.data;
-
-    // Check if channel exists
-    const chanRows = [...this.sql.exec(`SELECT id FROM channels WHERE id = ?`, channelId)];
-    if (chanRows.length === 0) {
-      this.sendError(ws, 'CHANNEL_NOT_FOUND', 'Kanal bulunamadı');
+    const { channelId, content, attachments } = parse.data;
+    const { id: clientId } = envelope;
+    const chanRows = this.sql.exec(`SELECT id FROM channels WHERE id = ?`, channelId);
+    if (!firstRow(chanRows)) {
+      this.sendError(ws, 'CHANNEL_NOT_FOUND', 'Kanal bulunamadı', clientId);
       return;
     }
 
-    const id = ulid();
+    const threadId = parse.data.threadId || null;
+    if (threadId && !this.messages.find(threadId, channelId)) {
+      this.sendError(ws, 'MESSAGE_NOT_FOUND', 'Yanıtlanan mesaj silinmiş', clientId);
+      return;
+    }
+
     const now = Date.now();
-
-    // Lookup reply info if replying
-    let replyToAuthorName: string | null = null;
-    let replyToContent: string | null = null;
-    if (replyTo) {
-      const replied = [
-        ...this.sql.exec(`SELECT author_name, content FROM messages WHERE id = ?`, replyTo),
-      ] as { author_name: string; content: string }[];
-      if (replied.length > 0 && replied[0]) {
-        replyToAuthorName = replied[0].author_name;
-        replyToContent = replied[0].content.slice(0, 100);
-      }
+    const sent = clientId ? this.messages.findSent(session.userId, channelId, clientId, now) : null;
+    if (sent) {
+      // Our answer to the first attempt was lost; only the sender still waits for it.
+      this.send(ws, WsServerEvents.MSG_NEW, sent, clientId);
+      return;
     }
 
-    let rootMessageFound = false;
-    if (threadId) {
-      const rootRows = [
-        ...this.sql.exec(
-          `SELECT id FROM messages WHERE id = ? AND channel_id = ?`,
-          threadId,
-          channelId,
-        ),
-      ];
-      if (rootRows.length > 0) {
-        rootMessageFound = true;
-      }
-    }
-
-    this.sql.exec(
-      `INSERT INTO messages (id, channel_id, author_id, author_name, content, reply_to, reply_to_author_name, reply_to_content, attachments_json, created_at, deleted, thread_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-      id,
-      channelId,
-      session.userId,
-      session.displayName,
-      content,
-      replyTo ?? null,
-      replyToAuthorName,
-      replyToContent,
-      JSON.stringify(attachments),
-      now,
-      threadId ?? null,
-    );
-
-    let updatedThreadCount = 0;
-    if (threadId && rootMessageFound) {
-      this.sql.exec(
-        `UPDATE messages SET thread_count = COALESCE(thread_count, 0) + 1, thread_last_reply_at = ? WHERE id = ?`,
-        now,
-        threadId,
-      );
-      const updatedRows = [
-        ...this.sql.exec(`SELECT thread_count FROM messages WHERE id = ?`, threadId),
-      ];
-      if (updatedRows.length > 0 && updatedRows[0]) {
-        updatedThreadCount = Number(updatedRows[0].thread_count) || 0;
-      }
-    }
-
-    const message: Message = {
-      id,
+    const message = this.messages.add({
+      id: ulid(),
+      clientId,
       channelId,
       authorId: session.userId,
       authorName: session.displayName,
       content,
-      replyTo: replyTo ?? null,
-      replyToAuthorName,
-      replyToContent,
       attachments,
+      replyTo: parse.data.replyTo || null,
+      threadId,
       createdAt: now,
-      editedAt: null,
-      deleted: false,
-      reactions: {},
-      threadId: threadId ?? null,
-      threadCount: 0,
-      threadLastReplyAt: null,
-    };
+    });
+    this.broadcast(WsServerEvents.MSG_NEW, message, clientId);
 
-    // Broadcast to all connected group members with client nonce echo
-    this.broadcast(WsServerEvents.MSG_NEW, message, envelope.id);
-
-    // If it was a thread message, broadcast root message update so the thread badge in main chat updates live
-    if (threadId && rootMessageFound) {
+    if (threadId) {
+      // The badge on the first message updates live
       this.broadcast(WsServerEvents.MSG_UPDATED, {
         channelId,
         messageId: threadId,
-        threadCount: updatedThreadCount,
+        threadCount: this.messages.countReply(threadId, 1, now),
         threadLastReplyAt: now,
       });
     }
@@ -1336,32 +1258,18 @@ export class GroupDO extends DurableObject<Env> {
 
     const { channelId, messageId, content } = parse.data;
 
-    const rows = [
-      ...this.sql.exec(
-        `SELECT * FROM messages WHERE id = ? AND channel_id = ? AND deleted = 0`,
-        messageId,
-        channelId,
-      ),
-    ] as unknown as SqlMessageRow[];
-
-    if (rows.length === 0 || !rows[0]) {
-      this.sendError(ws, 'MESSAGE_NOT_FOUND', 'Düzenlenecek mesaj bulunamadı');
+    const msg = this.messages.find(messageId, channelId);
+    if (!msg) {
+      this.sendError(ws, 'MESSAGE_NOT_FOUND', 'Düzenlenecek mesaj bulunamadı', envelope.id);
       return;
     }
-
-    const msg = rows[0];
     if (msg.author_id !== session.userId) {
-      this.sendError(ws, 'FORBIDDEN', 'Yalnızca kendi mesajınızı düzenleyebilirsiniz');
+      this.sendError(ws, 'FORBIDDEN', 'Yalnızca kendi mesajınızı düzenleyebilirsiniz', envelope.id);
       return;
     }
 
     const now = Date.now();
-    this.sql.exec(
-      `UPDATE messages SET content = ?, edited_at = ? WHERE id = ?`,
-      content,
-      now,
-      messageId,
-    );
+    this.messages.edit(messageId, content, now);
 
     this.broadcast(WsServerEvents.MSG_UPDATED, {
       channelId,
@@ -1384,34 +1292,27 @@ export class GroupDO extends DurableObject<Env> {
 
     const { channelId, messageId } = parse.data;
 
-    const rows = [
-      ...this.sql.exec(
-        `SELECT * FROM messages WHERE id = ? AND channel_id = ?`,
-        messageId,
+    const msg = this.messages.find(messageId, channelId);
+    if (!msg) {
+      this.sendError(ws, 'MESSAGE_NOT_FOUND', 'Silinecek mesaj bulunamadı', envelope.id);
+      return;
+    }
+    if (msg.author_id !== session.userId && session.role === 'member') {
+      this.sendError(ws, 'FORBIDDEN', 'Bu mesajı silme yetkiniz yok', envelope.id);
+      return;
+    }
+
+    this.ctx.storage.transactionSync(() => this.messages.erase(msg));
+    this.broadcast(WsServerEvents.MSG_DELETED, { channelId, messageId });
+
+    if (msg.thread_id) {
+      const threadId = String(msg.thread_id);
+      this.broadcast(WsServerEvents.MSG_UPDATED, {
         channelId,
-      ),
-    ] as unknown as SqlMessageRow[];
-
-    if (rows.length === 0 || !rows[0]) {
-      this.sendError(ws, 'MESSAGE_NOT_FOUND', 'Silinecek mesaj bulunamadı');
-      return;
+        messageId: threadId,
+        threadCount: this.messages.countReply(threadId, -1),
+      });
     }
-
-    const msg = rows[0];
-    const canDelete =
-      msg.author_id === session.userId || session.role === 'owner' || session.role === 'admin';
-
-    if (!canDelete) {
-      this.sendError(ws, 'FORBIDDEN', 'Bu mesajı silme yetkiniz yok');
-      return;
-    }
-
-    this.sql.exec(`UPDATE messages SET deleted = 1 WHERE id = ?`, messageId);
-
-    this.broadcast(WsServerEvents.MSG_DELETED, {
-      channelId,
-      messageId,
-    });
   }
 
   private handleReactAdd(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -1442,7 +1343,7 @@ export class GroupDO extends DurableObject<Env> {
       emoji,
     );
 
-    const reactions = this.getMessageReactions(messageId);
+    const reactions = this.messages.reactions(messageId);
 
     this.broadcast(WsServerEvents.REACT_UPDATED, {
       channelId,
@@ -1472,7 +1373,7 @@ export class GroupDO extends DurableObject<Env> {
       emoji,
     );
 
-    const reactions = this.getMessageReactions(messageId);
+    const reactions = this.messages.reactions(messageId);
 
     this.broadcast(WsServerEvents.REACT_UPDATED, {
       channelId,
@@ -1480,19 +1381,6 @@ export class GroupDO extends DurableObject<Env> {
       emoji,
       reactions,
     });
-  }
-
-  private getMessageReactions(messageId: string): Record<string, string[]> {
-    const rows = [
-      ...this.sql.exec(`SELECT emoji, user_id FROM reactions WHERE message_id = ?`, messageId),
-    ] as { emoji: string; user_id: string }[];
-
-    const result: Record<string, string[]> = {};
-    for (const r of rows) {
-      if (!result[r.emoji]) result[r.emoji] = [];
-      result[r.emoji]!.push(r.user_id);
-    }
-    return result;
   }
 
   private handleHistoryFetch(ws: WebSocket, envelope: WsEnvelope): void {
@@ -1503,95 +1391,8 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     const { channelId, before, limit } = parse.data;
-
-    let rows: SqlMessageRow[];
-    if (before) {
-      rows = [
-        ...this.sql.exec(
-          `SELECT * FROM messages WHERE channel_id = ? AND (thread_id IS NULL OR thread_id = '') AND id < ? AND deleted = 0 ORDER BY id DESC LIMIT ?`,
-          channelId,
-          before,
-          limit + 1,
-        ),
-      ] as unknown as SqlMessageRow[];
-    } else {
-      rows = [
-        ...this.sql.exec(
-          `SELECT * FROM messages WHERE channel_id = ? AND (thread_id IS NULL OR thread_id = '') AND deleted = 0 ORDER BY id DESC LIMIT ?`,
-          channelId,
-          limit + 1,
-        ),
-      ] as unknown as SqlMessageRow[];
-    }
-
-    const hasMore = rows.length > limit;
-    const slice = hasMore ? rows.slice(0, limit) : rows;
-
-    const messageIds = slice.map((m) => m.id);
-    const reactionMap: Record<string, Record<string, string[]>> = {};
-    if (messageIds.length > 0) {
-      const placeholders = messageIds.map(() => '?').join(',');
-      const reactRows = [
-        ...this.sql.exec(
-          `SELECT message_id, user_id, emoji FROM reactions WHERE message_id IN (${placeholders})`,
-          ...messageIds,
-        ),
-      ] as { message_id: string; user_id: string; emoji: string }[];
-      for (const r of reactRows) {
-        if (!reactionMap[r.message_id]) {
-          reactionMap[r.message_id] = {};
-        }
-        const emojiMap = reactionMap[r.message_id]!;
-        if (!emojiMap[r.emoji]) {
-          emojiMap[r.emoji] = [];
-        }
-        emojiMap[r.emoji]!.push(r.user_id);
-      }
-    }
-
-    const messages: Message[] = slice.map((r) => {
-      let attachments: Attachment[] = [];
-      if (r.attachments_json) {
-        try {
-          attachments = JSON.parse(r.attachments_json);
-        } catch {
-          attachments = [];
-        }
-      }
-
-      return {
-        id: r.id,
-        channelId: r.channel_id,
-        authorId: r.author_id,
-        authorName: r.author_name,
-        content: r.content,
-        replyTo: r.reply_to,
-        replyToAuthorName: r.reply_to_author_name ?? null,
-        replyToContent: r.reply_to_content ?? null,
-        attachments,
-        createdAt: r.created_at,
-
-        editedAt: r.edited_at,
-        deleted: Boolean(r.deleted),
-        reactions: reactionMap[r.id] ?? {},
-        externalSource: (r.external_source as 'discord') || undefined,
-        externalAvatarUrl: r.external_avatar_url || undefined,
-        threadId: r.thread_id ?? null,
-        threadCount: r.thread_count ?? 0,
-        threadLastReplyAt: r.thread_last_reply_at ?? null,
-      };
-    });
-
-    this.send(
-      ws,
-      WsServerEvents.HISTORY_DATA,
-      {
-        channelId,
-        messages: messages.reverse(), // chronologically ascending
-        hasMore,
-      },
-      envelope.id,
-    );
+    const page = this.messages.history(channelId, before, limit);
+    this.send(ws, WsServerEvents.HISTORY_DATA, { channelId, ...page }, envelope.id);
   }
 
   private handleThreadFetch(ws: WebSocket, envelope: WsEnvelope): void {
@@ -1602,97 +1403,8 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     const { channelId, threadId, before, limit } = parse.data;
-
-    let rows: SqlMessageRow[];
-    if (before) {
-      rows = [
-        ...this.sql.exec(
-          `SELECT * FROM messages WHERE channel_id = ? AND thread_id = ? AND id < ? AND deleted = 0 ORDER BY id DESC LIMIT ?`,
-          channelId,
-          threadId,
-          before,
-          limit + 1,
-        ),
-      ] as unknown as SqlMessageRow[];
-    } else {
-      rows = [
-        ...this.sql.exec(
-          `SELECT * FROM messages WHERE channel_id = ? AND thread_id = ? AND deleted = 0 ORDER BY id DESC LIMIT ?`,
-          channelId,
-          threadId,
-          limit + 1,
-        ),
-      ] as unknown as SqlMessageRow[];
-    }
-
-    const hasMore = rows.length > limit;
-    const slice = hasMore ? rows.slice(0, limit) : rows;
-
-    const messageIds = slice.map((m) => m.id);
-    const reactionMap: Record<string, Record<string, string[]>> = {};
-    if (messageIds.length > 0) {
-      const placeholders = messageIds.map(() => '?').join(',');
-      const reactRows = [
-        ...this.sql.exec(
-          `SELECT message_id, user_id, emoji FROM reactions WHERE message_id IN (${placeholders})`,
-          ...messageIds,
-        ),
-      ] as { message_id: string; user_id: string; emoji: string }[];
-      for (const r of reactRows) {
-        if (!reactionMap[r.message_id]) {
-          reactionMap[r.message_id] = {};
-        }
-        const emojiMap = reactionMap[r.message_id]!;
-        if (!emojiMap[r.emoji]) {
-          emojiMap[r.emoji] = [];
-        }
-        emojiMap[r.emoji]!.push(r.user_id);
-      }
-    }
-
-    const messages: Message[] = slice.map((r) => {
-      let attachments: Attachment[] = [];
-      if (r.attachments_json) {
-        try {
-          attachments = JSON.parse(r.attachments_json);
-        } catch {
-          attachments = [];
-        }
-      }
-
-      return {
-        id: r.id,
-        channelId: r.channel_id,
-        authorId: r.author_id,
-        authorName: r.author_name,
-        content: r.content,
-        replyTo: r.reply_to,
-        replyToAuthorName: r.reply_to_author_name ?? null,
-        replyToContent: r.reply_to_content ?? null,
-        attachments,
-        createdAt: r.created_at,
-        editedAt: r.edited_at,
-        deleted: Boolean(r.deleted),
-        reactions: reactionMap[r.id] ?? {},
-        externalSource: (r.external_source as 'discord') || undefined,
-        externalAvatarUrl: r.external_avatar_url || undefined,
-        threadId: r.thread_id ?? null,
-        threadCount: r.thread_count ?? 0,
-        threadLastReplyAt: r.thread_last_reply_at ?? null,
-      };
-    });
-
-    this.send(
-      ws,
-      WsServerEvents.THREAD_DATA,
-      {
-        channelId,
-        threadId,
-        messages: messages.reverse(),
-        hasMore,
-      },
-      envelope.id,
-    );
+    const page = this.messages.thread(channelId, threadId, before, limit);
+    this.send(ws, WsServerEvents.THREAD_DATA, { channelId, threadId, ...page }, envelope.id);
   }
 
   private handleTyping(session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -1743,9 +1455,7 @@ export class GroupDO extends DurableObject<Env> {
       now,
     );
 
-    const metaRows = [...this.sql.exec(`SELECT id FROM group_meta LIMIT 1`)];
-    const groupId = (metaRows[0] as { id: string }).id;
-
+    const groupId = this.groupId();
     const channel: Channel = {
       id,
       groupId,
@@ -1796,6 +1506,11 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientChannelDeletePayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
+    // Nobody can stay in a channel that is gone.
+    this.ensureVoiceRoomsLoaded();
+    for (const userId of [...(this.voiceRooms.get(parse.data.channelId)?.keys() ?? [])]) {
+      this.leaveVoiceRoom(userId, parse.data.channelId);
+    }
     this.sql.exec(`DELETE FROM channels WHERE id = ?`, parse.data.channelId);
     this.broadcast(
       WsServerEvents.CHANNEL_DELETED,
@@ -1821,7 +1536,13 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    // If user is already in another voice channel, leave it first
+    // Checked before leaving the current channel, so a full one does not cost both.
+    const waiting = this.voiceRooms.get(channelId);
+    if (waiting && waiting.size >= 10 && !waiting.has(session.userId)) {
+      this.sendError(ws, 'VOICE_CHANNEL_FULL', 'Ses kanalı dolu (maksimum 10 kullanıcı)');
+      return;
+    }
+
     const currentChannelId = this.userVoiceChannel.get(session.userId);
     if (currentChannelId && currentChannelId !== channelId) {
       this.leaveVoiceRoom(session.userId, currentChannelId);
@@ -1831,11 +1552,6 @@ export class GroupDO extends DurableObject<Env> {
     if (!room) {
       room = new Map();
       this.voiceRooms.set(channelId, room);
-    }
-
-    if (room.size >= 10 && !room.has(session.userId)) {
-      this.sendError(ws, 'VOICE_CHANNEL_FULL', 'Ses kanalı dolu (maksimum 10 kullanıcı)');
-      return;
     }
 
     const isBot = session.userId.startsWith('bot-');
@@ -1887,7 +1603,7 @@ export class GroupDO extends DurableObject<Env> {
     });
 
     // Send currently active screen shares in this channel to the newly joined user
-    const channelShares = Array.from(this.screenShares.get(channelId)?.values() ?? []);
+    const channelShares = this.sharesIn(channelId);
     if (channelShares.length > 0) {
       this.send(ws, WsServerEvents.SHARE_ACTIVE_LIST, {
         channelId,
@@ -1967,17 +1683,10 @@ export class GroupDO extends DurableObject<Env> {
     if (this.userVoiceChannel.get(userId) === channelId) {
       this.userVoiceChannel.delete(userId);
     }
-    this.setVoiceHolder(userId, null, channelId);
-
-    // Stop active screen share if this user was sharing
-    const shares = this.screenShares.get(channelId);
-    if (shares && shares.has(userId)) {
-      shares.delete(userId);
-      if (shares.size === 0) {
-        this.screenShares.delete(channelId);
-      }
+    if (this.isSharing(userId, channelId)) {
       this.broadcast(WsServerEvents.SHARE_STOPPED, { channelId, userId });
     }
+    this.setVoiceHolder(userId, null, channelId);
 
     this.broadcast(
       WsServerEvents.VOICE_USER_LEFT,
@@ -1997,6 +1706,11 @@ export class GroupDO extends DurableObject<Env> {
     });
   }
 
+  private isInVoice(userId: string, channelId: string): boolean {
+    this.ensureVoiceRoomsLoaded();
+    return this.voiceRooms.get(channelId)?.has(userId) ?? false;
+  }
+
   private handleVoiceSignal(session: WsSessionAttachment, envelope: WsEnvelope): void {
     const parse = ClientVoiceSignalPayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
@@ -2006,7 +1720,10 @@ export class GroupDO extends DurableObject<Env> {
       parse.data,
       this.musicStates.get(parse.data.channelId)?.hostUserId,
     );
-    if (route) this.sendToUser(route.toUserId, WsServerEvents.VOICE_SIGNAL, route.signal);
+    // A call is only between people who are in the channel and can see each other there.
+    if (!route || !this.isInVoice(session.userId, parse.data.channelId)) return;
+    if (!this.isInVoice(route.toUserId, parse.data.channelId)) return;
+    this.sendToUser(route.toUserId, WsServerEvents.VOICE_SIGNAL, route.signal);
   }
 
   private handleVoiceState(session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -2016,25 +1733,26 @@ export class GroupDO extends DurableObject<Env> {
 
     const { channelId, muted, deafened, speaking, camera, playingSound } = parse.data;
     const room = this.voiceRooms.get(channelId);
-    let currentCamera = false;
-    if (room && room.has(session.userId)) {
-      const p = room.get(session.userId)!;
-      p.muted = muted;
-      p.deafened = deafened;
-      p.speaking = speaking;
-      p.playingSound = playingSound;
-      if (camera !== undefined) {
-        p.camera = camera;
-      }
-      currentCamera = p.camera;
+    const participant = room?.get(session.userId);
+    if (!participant) return;
 
-      // Persist to SQLite
+    const isStored =
+      participant.muted === muted &&
+      participant.deafened === deafened &&
+      (camera === undefined || participant.camera === camera);
+    participant.muted = muted;
+    participant.deafened = deafened;
+    participant.speaking = speaking;
+    participant.playingSound = playingSound;
+    if (camera !== undefined) participant.camera = camera;
+
+    // Speaking changes all the time and means nothing after a restart, so it is not written.
+    if (!isStored) {
       this.sql.exec(
-        `UPDATE voice_participants SET muted = ?, deafened = ?, speaking = ?, camera = ? WHERE channel_id = ? AND user_id = ?`,
+        `UPDATE voice_participants SET muted = ?, deafened = ?, camera = ? WHERE channel_id = ? AND user_id = ?`,
         muted ? 1 : 0,
         deafened ? 1 : 0,
-        speaking ? 1 : 0,
-        currentCamera ? 1 : 0,
+        participant.camera ? 1 : 0,
         channelId,
         session.userId,
       );
@@ -2046,7 +1764,7 @@ export class GroupDO extends DurableObject<Env> {
       muted,
       deafened,
       speaking,
-      camera: currentCamera,
+      camera: participant.camera,
       playingSound,
     });
   }
@@ -2129,33 +1847,31 @@ export class GroupDO extends DurableObject<Env> {
 
     const { channelId, quality, mode, hasAudio } = parse.data;
 
-    // Check if user is in this voice channel
-    if (this.userVoiceChannel.get(session.userId) !== channelId) {
+    if (!this.isInVoice(session.userId, channelId)) {
       this.sendError(ws, 'FORBIDDEN', 'Ekran paylaşmak için önce ses kanalına katılmalısınız');
       return;
     }
 
-    let channelShares = this.screenShares.get(channelId);
-    if (!channelShares) {
-      channelShares = new Map();
-      this.screenShares.set(channelId, channelShares);
-    }
-
-    const shareState: ScreenShareState = {
-      channelId,
-      userId: session.userId,
-      displayName: session.displayName,
-      isSharing: true,
-      quality,
-      mode,
-      hasAudio,
-      viewersCount: 0,
+    const attachment = {
+      ...session,
+      voiceChannelId: channelId,
+      share: { quality, mode, hasAudio },
     };
+    ws.serializeAttachment(attachment);
+    this.broadcast(WsServerEvents.SHARE_STARTED, toShareState(attachment, channelId), envelope.id);
+  }
 
-    channelShares.set(session.userId, shareState);
+  /** Kept with the connections, so running shares are still known after the server slept. */
+  private sharesIn(channelId: string): ScreenShareState[] {
+    return this.otherSessions().flatMap(({ session }) =>
+      session.share && session.voiceChannelId === channelId
+        ? [toShareState(session, channelId)]
+        : [],
+    );
+  }
 
-    // Broadcast to entire group
-    this.broadcast(WsServerEvents.SHARE_STARTED, shareState, envelope.id);
+  private isSharing(userId: string, channelId: string): boolean {
+    return this.sharesIn(channelId).some((share) => share.userId === userId);
   }
 
   private handleShareStop(session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -2163,20 +1879,14 @@ export class GroupDO extends DurableObject<Env> {
     if (!parse.success) return;
 
     const { channelId } = parse.data;
-    const channelShares = this.screenShares.get(channelId);
-    if (channelShares && channelShares.has(session.userId)) {
-      channelShares.delete(session.userId);
-      if (channelShares.size === 0) {
-        this.screenShares.delete(channelId);
+    for (const { socket, session: other } of this.otherSessions()) {
+      if (other.userId === session.userId && other.voiceChannelId === channelId && other.share) {
+        socket.serializeAttachment({ ...other, share: undefined });
       }
     }
-
     this.broadcast(
       WsServerEvents.SHARE_STOPPED,
-      {
-        channelId,
-        userId: session.userId,
-      },
+      { channelId, userId: session.userId },
       envelope.id,
     );
   }
@@ -2186,6 +1896,10 @@ export class GroupDO extends DurableObject<Env> {
     if (!parse.success) return;
 
     const { channelId, targetUserId, signal } = parse.data;
+    // Everybody in the group may watch, but one of the two must really be sharing.
+    if (!this.isSharing(session.userId, channelId) && !this.isSharing(targetUserId, channelId)) {
+      return;
+    }
 
     this.sendToUser(targetUserId, WsServerEvents.SHARE_SIGNAL, {
       channelId,
@@ -2198,6 +1912,7 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientAnnotationDrawPayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
+    if (!this.isSharing(parse.data.streamUserId, parse.data.channelId)) return;
     this.broadcast(WsServerEvents.SHARE_ANNOTATION_DRAW, parse.data, envelope.id);
   }
 
@@ -2205,6 +1920,7 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientAnnotationClearPayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
+    if (!this.isSharing(parse.data.streamUserId, parse.data.channelId)) return;
     this.broadcast(WsServerEvents.SHARE_ANNOTATION_CLEAR, parse.data, envelope.id);
   }
 
@@ -2213,6 +1929,7 @@ export class GroupDO extends DurableObject<Env> {
     if (!parse.success) return;
 
     const { channelId, streamUserId } = parse.data;
+    if (!this.isSharing(streamUserId, channelId)) return;
     this.sendToUser(streamUserId, WsServerEvents.SHARE_RC_REQUEST, {
       channelId,
       requesterUserId: session.userId,
@@ -2225,6 +1942,7 @@ export class GroupDO extends DurableObject<Env> {
     if (!parse.success) return;
 
     const { channelId, requesterUserId, approved } = parse.data;
+    if (!this.isSharing(session.userId, channelId)) return;
     this.sendToUser(requesterUserId, WsServerEvents.SHARE_RC_RESPONSE, {
       channelId,
       streamUserId: session.userId,
@@ -2237,6 +1955,7 @@ export class GroupDO extends DurableObject<Env> {
     if (!parse.success) return;
 
     const { channelId, streamUserId, event } = parse.data;
+    if (!this.isSharing(streamUserId, channelId)) return;
     this.sendToUser(streamUserId, WsServerEvents.SHARE_RC_EVENT, {
       channelId,
       fromUserId: session.userId,
@@ -2258,7 +1977,7 @@ export class GroupDO extends DurableObject<Env> {
 
   async webSocketClose(ws: WebSocket): Promise<void> {
     const session = ws.deserializeAttachment() as WsSessionAttachment | null;
-    if (session?.authenticated && session.userId) {
+    if (this.exists && session?.authenticated && session.userId) {
       // Check if user has other open sockets
       const remainingSockets = this.ctx.getWebSockets().filter((s) => {
         const att = s.deserializeAttachment() as WsSessionAttachment | null;
@@ -2312,7 +2031,10 @@ export class GroupDO extends DurableObject<Env> {
 
     const action = parse.data;
     const { channelId } = action;
-    this.ensureVoiceRoomsLoaded();
+    if (!this.isInVoice(_session.userId, channelId)) {
+      this.sendError(ws, 'FORBIDDEN', 'Müziği yönetmek için ses kanalında olmalısın');
+      return;
+    }
 
     let state = this.musicStates.get(channelId);
     if (!state) {
@@ -2405,6 +2127,10 @@ export class GroupDO extends DurableObject<Env> {
       }
 
       case 'queue_add': {
+        if (state.queue.length >= MAX_QUEUE_LENGTH) {
+          this.sendError(ws, 'QUEUE_FULL', `Sırada en fazla ${MAX_QUEUE_LENGTH} şarkı olabilir`);
+          return;
+        }
         state.queue.push(action.track);
         if (state.status === 'stopped' || !state.currentTrack) {
           state.currentTrack = state.queue.shift() || null;
@@ -2481,11 +2207,6 @@ export class GroupDO extends DurableObject<Env> {
         } else {
           const bp = room.get(botId)!;
           bp.speaking = true;
-          this.sql.exec(
-            `UPDATE voice_participants SET speaking = 1 WHERE channel_id = ? AND user_id = ?`,
-            channelId,
-            botId,
-          );
           this.broadcast(WsServerEvents.VOICE_STATE, {
             channelId,
             userId: botId,
@@ -2499,11 +2220,6 @@ export class GroupDO extends DurableObject<Env> {
         if (room.has(botId)) {
           const bp = room.get(botId)!;
           bp.speaking = false;
-          this.sql.exec(
-            `UPDATE voice_participants SET speaking = 0 WHERE channel_id = ? AND user_id = ?`,
-            channelId,
-            botId,
-          );
           this.broadcast(WsServerEvents.VOICE_STATE, {
             channelId,
             userId: botId,
@@ -2564,11 +2280,25 @@ export class GroupDO extends DurableObject<Env> {
     }
   }
 
-  private sendError(ws: WebSocket, code: string, message: string): void {
-    this.send(ws, WsServerEvents.ERROR, { code, message });
+  /** The id of the event that failed, so the client knows which of its messages it was. */
+  private sendError(ws: WebSocket, code: string, message: string, id?: string): void {
+    this.send(ws, WsServerEvents.ERROR, { code, message }, id);
   }
 
-  private sendRateLimited(ws: WebSocket, retryAfterMs: number): void {
-    this.send(ws, WsServerEvents.RATE_LIMITED, { retryAfterMs });
+  private sendRateLimited(ws: WebSocket, retryAfterMs: number, id?: string): void {
+    this.send(ws, WsServerEvents.RATE_LIMITED, { retryAfterMs }, id);
   }
+}
+
+function toShareState(session: WsSessionAttachment, channelId: string): ScreenShareState {
+  return {
+    channelId,
+    userId: session.userId,
+    displayName: session.displayName,
+    isSharing: true,
+    quality: session.share?.quality ?? '720p30',
+    mode: session.share?.mode ?? 'motion',
+    hasAudio: session.share?.hasAudio ?? false,
+    viewersCount: 0,
+  };
 }

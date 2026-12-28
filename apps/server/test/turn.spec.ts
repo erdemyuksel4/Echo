@@ -15,6 +15,15 @@ function makeSignedTurnHeaders(): Record<string, string> {
   };
 }
 
+const turnSecrets = (allowed: boolean) => ({
+  CLOUDFLARE_TURN_KEY_ID: 'test-turn-key-id',
+  CLOUDFLARE_TURN_API_TOKEN: 'test-api-token',
+  USER_DO: {
+    idFromName: (name: string) => name,
+    get: () => ({ fetch: async () => Response.json({ allowed }) }),
+  },
+});
+
 describe('Server TURN Endpoint', () => {
   it('GET /api/turn should reject unauthenticated requests with 401', async () => {
     const res = await app.request('/api/turn');
@@ -67,15 +76,20 @@ describe('Server TURN Endpoint', () => {
     });
 
     try {
-      const mockEnv = {
-        CLOUDFLARE_TURN_KEY_ID: 'test-turn-key-id',
-        CLOUDFLARE_TURN_API_TOKEN: 'test-api-token',
-      };
+      const strangerRes = await app.request(
+        '/api/turn',
+        { headers: makeSignedTurnHeaders() },
+        turnSecrets(false),
+      );
+      expect(strangerRes.status).toBe(200);
+      // Without a group or over the limit: a call may still work directly, but not through TURN
+      expect(await strangerRes.text()).not.toContain('turn:');
+      expect(globalThis.fetch).not.toHaveBeenCalled();
 
       const res = await app.request(
         '/api/turn',
         { headers: makeSignedTurnHeaders() },
-        mockEnv,
+        turnSecrets(true),
       );
       expect(res.status).toBe(200);
 

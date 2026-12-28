@@ -1,15 +1,15 @@
 import { z } from 'zod';
 
 export const MusicTrackSchema = z.object({
-  id: z.string(), // YouTube video ID or stream ID
+  id: z.string().max(200), // YouTube video ID or stream ID
   title: z.string().max(300),
   author: z.string().max(100).default(''),
   duration: z.string().max(20).default('0:00'),
   durationSeconds: z.number().int().nonnegative().default(0),
-  thumbnailUrl: z.string().default(''),
+  thumbnailUrl: z.string().max(1000).default(''),
   addedByUserId: z.string(),
   addedByName: z.string(),
-  url: z.string(),
+  url: z.string().max(1000),
 });
 
 export type MusicTrack = z.infer<typeof MusicTrackSchema>;
@@ -25,7 +25,11 @@ export const MusicPlaybackStateSchema = z.object({
   currentTrack: MusicTrackSchema.nullable().default(null),
   status: MusicStatusSchema.default('stopped'),
   positionSeconds: z.number().nonnegative().default(0),
-  lastUpdatedTimestamp: z.number().int().positive().default(() => Date.now()),
+  lastUpdatedTimestamp: z
+    .number()
+    .int()
+    .positive()
+    .default(() => Date.now()),
   queue: z.array(MusicTrackSchema).default([]),
   loopMode: MusicLoopModeSchema.default('off'),
   hostUserId: z.string().optional(),

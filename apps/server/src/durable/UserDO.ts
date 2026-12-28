@@ -1,6 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { WsClientEvents, WsServerEvents } from '@echo/shared';
-import type { WsEnvelope, DmMessage, DmThread } from '@echo/shared';
+import type {
+  DeviceLinkApproveRequest,
+  DeviceLinkClaimRequest,
+  DeviceLinkInitRequest,
+  DmMessage,
+} from '@echo/shared';
 import {
   ClientDmSendPayloadSchema as DmSendSchema,
   ClientDmHistoryFetchPayloadSchema as DmHistorySchema,
@@ -8,6 +13,11 @@ import {
   DmDeleteThreadPayloadSchema,
 } from '@echo/shared';
 import type { Env } from '../index';
+import { DeviceLinks, LINK_LIFETIME_MS } from './deviceLinks';
+import { DmStore } from './dmStore';
+import { parseEnvelope } from './envelope';
+import { EventLimiter } from './groupPhoto';
+import { takeFromQuota } from './quota';
 
 interface UserSessionAttachment {
   userId: string;
@@ -17,28 +27,39 @@ interface UserSessionAttachment {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-function generateId(): string {
-  // ULID-compatible timestamp prefix + random suffix
-  return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
-}
-
-function send(ws: WebSocket, t: string, d: unknown): void {
+function send(ws: WebSocket, t: string, d: unknown, id?: string): void {
   try {
-    ws.send(JSON.stringify({ v: 1, t, d }));
+    ws.send(JSON.stringify({ v: 1, t, id, d }));
   } catch {
     // socket closed
   }
 }
 
+/** What the receiver's object needs to decide whether the sender may write to them. */
+interface DmDelivery {
+  message: DmMessage;
+  senderGroupIds: string[];
+}
+
+const MESSAGES_PER_MINUTE = 60;
+/** The app asks once an hour, and once more when a call cannot connect. */
+const TURN_REQUESTS_PER_HOUR = 30;
+const USER_ID = /^[A-Za-z0-9]{10,40}$/;
+
 // ── UserDO ───────────────────────────────────────────────────────────────────
 
 export class UserDO extends DurableObject<Env> {
   private sql: SqlStorage;
+  private readonly dms: DmStore;
+  private readonly links: DeviceLinks;
+  private readonly sendLimiter = new EventLimiter(MESSAGES_PER_MINUTE, 60_000);
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.sql = this.ctx.storage.sql;
     this.initDatabase();
+    this.dms = new DmStore(this.sql);
+    this.links = new DeviceLinks(this.sql);
 
     // Auto respond to 'ping' with 'pong' for hibernation
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -108,6 +129,18 @@ export class UserDO extends DurableObject<Env> {
     `);
   }
 
+  /** Only device links set it: a finished one must not stay behind. */
+  async alarm(): Promise<void> {
+    const now = Date.now();
+    this.links.removeExpired(now);
+    const [next] = [...this.sql.exec(`SELECT MIN(expires_at) AS at FROM device_links`)];
+    if (next?.at) await this.ctx.storage.setAlarm(Number(next.at) + 1000);
+  }
+
+  private broadcast(t: string, d: unknown, id?: string): void {
+    for (const ws of this.ctx.getWebSockets()) send(ws, t, d, id);
+  }
+
   // ── HTTP fetch ─────────────────────────────────────────────────────────────
 
   async fetch(request: Request): Promise<Response> {
@@ -158,171 +191,16 @@ export class UserDO extends DurableObject<Env> {
 
     // ── Device Linking (QR & Code Transfer) ──────────────────────────────────
 
-    if (url.pathname === '/internal/device-link/init' && request.method === 'POST') {
-      const now = Date.now();
-      // Clean expired sessions
-      this.sql.exec(`DELETE FROM device_links WHERE expires_at < ?`, now);
-
-      const body = (await request.json()) as { tempPublicKeyHex: string; deviceInfo?: string };
-      const sessionId = generateId();
-
-      // Generate a unique 6-digit link code (e.g. 849213)
-      let linkCode = '';
-      let attempts = 0;
-      while (attempts < 10) {
-        const rand = Math.floor(100000 + Math.random() * 900000).toString();
-        const existing = [
-          ...this.sql.exec(`SELECT session_id FROM device_links WHERE link_code = ?`, rand),
-        ];
-        if (existing.length === 0) {
-          linkCode = rand;
-          break;
-        }
-        attempts++;
-      }
-      if (!linkCode) {
-        linkCode = Math.floor(100000 + Math.random() * 900000).toString();
-      }
-
-      const formattedCode = `${linkCode.slice(0, 3)}-${linkCode.slice(3)}`;
-      const expiresAt = now + 5 * 60 * 1000; // 5 minutes TTL
-
-      this.sql.exec(
-        `INSERT INTO device_links (
-          session_id, link_code, temp_public_key, target_device, status, created_at, expires_at
-        ) VALUES (?, ?, ?, ?, 'pending', ?, ?)`,
-        sessionId,
-        linkCode,
-        body.tempPublicKeyHex,
-        body.deviceInfo || 'Yeni Cihaz',
-        now,
-        expiresAt,
-      );
-
-      return Response.json({
-        sessionId,
-        linkCode: formattedCode,
-        expiresAt,
-      });
+    if (url.pathname === '/internal/turn-access' && request.method === 'POST') {
+      const allowed =
+        this.dms.groupIds().length > 0 &&
+        takeFromQuota(this.sql, 'turn', TURN_REQUESTS_PER_HOUR, 60 * 60_000, Date.now());
+      return Response.json({ allowed });
     }
 
-    if (url.pathname === '/internal/device-link/claim' && request.method === 'POST') {
-      const now = Date.now();
-      const body = (await request.json()) as {
-        linkCode: string;
-        claimerDisplayName: string;
-        claimerDeviceInfo?: string;
-      };
-
-      const cleanCode = body.linkCode.replace(/[^0-9]/g, '');
-      const rows = [
-        ...this.sql.exec(
-          `SELECT * FROM device_links WHERE link_code = ? AND expires_at > ?`,
-          cleanCode,
-          now,
-        ),
-      ];
-
-      if (rows.length === 0) {
-        return Response.json({ error: 'Geçersiz veya süresi dolmuş kod' }, { status: 404 });
-      }
-
-      const row = rows[0]!;
-      const sessionId = row.session_id as string;
-
-      this.sql.exec(
-        `UPDATE device_links SET status = 'claimed', claimer_name = ?, claimer_device = ? WHERE session_id = ?`,
-        body.claimerDisplayName,
-        body.claimerDeviceInfo || 'Echo Masaüstü',
-        sessionId,
-      );
-
-      return Response.json({
-        sessionId,
-        targetTempPublicKeyHex: row.temp_public_key as string,
-        targetDeviceInfo: row.target_device as string,
-        expiresAt: row.expires_at as number,
-      });
-    }
-
-    if (url.pathname === '/internal/device-link/approve' && request.method === 'POST') {
-      const now = Date.now();
-      const body = (await request.json()) as {
-        sessionId: string;
-        claimerTempPublicKeyHex: string;
-        encryptedPayload: { iv: string; cipherText: string };
-      };
-
-      const rows = [
-        ...this.sql.exec(
-          `SELECT * FROM device_links WHERE session_id = ? AND expires_at > ?`,
-          body.sessionId,
-          now,
-        ),
-      ];
-
-      if (rows.length === 0) {
-        return Response.json({ error: 'Oturum bulunamadı veya süresi doldu' }, { status: 404 });
-      }
-
-      this.sql.exec(
-        `UPDATE device_links
-         SET status = 'approved',
-             claimer_pubkey = ?,
-             encrypted_payload = ?,
-             iv = ?
-         WHERE session_id = ?`,
-        body.claimerTempPublicKeyHex,
-        body.encryptedPayload.cipherText,
-        body.encryptedPayload.iv,
-        body.sessionId,
-      );
-
-      return Response.json({ success: true });
-    }
-
-    if (url.pathname === '/internal/device-link/reject' && request.method === 'POST') {
-      const body = (await request.json()) as { sessionId: string };
-      this.sql.exec(
-        `UPDATE device_links SET status = 'rejected' WHERE session_id = ?`,
-        body.sessionId,
-      );
-      return Response.json({ success: true });
-    }
-
-    if (url.pathname === '/internal/device-link/status' && request.method === 'GET') {
-      const now = Date.now();
-      const sessionId = url.searchParams.get('sessionId') || '';
-      const rows = [...this.sql.exec(`SELECT * FROM device_links WHERE session_id = ?`, sessionId)];
-
-      if (rows.length === 0) {
-        return Response.json({ error: 'Oturum bulunamadı' }, { status: 404 });
-      }
-
-      const row = rows[0]!;
-      const expiresAt = row.expires_at as number;
-      let status = row.status as string;
-
-      if (expiresAt <= now && status !== 'approved') {
-        status = 'expired';
-      }
-
-      return Response.json({
-        sessionId: row.session_id,
-        status,
-        expiresAt,
-        targetDeviceInfo: row.target_device,
-        claimerDisplayName: row.claimer_name || undefined,
-        claimerDeviceInfo: row.claimer_device || undefined,
-        claimerTempPublicKeyHex: row.claimer_pubkey || undefined,
-        encryptedPayload:
-          row.encrypted_payload && row.iv
-            ? {
-                iv: row.iv,
-                cipherText: row.encrypted_payload,
-              }
-            : undefined,
-      });
+    if (url.pathname.startsWith('/internal/device-link/')) {
+      const result = await this.handleDeviceLink(request, url);
+      if (result) return Response.json(result.body, { status: result.status });
     }
 
     // ── WebSocket ─────────────────────────────────────────────────────────────
@@ -347,42 +225,13 @@ export class UserDO extends DurableObject<Env> {
     // ── DM: Deliver message from sender DO (called by Worker) ─────────────────
 
     if (url.pathname === '/internal/dm/deliver' && request.method === 'POST') {
-      const msg = (await request.json()) as DmMessage;
-      // Store in our local dm_messages table
-      this.sql.exec(
-        `INSERT OR IGNORE INTO dm_messages
-          (id, from_user_id, to_user_id, from_name, from_color, content, created_at, deleted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
-        msg.id,
-        msg.fromUserId,
-        msg.toUserId,
-        msg.fromName,
-        msg.fromColor,
-        msg.content,
-        msg.createdAt,
-      );
-      // Update thread (peer = the sender)
-      const peerId = msg.fromUserId;
-      this.sql.exec(
-        `INSERT INTO dm_threads (peer_id, peer_name, peer_color, last_message_at, last_message_preview, unread_count)
-         VALUES (?, ?, ?, ?, ?, 1)
-         ON CONFLICT(peer_id) DO UPDATE SET
-           peer_name = excluded.peer_name,
-           peer_color = excluded.peer_color,
-           last_message_at = excluded.last_message_at,
-           last_message_preview = excluded.last_message_preview,
-           unread_count = unread_count + 1`,
-        peerId,
-        msg.fromName,
-        msg.fromColor,
-        msg.createdAt,
-        msg.content.slice(0, 100),
-      );
-      // Push to any connected WebSockets
-      for (const ws of this.ctx.getWebSockets()) {
-        send(ws, WsServerEvents.DM_NEW, msg);
+      const { message, senderGroupIds } = (await request.json()) as DmDelivery;
+      if (!this.dms.mayReceiveFrom(message.fromUserId, senderGroupIds)) {
+        return Response.json({ accepted: false });
       }
-      return Response.json({ success: true });
+      this.dms.saveReceived(message);
+      this.broadcast(WsServerEvents.DM_NEW, message);
+      return Response.json({ accepted: true });
     }
 
     // ── Active Users Registry & Update Broadcast ──────────────────────────────
@@ -414,96 +263,14 @@ export class UserDO extends DurableObject<Env> {
     if (url.pathname === '/internal/notify-update' && request.method === 'POST') {
       const payload = (await request.json()) as { version: string; notes?: string };
       const sockets = this.ctx.getWebSockets();
-      for (const ws of sockets) {
-        send(ws, WsServerEvents.APP_UPDATE_AVAILABLE, payload);
-      }
+      this.broadcast(WsServerEvents.APP_UPDATE_AVAILABLE, payload);
       return Response.json({ ok: true, delivered: sockets.length });
     }
 
     // ── DM: Thread list ───────────────────────────────────────────────────────
 
     if (url.pathname === '/internal/dm/threads' && request.method === 'GET') {
-      const rows = [
-        ...this.sql.exec(
-          `SELECT peer_id, peer_name, peer_color, last_message_at, last_message_preview, unread_count
-           FROM dm_threads ORDER BY last_message_at DESC`,
-        ),
-      ];
-      const threads: DmThread[] = rows.map((r) => ({
-        peerId: r.peer_id as string,
-        peerName: r.peer_name as string,
-        peerColor: r.peer_color as string,
-        lastMessageAt: r.last_message_at as number,
-        lastMessagePreview: (r.last_message_preview as string) ?? '',
-        unreadCount: r.unread_count as number,
-      }));
-      return Response.json(threads);
-    }
-
-    // ── DM: History ───────────────────────────────────────────────────────────
-
-    if (url.pathname === '/internal/dm/history' && request.method === 'GET') {
-      const peerId = url.searchParams.get('peerId') ?? '';
-      const before = url.searchParams.get('before');
-      const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '50', 10), 100);
-
-      let rows;
-      if (before) {
-        rows = [
-          ...this.sql.exec(
-            `SELECT * FROM dm_messages
-             WHERE (from_user_id = ? OR to_user_id = ?)
-               AND id < ?
-             ORDER BY created_at DESC LIMIT ?`,
-            peerId,
-            peerId,
-            before,
-            limit,
-          ),
-        ];
-      } else {
-        rows = [
-          ...this.sql.exec(
-            `SELECT * FROM dm_messages
-             WHERE from_user_id = ? OR to_user_id = ?
-             ORDER BY created_at DESC LIMIT ?`,
-            peerId,
-            peerId,
-            limit,
-          ),
-        ];
-      }
-
-      const messages: DmMessage[] = rows.reverse().map((r) => ({
-        id: r.id as string,
-        fromUserId: r.from_user_id as string,
-        toUserId: r.to_user_id as string,
-        fromName: (r.from_name as string) ?? '',
-        fromColor: (r.from_color as string) ?? '#6366f1',
-        content: r.content as string,
-        attachments: [],
-        createdAt: r.created_at as number,
-        deleted: (r.deleted as number) === 1,
-      }));
-
-      return Response.json({ messages, hasMore: rows.length === limit });
-    }
-
-    // ── DM: Read mark ─────────────────────────────────────────────────────────
-
-    if (url.pathname === '/internal/dm/read-mark' && request.method === 'POST') {
-      const { peerId, lastReadId } = (await request.json()) as {
-        peerId: string;
-        lastReadId: string;
-      };
-      this.sql.exec(
-        `INSERT INTO dm_read_state (peer_id, last_read_id) VALUES (?, ?)
-         ON CONFLICT(peer_id) DO UPDATE SET last_read_id = excluded.last_read_id`,
-        peerId,
-        lastReadId,
-      );
-      this.sql.exec(`UPDATE dm_threads SET unread_count = 0 WHERE peer_id = ?`, peerId);
-      return Response.json({ success: true });
+      return Response.json(this.dms.threads());
     }
 
     return new Response('Not Found', { status: 404 });
@@ -511,7 +278,7 @@ export class UserDO extends DurableObject<Env> {
 
   // ── WebSocket Hibernation handlers ─────────────────────────────────────────
 
-  webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     if (typeof message !== 'string') return;
     if (message === 'ping') {
       try {
@@ -522,24 +289,19 @@ export class UserDO extends DurableObject<Env> {
       return;
     }
 
-    let envelope: WsEnvelope;
-    try {
-      envelope = JSON.parse(message) as WsEnvelope;
-    } catch {
-      return;
-    }
-
-    const { t, d } = envelope;
+    const envelope = parseEnvelope(message);
+    if (!envelope) return;
+    const { t, id, d } = envelope;
 
     switch (t) {
       case WsClientEvents.DM_SEND:
-        void this.handleDmSend(ws, d);
+        await this.handleDmSend(ws, d, id);
         break;
       case WsClientEvents.DM_HISTORY_FETCH:
-        void this.handleDmHistoryFetch(ws, d);
+        this.handleDmHistoryFetch(ws, d);
         break;
       case WsClientEvents.DM_READ_MARK:
-        void this.handleDmReadMark(ws, d);
+        this.handleDmReadMark(d);
         break;
       case WsClientEvents.DM_DELETE_THREAD:
         this.handleDmDeleteThread(ws, d);
@@ -558,133 +320,117 @@ export class UserDO extends DurableObject<Env> {
     ws.close();
   }
 
+  // ── Device Linking ────────────────────────────────────────────────────────
+
+  private async handleDeviceLink(
+    request: Request,
+    url: URL,
+  ): Promise<{ status: number; body: Record<string, unknown> } | null> {
+    const now = Date.now();
+    const address = url.searchParams.get('address') ?? '';
+    const action = url.pathname.replace('/internal/device-link/', '');
+    if (action === 'status' && request.method === 'GET') {
+      return this.links.status(url.searchParams.get('sessionId') ?? '', now);
+    }
+    if (request.method !== 'POST') return null;
+
+    const body: unknown = await request.json();
+    switch (action) {
+      case 'init': {
+        const result = this.links.init(body as DeviceLinkInitRequest, address, now);
+        if (result.status === 200) {
+          await this.ctx.storage.setAlarm(now + LINK_LIFETIME_MS + 1000);
+        }
+        return result;
+      }
+      case 'claim':
+        return this.links.claim(body as DeviceLinkClaimRequest, address, now);
+      case 'approve':
+        return this.links.approve(body as DeviceLinkApproveRequest, now);
+      case 'reject':
+        return this.links.reject((body as { sessionId: string }).sessionId);
+      default:
+        return null;
+    }
+  }
+
   // ── DM Handlers ───────────────────────────────────────────────────────────
 
-  private async handleDmSend(ws: WebSocket, rawData: unknown): Promise<void> {
+  private async handleDmSend(ws: WebSocket, rawData: unknown, id?: string): Promise<void> {
     const session = ws.deserializeAttachment() as UserSessionAttachment | null;
-    if (!session || !session.userId) return;
-
-    const senderId = session.userId;
-    const senderName = session.displayName;
-    const senderColor = session.color;
+    if (!session?.userId) return;
+    const refuse = (code: string, message: string): void =>
+      send(ws, WsServerEvents.ERROR, { code, message }, id);
 
     const parsed = DmSendSchema.safeParse(rawData);
-    if (!parsed.success) {
-      send(ws, WsServerEvents.ERROR, { code: 'INVALID_PAYLOAD', message: 'Geçersiz DM verisi' });
+    if (!parsed.success || !USER_ID.test(parsed.data.toUserId)) {
+      refuse('INVALID_PAYLOAD', 'Geçersiz DM verisi');
+      return;
+    }
+    const { toUserId, content, peerName, peerColor } = parsed.data;
+    if (toUserId === session.userId) {
+      refuse('INVALID_PAYLOAD', 'Kendine mesaj gönderemezsin');
       return;
     }
 
-    const { toUserId, content } = parsed.data;
-
-    // Common group check is done in Worker before WS connection; trust the connection here.
-    // Build message
-    const msgId = generateId();
     const now = Date.now();
+    if (!this.sendLimiter.allows(session.userId, now)) {
+      send(ws, WsServerEvents.RATE_LIMITED, { retryAfterMs: 60_000 }, id);
+      return;
+    }
 
-    const dmMsg: DmMessage = {
-      id: msgId,
-      fromUserId: senderId,
+    const sent = id ? this.dms.findSent(toUserId, id, now) : null;
+    if (sent) {
+      // Our answer to the first attempt was lost.
+      send(ws, WsServerEvents.DM_NEW, sent, id);
+      return;
+    }
+
+    const message = this.dms.createMessage(
+      { userId: session.userId, name: session.displayName, color: session.color },
       toUserId,
-      fromName: senderName ?? 'Bilinmiyor',
-      fromColor: senderColor ?? '#6366f1',
       content,
-      attachments: [],
-      createdAt: now,
-      deleted: false,
-    };
-
-    // Save to sender's own storage
-    this.sql.exec(
-      `INSERT OR IGNORE INTO dm_messages
-        (id, from_user_id, to_user_id, from_name, from_color, content, created_at, deleted)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 0)`,
-      dmMsg.id,
-      dmMsg.fromUserId,
-      dmMsg.toUserId,
-      dmMsg.fromName,
-      dmMsg.fromColor,
-      dmMsg.content,
-      dmMsg.createdAt,
-    );
-
-    // Update sender's thread (peer = receiver)
-    this.sql.exec(
-      `INSERT INTO dm_threads (peer_id, peer_name, peer_color, last_message_at, last_message_preview, unread_count)
-       VALUES (?, ?, ?, ?, ?, 0)
-       ON CONFLICT(peer_id) DO UPDATE SET
-         last_message_at = excluded.last_message_at,
-         last_message_preview = excluded.last_message_preview`,
-      toUserId,
-      // Receiver's name/color is unknown here; will be updated when receiver's snapshot comes
-      toUserId,
-      '#6366f1',
       now,
-      content.slice(0, 100),
     );
+    const answer = await this.deliver(message);
+    if (answer === 'refused') {
+      refuse('DM_NOT_ALLOWED', 'Bu kişiye yazmak için ortak bir grubunuz olmalı');
+      return;
+    }
+    if (answer === 'failed') {
+      refuse('DM_NOT_DELIVERED', 'Mesaj iletilemedi, tekrar dene');
+      return;
+    }
 
-    // Echo back to sender
-    send(ws, WsServerEvents.DM_NEW, dmMsg);
+    this.dms.saveSent(message, { name: peerName, color: peerColor }, id);
+    this.broadcast(WsServerEvents.DM_NEW, message, id);
+  }
 
-    // Deliver to receiver's UserDO via internal HTTP
-    const receiverStub = this.env.USER_DO.get(this.env.USER_DO.idFromName(toUserId));
-    void receiverStub.fetch(
-      new Request(`http://user-do/internal/dm/deliver`, {
+  /** The receiver decides first, so our own copy never shows a message they did not get. */
+  private async deliver(message: DmMessage): Promise<'accepted' | 'refused' | 'failed'> {
+    const receiver = this.env.USER_DO.get(this.env.USER_DO.idFromName(message.toUserId));
+    const delivery: DmDelivery = { message, senderGroupIds: this.dms.groupIds() };
+    try {
+      const res = await receiver.fetch('http://do/internal/dm/deliver', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dmMsg),
-      }),
-    );
+        body: JSON.stringify(delivery),
+      });
+      if (!res.ok) return 'failed';
+      const { accepted } = (await res.json()) as { accepted: boolean };
+      return accepted ? 'accepted' : 'refused';
+    } catch (err) {
+      console.error('DM delivery failed:', err);
+      return 'failed';
+    }
   }
 
   private handleDmHistoryFetch(ws: WebSocket, rawData: unknown): void {
     const parsed = DmHistorySchema.safeParse(rawData);
     if (!parsed.success) return;
-
     const { peerId, before, limit } = parsed.data;
-
-    let rows;
-    if (before) {
-      rows = [
-        ...this.sql.exec(
-          `SELECT * FROM dm_messages
-           WHERE (from_user_id = ? OR to_user_id = ?)
-             AND id < ?
-           ORDER BY created_at DESC LIMIT ?`,
-          peerId,
-          peerId,
-          before,
-          limit,
-        ),
-      ];
-    } else {
-      rows = [
-        ...this.sql.exec(
-          `SELECT * FROM dm_messages
-           WHERE from_user_id = ? OR to_user_id = ?
-           ORDER BY created_at DESC LIMIT ?`,
-          peerId,
-          peerId,
-          limit,
-        ),
-      ];
-    }
-
-    const messages: DmMessage[] = rows.reverse().map((r) => ({
-      id: r.id as string,
-      fromUserId: r.from_user_id as string,
-      toUserId: r.to_user_id as string,
-      fromName: (r.from_name as string) ?? '',
-      fromColor: (r.from_color as string) ?? '#6366f1',
-      content: r.content as string,
-      attachments: [],
-      createdAt: r.created_at as number,
-      deleted: (r.deleted as number) === 1,
-    }));
-
     send(ws, WsServerEvents.HISTORY_DATA, {
       peerId,
-      messages,
-      hasMore: rows.length === limit,
+      ...this.dms.history(peerId, before, limit),
     });
   }
 
@@ -695,36 +441,15 @@ export class UserDO extends DurableObject<Env> {
     // Every message here has our own id on one side, so deleting by it would delete them all.
     if (!session?.userId || !parsed.success || parsed.data.peerId === session.userId) return;
 
-    const { peerId } = parsed.data;
-    this.sql.exec(
-      `DELETE FROM dm_messages WHERE from_user_id = ? OR to_user_id = ?`,
-      peerId,
-      peerId,
-    );
-    this.sql.exec(`DELETE FROM dm_threads WHERE peer_id = ?`, peerId);
-    this.sql.exec(`DELETE FROM dm_read_state WHERE peer_id = ?`, peerId);
-    for (const socket of this.ctx.getWebSockets()) {
-      send(socket, WsServerEvents.DM_THREAD_DELETED, { peerId });
-    }
+    this.dms.deleteThread(parsed.data.peerId);
+    this.broadcast(WsServerEvents.DM_THREAD_DELETED, { peerId: parsed.data.peerId });
   }
 
-  private handleDmReadMark(ws: WebSocket, rawData: unknown): void {
-    const session = ws.deserializeAttachment() as UserSessionAttachment | null;
-    if (!session || !session.userId) return;
-
+  private handleDmReadMark(rawData: unknown): void {
     const parsed = DmReadMarkSchema.safeParse(rawData);
     if (!parsed.success) return;
-
     const { peerId, lastReadId } = parsed.data;
-
-    this.sql.exec(
-      `INSERT INTO dm_read_state (peer_id, last_read_id) VALUES (?, ?)
-       ON CONFLICT(peer_id) DO UPDATE SET last_read_id = excluded.last_read_id`,
-      peerId,
-      lastReadId,
-    );
-    this.sql.exec(`UPDATE dm_threads SET unread_count = 0 WHERE peer_id = ?`, peerId);
-
-    send(ws, WsServerEvents.DM_READ, { peerId, lastReadId });
+    this.dms.markRead(peerId, lastReadId);
+    this.broadcast(WsServerEvents.DM_READ, { peerId, lastReadId });
   }
 }

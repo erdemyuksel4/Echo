@@ -9,13 +9,19 @@ export const AttachmentUploadRequestSchema = z.object({
     .int()
     .positive()
     .max(10 * 1024 * 1024), // Max 10MB per upload
-  totalChunks: z.number().int().positive().max(50),
-  chunks: z.array(
-    z.object({
-      index: z.number().int().nonnegative(),
-      dataBase64: z.string().min(1),
-    }),
-  ),
+  totalChunks: z.number().int().positive().max(60),
+  chunks: z
+    .array(
+      z.object({
+        index: z.number().int().nonnegative(),
+        // One stored row must stay below 256 KB.
+        dataBase64: z
+          .string()
+          .min(1)
+          .max(256 * 1024),
+      }),
+    )
+    .max(60),
   width: z.number().optional(),
   height: z.number().optional(),
 });

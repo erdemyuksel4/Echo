@@ -34,6 +34,9 @@ export function routeGroupPhotoRequest(
   return { toUserId: targetUserId, request: { fromUserId: senderId, knownUpdatedAt } };
 }
 
+/** Senders can be anybody on the internet, so the list must not grow without end. */
+const MAX_REMEMBERED = 1000;
+
 /** Allows a number of events per sender and time window. Forgotten when the object sleeps. */
 export class EventLimiter {
   private readonly windows = new Map<string, { start: number; count: number }>();
@@ -46,10 +49,23 @@ export class EventLimiter {
   allows(senderId: string, now: number): boolean {
     const window = this.windows.get(senderId);
     if (!window || now - window.start >= this.windowMs) {
+      if (this.windows.size >= MAX_REMEMBERED) this.forgetOld(now);
       this.windows.set(senderId, { start: now, count: 1 });
       return true;
     }
     window.count += 1;
     return window.count <= this.limit;
+  }
+
+  /** Whether the limit is already used up, without counting another event. */
+  isBlocked(senderId: string, now: number): boolean {
+    const window = this.windows.get(senderId);
+    return !!window && now - window.start < this.windowMs && window.count >= this.limit;
+  }
+
+  private forgetOld(now: number): void {
+    for (const [senderId, window] of this.windows) {
+      if (now - window.start >= this.windowMs) this.windows.delete(senderId);
+    }
   }
 }
