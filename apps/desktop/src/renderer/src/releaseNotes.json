@@ -1,6 +1,6 @@
 [
   {
-    "version": "next",
+    "version": "0.1.85",
     "notes": [
       "Mesajlar, görseller, anketler ve özel mesajlar artık uçtan uca şifreli. Sunucu bile okuyamaz.",
       "Bu sürümden eski Echo'lar mesaj yazamaz, herkesin güncellemesi gerekir.",
