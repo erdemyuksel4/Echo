@@ -1286,3 +1286,24 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Odak:** Windows, EchoKeys'ten gelen tuşta klavyeyi oyunda bırakıyordu. Pencere saydamken küçültülüp geri açılıyor, böylece klavye Echo'ya geçiyor (`main/overlay.ts`, `open`). Sahte girdi ve kanca yok.
 - Denendi (ayrı profil, Windows'a gönderilen tuşlar, ayrı bir pencere öndeyken): `"`, Alt+`"`, fare yan tuşu, Alt+Q ile açma, kapama, odağın geri dönmesi; ayarlardan atama.
 - **Denenmedi:** gerçek oyun (tam ekran dahil), fiziksel klavye ve fare, iki ekran.
+
+## Echo: Oyun İçi Bildirim
+
+- Plan: `docs/plans/faz-oyun-ici-bildirim.md`.
+- **Sorun:** Mesaj sesi çok kısıktı ve Windows, oyun sırasında bildirim kutusunu gizleyebiliyor. "Masaüstü Bildirimleri" anahtarı da hiçbir şeyi değiştirmiyordu.
+- **Ses:** Sohbet ekranda değilken güçlü ses çalar (`alert`), sohbet açıkken eski yumuşak ses kalır. Windows bildirimi artık sessiz gelir, çünkü sesi Echo çalar.
+- **Kutu:** Paneller kapalıyken gönderen ve mesajın başı göstergenin yanında 6 saniye görünür, en fazla 3 mesaj (`services/alert.ts`). Ayarlar > Widget'tan kapatılır. Susturulan yerden yalnızca bahsedilince gelir.
+- Denendi: birim testleri ve `alerts` sohbet senaryosu (iki istemci; hoparlöre giden sinyal yaklaşık 3 kat arttı).
+- **Denenmedi:** gerçek oyun, iki ekran. Özel tam ekran oyunlarda kutu görünmez, yalnızca ses duyulur.
+
+## Echo: Anlık Güncelleme ve "Neler Yeni"
+
+- Plan: `docs/plans/faz-anlik-guncelleme.md`.
+- **Sorun:** Güncelleme iniyordu ama Echo tamamen kapanana ya da biri "Yeniden Başlat"a basana kadar kurulmuyordu. Sunucunun anlık haberi de `RELEASE_NOTIFY_SECRET` tanımlı olmadığı için hiç gitmiyordu.
+- **Haber:** 15 dakikalık döngü kalktı. Kontrol açılışta, sunucu haber verince ve kopan bağlantı dönünce yapılır (`services/updates.ts`). Başarısız indirme artan aralıkla yinelenir. Şifre Cloudflare'de ve `.dev.vars` içinde.
+- **Kurulum:** 1 dakika kimse Echo'yu kullanmıyorsa kendiliğinden kurulur, paneller açılmadan yeniden başlar (yalnızca Windows, sürüm başına bir deneme).
+- **Neler yeni:** `releaseNotes.json`; `next` notu olmadan `pnpm release` durur.
+- **Ses odası:** Kendi giriş sesimiz artık bağlantı kurulunca çalar. `/api/turn` isteği 5 saniyede bırakılır, önceden cevap gelmezse giriş sonsuza dek "bağlanıyor"da kalırdı.
+- Denendi: birim testleri, `whatsnew`, `alerts`, `messages`, `background`, `direct`, `offline`, ses `basic` ve `netloss`.
+- **Denenmedi:** paketlenmiş uygulamada gerçek bir güncellemenin kendiliğinden kurulması, canlı anlık haber.
+- **Açık:** 28.12.2026'da patronun "bağlanıyor"da kalma sorununun nedeni bulunamadı.

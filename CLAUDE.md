@@ -50,7 +50,7 @@ The mobile app hardcodes the production URL in `apps/mobile/lib/core/constants.d
 
 ### Release and deploy
 
-- `pnpm release` (patch) / `pnpm release:minor` bumps the version in the four `package.json` files, builds `EchoUpdater` (.NET 9) and the installer, commits those four files, tags, pushes `main` and the tag, and uploads a GitHub Release that installed clients auto-update to. `AGENTS.md` §8 asks for this after each finished feature or fix. It refuses to start outside `main`, with uncommitted changes outside `docs/`, when GitHub is ahead, or when typecheck, lint or tests fail (`scripts/release-checks.mjs`).
+- `pnpm release` (patch) / `pnpm release:minor` bumps the version in the four `package.json` files, builds `EchoUpdater` (.NET 9) and the installer, gives the `next` entry in `apps/desktop/src/renderer/src/releaseNotes.json` its version, commits those files, tags, pushes `main` and the tag, and uploads a GitHub Release that installed clients auto-update to. `AGENTS.md` §8 asks for this after each finished feature or fix. It refuses to start outside `main`, with uncommitted changes outside `docs/`, when GitHub is ahead, when that `next` entry is missing (write one or more short Turkish lines about what users will notice; they see them once after the update), or when typecheck, lint or tests fail (`scripts/release-checks.mjs`). Afterwards the server tells open clients about the release, which needs `RELEASE_NOTIFY_SECRET` in `apps/server/.dev.vars`.
 - Server changes do not ship with a release. Deploy with `pnpm --filter @echo/server run deploy` (the `run` matters: `pnpm deploy` is a pnpm built-in).
 - `.github/workflows/release.yml` is manual (`workflow_dispatch`) only.
 

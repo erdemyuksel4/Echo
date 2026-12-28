@@ -6,6 +6,7 @@
 //
 // ECHO_E2E_SERVER picks another local server than http://localhost:8787.
 /* global window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
+import { writeFileSync } from 'node:fs';
 import { check, runScenarios, sleep } from './e2e-client.mjs';
 
 // Helpers inside the page. They only use what a person could see and click.
@@ -97,6 +98,18 @@ const dropSocket = (client, part) =>
     socket.close();
     socket.onclose(new CloseEvent('close', { code: 1006 }));
   })()`);
+
+/** Keeps what is on screen as a file to look at; a hidden window cannot be photographed. */
+async function savePage(client) {
+  if (!process.env.ECHO_E2E_PAGE) return;
+  const page = await client.eval(`(() => {
+    const css = [...document.styleSheets].flatMap((s) => [...s.cssRules]).map((r) => r.cssText);
+    const root = document.documentElement.cloneNode(false).outerHTML.replace('</html>', '');
+    return '<!doctype html>' + root + '<meta charset="utf-8"><style>' + css.join('\\n') + '</style>' +
+      document.body.outerHTML;
+  })()`);
+  writeFileSync(process.env.ECHO_E2E_PAGE, page);
+}
 
 const scenarios = {
   async messages(a, b) {
@@ -318,7 +331,69 @@ const scenarios = {
     check('versions: A reads the answer', await sees(a, 'özel eskiden'));
   },
 
-  // Messages in a group that is not open are noticed.
+  // After an update the changes are shown once.
+  async whatsnew(a) {
+    const isShown = `!!document.querySelector('[aria-label="Echo güncellendi"]')`;
+    const reopen = async () => {
+      await a.cdp('Page.reload');
+      await sleep(1500);
+      await a.until('!!window.echoApi && document.body.innerText !== undefined', 'page');
+      await a.eval('window.echoApi.overlay.open()');
+      await a.until(`!!document.querySelector('[title="Ayarlar"]')?.offsetParent`, 'panels open');
+      await sleep(500);
+    };
+    check('whatsnew: not on a new installation', !(await a.eval(isShown)));
+    await a.eval(`localStorage.setItem('echo_seen_version', '0.1.81')`);
+    await reopen();
+    check('whatsnew: shown after an update', await a.eval(isShown));
+    check('whatsnew: names the version', await sees(a, 'v0.1.82', 1000));
+    await savePage(a);
+    await a.eval(`[...document.querySelectorAll('[role=dialog] button')].at(-1).click()`);
+    await reopen();
+    check('whatsnew: only once', !(await a.eval(isShown)));
+  },
+
+  // A message during a game: the panels are closed, so it is heard and shown beside the widget.
+  async alerts(a, b) {
+    await inOneGroup(a, b);
+    const receive = async (text) => {
+      const peak = a.peak(1500);
+      await say(b, text);
+      return peak;
+    };
+    const popup = (text) =>
+      `[...document.querySelectorAll('[role=status]')].some((e) => e.innerText.includes(${q(text)}))`;
+    await a.eval('window.echoApi.overlay.open()');
+    await a.until(`!!document.querySelector('[title="Ayarlar"]')?.offsetParent`, 'panels open');
+    const soft = await receive('sohbet açıkken');
+    check('alerts: no popup while the chat is open', !(await a.eval(popup('sohbet açıkken'))));
+    await a.eval('window.echoApi.overlay.close()');
+    await a.until(`!document.querySelector('[title="Ayarlar"]').offsetParent`, 'panels closed');
+    const loud = await receive('oyundayken geldi');
+    check(
+      'alerts: louder during a game',
+      loud > soft * 2,
+      `${soft.toFixed(3)} -> ${loud.toFixed(3)}`,
+    );
+    check(
+      'alerts: message shown with its author',
+      await a.eval(`${popup('oyundayken geldi')} && ${popup('Test B')}`),
+    );
+    const fits = await a.eval(`(() => {
+      const box = document.querySelector('[role=status]').getBoundingClientRect();
+      return { box: [box.left, box.top, box.right, box.bottom], window: [innerWidth, innerHeight] };
+    })()`);
+    const [left, top, right, bottom] = fits.box;
+    check(
+      'alerts: fits into the small window',
+      left >= 0 && top >= 0 && right <= fits.window[0] && bottom <= fits.window[1],
+      JSON.stringify(fits),
+    );
+    await savePage(a);
+    await sleep(5500);
+    check('alerts: gone after a few seconds', !(await a.eval(popup('oyundayken geldi'))));
+  },
+
   async background(a, b) {
     await inOneGroup(a, b);
     await a.eval('window.__invite = null');

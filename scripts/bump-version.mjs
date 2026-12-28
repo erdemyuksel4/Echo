@@ -3,6 +3,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
 import { findReleaseProblem, readRepository, runQualityChecks } from './release-checks.mjs';
+import { readNotes, releaseNotesPath, stampNotes, writeNotes } from './release-notes.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -62,6 +63,13 @@ if (problem) {
   console.error(`❌ Yayın durduruldu. ${problem}`);
   process.exit(1);
 }
+const stampedNotes = stampNotes(readNotes(rootDir), nextVersion);
+if (!stampedNotes) {
+  console.error(
+    '❌ Yayın durduruldu. "Neler yeni" notu yok: apps/desktop/src/renderer/src/releaseNotes.json dosyasına "next" sürümüyle yaz.',
+  );
+  process.exit(1);
+}
 try {
   runQualityChecks(rootDir);
 } catch {
@@ -76,6 +84,8 @@ for (const p of packagePaths) {
   writeFileSync(p, JSON.stringify(content, null, 2) + '\n', 'utf-8');
   console.log(`✓ Güncellendi: ${p.replace(rootDir, '')}`);
 }
+
+writeNotes(rootDir, stampedNotes);
 
 // 2. Extract GitHub Token from Windows Git Credential Manager
 function getGitHubToken() {
@@ -149,7 +159,7 @@ function runCmd(cmd, env = {}) {
 }
 
 try {
-  runCmd(`git add ${packagePaths.map((p) => `"${p}"`).join(' ')}`);
+  runCmd(`git add ${[...packagePaths, releaseNotesPath(rootDir)].map((p) => `"${p}"`).join(' ')}`);
   runCmd(`git commit -m "chore: release ${nextTag}"`);
   runCmd(`git tag ${nextTag}`);
   runCmd(`git push origin main ${nextTag}`);
@@ -302,7 +312,7 @@ if (!isCloud) {
     }
   } else {
     console.log(
-      '[Bilgi] RELEASE_NOTIFY_SECRET tanımlı değil; açık istemciler en geç 15 dk içinde otomatik kontrol edecek.',
+      '[Bilgi] RELEASE_NOTIFY_SECRET tanımlı değil; açık istemciler yeni sürümü ancak yeniden bağlanınca veya açılışta görür.',
     );
   }
 

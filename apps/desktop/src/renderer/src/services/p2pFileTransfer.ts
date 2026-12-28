@@ -195,6 +195,11 @@ class P2PFileTransferService {
     }
   }
 
+  /** Files we offer are read from memory, so others can only get them while Echo keeps running. */
+  isInUse(): boolean {
+    return this.sharedFiles.size > 0 || this.transfers.size > 0;
+  }
+
   private async upload(
     groupId: string,
     peerId: string,

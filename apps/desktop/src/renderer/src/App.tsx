@@ -30,8 +30,10 @@ import { WidgetPlacementEditor } from './components/overlay/WidgetPlacementEdito
 import { startPushToTalk } from './services/pushToTalk';
 import { startProfiles } from './services/profiles';
 import { startOverlay } from './services/overlay';
+import { startAutoInstall } from './services/updates';
 import { useOverlayStore } from './stores/useOverlayStore';
 import { UpdateNotification } from './components/UpdateNotification';
+import { WhatsNew } from './components/WhatsNew';
 import { MusicPlayerWidget } from './components/music/MusicPlayerWidget';
 import { MusicModal } from './components/music/MusicModal';
 import { webrtcService } from './services/webrtc';
@@ -137,6 +139,7 @@ export const App: React.FC = () => {
 
   useEffect(() => startOverlay(), []);
   useEffect(() => startProfiles(), []);
+  useEffect(() => startAutoInstall(), []);
   useEffect(() => listenForMenus(window), []);
 
   const voiceChannel = activeChannel?.type === 'voice' ? activeChannel : null;
@@ -151,6 +154,7 @@ export const App: React.FC = () => {
     <>
       <ContextMenuHost />
       <ProfileCardHost />
+      <WhatsNew />
       {!isOpen && <PassiveOverlay />}
       {isOpen && isPlacingWidget && (
         <div className="fixed inset-0 bg-black/45">

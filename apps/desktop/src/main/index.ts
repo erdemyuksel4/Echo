@@ -18,7 +18,7 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils';
 import { APP_NAME, PROTOCOL_VERSION } from '@echo/shared';
 import { appIpc, isAppPage, trustPage } from './appIpc';
 import { registerIdentityIpc } from './identityIpc';
-import { initAutoUpdater } from './updater';
+import { initAutoUpdater, wasUpdatedQuietly } from './updater';
 import { musicPlayerManager } from './musicPlayer';
 import { OverlayController } from './overlay';
 import { PanelWindows } from './panelWindows';
@@ -234,7 +234,7 @@ function createWindow(): void {
   });
 
   overlay?.attach(mainWindow);
-  const startHidden = process.argv.includes(HIDDEN_ARG);
+  const startHidden = wasUpdatedQuietly() || process.argv.includes(HIDDEN_ARG);
   mainWindow.once('ready-to-show', () => {
     overlay?.showPassive();
     if (!startHidden) void overlay?.open();

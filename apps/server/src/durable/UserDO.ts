@@ -253,7 +253,8 @@ export class UserDO extends DurableObject<Env> {
     }
 
     if (url.pathname === '/internal/active-users/list' && request.method === 'GET') {
-      const cutoff = Date.now() - 48 * 60 * 60 * 1000;
+      // The time is that of connecting, and an app can stay connected for days.
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
       const rows = [
         ...this.sql.exec(`SELECT user_id FROM active_users WHERE last_seen >= ?`, cutoff),
       ];

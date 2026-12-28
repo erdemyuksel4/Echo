@@ -1,4 +1,4 @@
-import { appendFileSync, renameSync, statSync } from 'fs';
+import { appendFileSync, existsSync, renameSync, rmSync, statSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { app, BrowserWindow } from 'electron';
 import { autoUpdater } from 'electron-updater';
@@ -9,6 +9,42 @@ const MAX_LOG_BYTES = 512 * 1024;
 
 let targetWindow: BrowserWindow | null = null;
 let isInitialized = false;
+
+const FIRST_RETRY_MS = 5 * 60_000;
+const MAX_RETRY_MS = 60 * 60_000;
+let retryDelay = FIRST_RETRY_MS;
+let retryTimer: NodeJS.Timeout | null = null;
+
+/** Nothing checks at intervals, so a failed check or download has to be tried again. */
+function retryLater(): void {
+  if (retryTimer) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    void checkForUpdate();
+  }, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+}
+
+function stopRetrying(): void {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
+  retryDelay = FIRST_RETRY_MS;
+}
+
+const quietMarkPath = (): string => join(app.getPath('userData'), 'quiet-update');
+
+/** True once after an update that installed itself: nobody asked for the panels to open. */
+export function wasUpdatedQuietly(): boolean {
+  const isMarked = existsSync(quietMarkPath());
+  if (isMarked) rmSync(quietMarkPath(), { force: true });
+  return isMarked;
+}
+
+function install(): void {
+  if (targetWindow && !targetWindow.isDestroyed()) targetWindow.removeAllListeners('close');
+  // Silent, without the installer's window; Echo starts again afterwards.
+  autoUpdater.quitAndInstall(true, true);
+}
 
 function getUpdaterLogPath(): string {
   try {
@@ -144,6 +180,7 @@ export function initAutoUpdater(window: BrowserWindow): void {
   });
 
   autoUpdater.on('update-not-available', (info) => {
+    stopRetrying();
     writeLog('INFO', `App is up to date: v${info.version}`);
     if (targetWindow && !targetWindow.isDestroyed()) {
       targetWindow.webContents.send('updater:status', {
@@ -179,6 +216,7 @@ export function initAutoUpdater(window: BrowserWindow): void {
   });
 
   autoUpdater.on('update-downloaded', (info) => {
+    stopRetrying();
     writeLog('INFO', `Update downloaded successfully: v${info.version}`);
     if (targetWindow && !targetWindow.isDestroyed()) {
       targetWindow.webContents.send('updater:status', {
@@ -192,6 +230,7 @@ export function initAutoUpdater(window: BrowserWindow): void {
   });
 
   autoUpdater.on('error', (err) => {
+    retryLater();
     writeLog('ERROR', `AutoUpdater error: ${err.message} \n${err.stack || ''}`);
     if (targetWindow && !targetWindow.isDestroyed()) {
       targetWindow.webContents.send('updater:status', {
@@ -222,11 +261,19 @@ export function initAutoUpdater(window: BrowserWindow): void {
       return;
     }
     console.log('[Echo Updater] Installing update and restarting...');
-    if (targetWindow && !targetWindow.isDestroyed()) {
-      targetWindow.removeAllListeners('close');
+    install();
+  });
+
+  appIpc.handle('updater:installQuietly', () => {
+    // Linux packages ask for the password, which must not appear out of nowhere.
+    if (!app.isPackaged || is.dev || process.platform !== 'win32') return;
+    writeLog('INFO', 'Nobody is using Echo, installing the update.');
+    try {
+      writeFileSync(quietMarkPath(), '');
+    } catch {
+      // The panels then open after the restart
     }
-    // isSilent: true (silent update in background without showing installer wizard exe), isForceRunAfter: true (app restarts automatically with new version)
-    autoUpdater.quitAndInstall(true, true);
+    install();
   });
 
   // Background check on startup if packaged
@@ -236,16 +283,6 @@ export function initAutoUpdater(window: BrowserWindow): void {
         console.warn('[Echo Updater] Initial background check failed:', err);
       });
     }, 2500);
-
-    // Periodic check every 15 minutes
-    setInterval(
-      () => {
-        void checkForUpdate().catch((err) => {
-          console.warn('[Echo Updater] Periodic update check failed:', err);
-        });
-      },
-      15 * 60 * 1000
-    );
   }
 }
 

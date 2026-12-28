@@ -1,0 +1,19 @@
+[
+  {
+    "version": "next",
+    "notes": [
+      "Oyundayken gelen mesajın sesi daha güçlü.",
+      "Gelen mesaj 6 saniye oyunun üstünde görünür. Ayarlar > Widget'tan kapatabilirsin.",
+      "Yeni sürüm çıkınca Echo'nun hemen haberi olur ve sen kullanmıyorken kendini günceller.",
+      "\"Masaüstü Bildirimleri\" ayarı artık çalışıyor.",
+      "Ses odasına giriş sesin, bağlantı gerçekten kurulunca çalar."
+    ]
+  },
+  {
+    "version": "0.1.82",
+    "notes": [
+      "Bağlantın sessizce koparsa ses odasına kendiliğinden dönersin.",
+      "Echo'yu istediğin tuşla veya fare tuşuyla açabilirsin."
+    ]
+  }
+]

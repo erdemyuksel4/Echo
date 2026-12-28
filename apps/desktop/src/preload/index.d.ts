@@ -54,9 +54,12 @@ export interface EchoApi {
     openAtLogin: boolean;
   }>;
   setLoginItemSettings: (openAtLogin: boolean) => Promise<boolean>;
-  checkForUpdates: () => Promise<void>;
+  /** Answers with the newest version that can be downloaded. */
+  checkForUpdates: () => Promise<{ available: boolean; version?: string }>;
   downloadUpdate: () => Promise<void>;
   quitAndInstall: () => void;
+  /** Installs and starts again without opening the panels. */
+  installUpdateQuietly: () => void;
   onUpdateStatus: (
     cb: (data: { status: string; version?: string; error?: string }) => void,
   ) => () => void;

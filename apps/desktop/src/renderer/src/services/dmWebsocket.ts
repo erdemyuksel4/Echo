@@ -10,6 +10,7 @@ import { Heartbeat } from './heartbeat';
 import { Outbox } from './outbox';
 import { signingTime, syncServerClock } from './serverClock';
 import { getSignedAuthHeaders } from './signedFetch';
+import { checkAfterReconnect, handleAnnouncedRelease } from './updates';
 
 class DmWebSocketService {
   private ws: WebSocket | null = null;
@@ -22,6 +23,7 @@ class DmWebSocketService {
   );
   private reconnectAttempt = 0;
   private isIntentionallyClosed = false;
+  private hasConnectedBefore = false;
 
   readonly outbox = new Outbox(({ id, conversationId, content }) => {
     const { threads, activePeer } = useDmStore.getState();
@@ -91,6 +93,8 @@ class DmWebSocketService {
         this.outbox.resume(null);
 
         this.heartbeat.start();
+        if (this.hasConnectedBefore) checkAfterReconnect();
+        this.hasConnectedBefore = true;
       };
 
       socket.onmessage = (event) => {
@@ -169,11 +173,7 @@ class DmWebSocketService {
       case WsServerEvents.APP_UPDATE_AVAILABLE: {
         const data = envelope.d as { version?: string };
         console.log('[Echo Updater] Server pushed update notification:', data.version);
-        if (window.echoApi?.checkForUpdates) {
-          void window.echoApi.checkForUpdates().catch((err: unknown) => {
-            console.warn('[Echo Updater] Push-triggered update check failed:', err);
-          });
-        }
+        void handleAnnouncedRelease(data.version);
         break;
       }
       default:
