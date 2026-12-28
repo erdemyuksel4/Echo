@@ -1,6 +1,6 @@
 # Faz: Profiller, kendi tema renklerin, serbest kısayollar ve ses ayarları
 
-Durum: **patron onayı bekliyor** (28.12.2026). İstekler yan sohbetten aktarıldı.
+Durum: **onaylandı (28.12.2026)**, hepsi tek yayında çıkacak. İstekler yan sohbetten aktarıldı.
 
 ## 1. Küçük düzeltmeler
 
@@ -21,7 +21,7 @@ Durum: **patron onayı bekliyor** (28.12.2026). İstekler yan sohbetten aktarıl
 
 - Her tuş veya birleşim atanabilir: tek harf, yalnızca Alt, F tuşları, fare yan tuşları.
 - Şu anki yöntem (`globalShortcut`) atanan tuşu diğer uygulamalardan alır: M atanırsa M hiçbir yerde yazılmaz. Yalnızca Alt gibi tuşları da kabul etmez.
-- **Öneri:** .NET ile küçük yardımcı program (`EchoUpdater` gibi). Raw Input ile dinler, tuşu engellemez, bırakıldığını da bildirir; böylece bas-konuş oyunda da çalışır. Yalnızca atanan tuşları Echo'ya iletir, hiçbir tuşu kaydetmez. Kanca, oyuna müdahale, yönetici izni yok.
+- **Karar (Discord'daki gibi, tuş engellenmez):** .NET ile küçük yardımcı program (`EchoUpdater` gibi). Raw Input ile dinler, tuşu engellemez, bırakıldığını da bildirir; böylece bas-konuş oyunda da çalışır. Yalnızca atanan tuşları Echo'ya iletir, hiçbir tuşu kaydetmez. Kanca, oyuna müdahale, yönetici izni yok.
 - Echo'da yazı yazarken tek tuşluk kısayollar çalışmaz. Başka uygulamada yazarken tuş hem yazılır hem kısayolu çalıştırır; atarken bunun uyarısı gösterilir.
 - Yardımcı çalışmazsa Alt/Ctrl'li kısayollar eski yöntemle sürer. Alt+E'de eski yöntem kalır.
 
@@ -33,7 +33,7 @@ Durum: **patron onayı bekliyor** (28.12.2026). İstekler yan sohbetten aktarıl
 - **Saklama:** Sunucuda tutulmaz. Kişi başına cihazda tek profil (IndexedDB); yenisi gelince eskisi silinir. Profil sahibinin imzasını taşır, alan taraf doğrular.
 - **Aktarma:** Sunucu yalnızca küçük "profilim değişti" bilgisini iletir, dosyalar cihazdan cihaza gider (`p2pFileTransfer` altyapısı). Çevrimdışı kişinin profili, onda kayıtlı olan ortak bir üyeden alınabilir.
 - **Silme:** Gruptan çıkınca, o gruptaki arkadaş olmayanların profilleri silinir. Çıkan kişi için diğer üyelerde de aynısı olur. Çevrimdışıyken çıkanlar sonraki bağlantıda temizlenir.
-- **Arkadaş (onay bekliyor):** Echo'da arkadaş listesi yok. Öneri: başka bir ortak grubun veya özel mesajlaşman olan kişi.
+- **Arkadaş (patronun kararı):** Özel mesajlaşmada (DM) olan kişi. Birini DM'den silmek, onun profilinin ve yazışmanın bizden tamamen silinmesi demektir. Hâlâ ortak grupta olan kişinin profili, grup üyesi olduğu için durur.
 - Silinen profil yalnızca güncel Echo'dan silinir; karşı tarafın kopyalamış olabileceği görsel geri alınamaz.
 
 ## Riskler
@@ -44,5 +44,5 @@ Durum: **patron onayı bekliyor** (28.12.2026). İstekler yan sohbetten aktarıl
 
 ## Sıra ve test
 
-1. yayın: bölüm 1, 2, 3. 2. yayın: bölüm 5. 3. yayın: bölüm 4.
-Her yayında: tip kontrolü, lint, birim testleri, 2-3 istemciyle deneme, ses senaryoları. Bölüm 4 ayrıca gerçek klavye olaylarıyla.
+Bütün bölümler bitince tek yayın.
+tip kontrolü, lint, birim testleri, 2-3 istemciyle deneme, ses senaryoları. Bölüm 4 ayrıca gerçek klavye olaylarıyla.

@@ -3,7 +3,7 @@
 Mimariyi değiştirmeyi veya ARCHITECTURE.md kapsamına yeni bir şey eklemeyi öneren talepler burada toplanır.
 Patron onaylamadan uygulanmaz.
 
-## Oyun içi basılı tutarak konuşma (patron onayı bekliyor)
+## Oyun içi basılı tutarak konuşma (onaylandı 28.12.2026, bkz. plans/faz-profil.md)
 
 - **Neden ayrı parça gerekiyor:** Electron'un `globalShortcut`'ı tuşa basıldığını bildirir, bırakıldığını bildirmez.
 - **Öneri:** .NET ile küçük yardımcı program (EchoUpdater gibi). Windows Raw Input (`RIDEV_INPUTSINK`) ile arka planda dinler, yalnızca atanan tuşun basıldı/bırakıldı bilgisini Echo'ya iletir. Klavye kancası, oyuna müdahale ve yönetici izni yok.
