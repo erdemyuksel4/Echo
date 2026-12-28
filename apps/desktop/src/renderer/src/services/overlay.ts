@@ -5,7 +5,7 @@ import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { clearMessagePopups } from '../stores/useMessagePopupStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
-import { attachPanel } from './panelWindows';
+import { attachPanel, openPanelMenu } from './panelWindows';
 import { runOpenKey, runShortcut } from './shortcuts';
 import { handleViewKey, trackSelection } from './views';
 
@@ -74,6 +74,7 @@ export function startOverlay(): () => void {
   const stopShortcuts = overlay.onShortcut(runShortcut);
   const stopOpenKey = overlay.onOpenKey(runOpenKey);
   const stopDocking = window.echoApi.panel.onDock(attachPanel);
+  const stopPanelMenu = window.echoApi.panel.onMenu(openPanelMenu);
   const stopTracking = trackSelection();
   void overlay.getState().then(applyState);
   window.addEventListener('keydown', handleKeyDown);
@@ -83,6 +84,7 @@ export function startOverlay(): () => void {
     stopShortcuts();
     stopOpenKey();
     stopDocking();
+    stopPanelMenu();
     stopTracking();
     window.removeEventListener('keydown', handleKeyDown);
   };

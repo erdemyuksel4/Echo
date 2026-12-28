@@ -9,6 +9,8 @@ import type { MenuItems } from '../ui/ContextMenu';
 
 /** Smaller movements belong to a click, so a double-click never shifts the window. */
 const DRAG_THRESHOLD = 4;
+/** Windows moves the window itself, so it follows the pointer even while the page is busy. */
+const NATIVE_DRAG = navigator.userAgent.includes('Windows') ? '[-webkit-app-region:drag]' : '';
 
 export function panelMenuItems(id: PanelId, isDetached: boolean): MenuItems {
   const { clickThrough, openSettings } = useOverlayStore.getState();
@@ -57,7 +59,7 @@ export const PanelDockStrip: React.FC<{ id: PanelId }> = ({ id }) => {
       aria-label={`${PANEL_WINDOWS[id].title}: ${isDetached ? 'yerine tak' : 'ayrı pencereye al'}`}
       className={`absolute inset-x-0 top-0 z-20 touch-none bg-white/5 transition-colors hover:bg-white/15 ${
         // The window's resize edge covers the first few pixels, so the bar is taller there.
-        isDetached ? 'h-4 cursor-move' : 'h-2.5 cursor-default'
+        isDetached ? `h-4 cursor-move ${NATIVE_DRAG}` : 'h-2.5 cursor-default'
       }`}
       onDoubleClick={(event) => {
         event.stopPropagation();

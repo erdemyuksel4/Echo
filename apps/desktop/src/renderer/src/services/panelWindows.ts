@@ -85,6 +85,19 @@ export function attachPanel(id: PanelId): void {
   }
 }
 
+/** A right-click on the bar of a detached window, which Windows does not give to the page. */
+export function openPanelMenu(id: PanelId, point: { x: number; y: number }): void {
+  const host = usePanelWindowStore.getState().hosts[id];
+  host?.document.querySelector(`[data-dock-strip="${id}"]`)?.dispatchEvent(
+    new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: point.x,
+      clientY: point.y,
+    }),
+  );
+}
+
 export function togglePanel(id: PanelId): void {
   if (isPanelDetached(id)) attachPanel(id);
   else detachPanel(id);

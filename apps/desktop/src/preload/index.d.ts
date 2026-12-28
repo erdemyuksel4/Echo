@@ -113,6 +113,7 @@ export interface EchoApi {
     dragEnd: () => void;
     resetPlace: (id: PanelId) => Promise<void>;
     onDock: (callback: (id: PanelId) => void) => () => void;
+    onMenu: (callback: (id: PanelId, point: { x: number; y: number }) => void) => () => void;
   };
   music: {
     loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;

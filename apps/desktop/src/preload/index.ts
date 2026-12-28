@@ -115,6 +115,7 @@ export interface EchoApi {
     dragEnd: () => void;
     resetPlace: (id: PanelId) => Promise<void>;
     onDock: (callback: (id: PanelId) => void) => () => void;
+    onMenu: (callback: (id: PanelId, point: { x: number; y: number }) => void) => () => void;
   };
   music: {
     loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
@@ -330,6 +331,15 @@ const echoApi: EchoApi = {
       const listener = (_: Electron.IpcRendererEvent, id: PanelId): void => callback(id);
       ipcRenderer.on('panel:dock', listener);
       return () => ipcRenderer.removeListener('panel:dock', listener);
+    },
+    onMenu: (callback) => {
+      const listener = (
+        _: Electron.IpcRendererEvent,
+        id: PanelId,
+        point: { x: number; y: number },
+      ): void => callback(id, point);
+      ipcRenderer.on('panel:menu', listener);
+      return () => ipcRenderer.removeListener('panel:menu', listener);
     },
   },
   music: {

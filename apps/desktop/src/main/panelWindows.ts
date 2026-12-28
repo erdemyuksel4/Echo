@@ -17,6 +17,9 @@ import type { OverlayController } from './overlay';
 
 const SAVE_DELAY_MS = 400;
 const TOP_EDGE = 8;
+/** Windows' message for a double-click outside the page, and its number for a title bar. */
+const WM_NCLBUTTONDBLCLK = 0x00a3;
+const HTCAPTION = 2;
 
 interface Drag {
   window: BrowserWindow;
@@ -37,8 +40,8 @@ export class PanelWindows {
     private readonly overlay: OverlayController,
     private readonly openInBrowser: (url: string) => void,
   ) {
-    // The grey bar is moved here instead of with a drag region: Windows keeps the clicks on a
-    // drag region to itself, and the bar needs its double-click and right-click.
+    // Only for Linux. On Windows the grey bar is a drag region, which moves without waiting for
+    // the page; here a busy page makes the window lag behind the pointer.
     appIpc.on('panel:dragStart', (_, input: unknown) => {
       const window = this.find(input);
       this.drag = window
@@ -166,6 +169,7 @@ export class PanelWindows {
       bounds = next;
       timer = setTimeout(() => this.overlay.savePanelBounds(id, bounds), SAVE_DELAY_MS);
     };
+    if (process.platform === 'win32') this.handleBarClicks(id, window, mainWindow);
     window.on('move', handleChange);
     window.on('resize', handleChange);
     window.on('close', () => {
@@ -175,6 +179,19 @@ export class PanelWindows {
     window.on('closed', () => {
       if (this.windows.get(id) === window) this.windows.delete(id);
       if (this.drag?.window === window) this.drag = null;
+    });
+  }
+
+  /** Windows keeps the clicks on a drag region to itself, so they are passed on to the page. */
+  private handleBarClicks(id: PanelId, window: BrowserWindow, mainWindow: BrowserWindow): void {
+    window.hookWindowMessage(WM_NCLBUTTONDBLCLK, (place) => {
+      if (place.readUInt32LE(0) === HTCAPTION) mainWindow.webContents.send('panel:dock', id);
+    });
+    window.on('system-context-menu', (event) => {
+      event.preventDefault();
+      const cursor = screen.getCursorScreenPoint();
+      const { x, y } = window.getContentBounds();
+      mainWindow.webContents.send('panel:menu', id, { x: cursor.x - x, y: cursor.y - y });
     });
   }
 }
