@@ -15,7 +15,9 @@ const DISCORD_IDS = `SELECT id FROM messages WHERE external_source = 'discord'`;
  * Must run inside a transaction. Returns the number of deleted messages.
  */
 export function purgeDiscordMessages(sql: SqlExecutor, now: number): number {
-  sql.exec(`CREATE TABLE IF NOT EXISTS data_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`);
+  sql.exec(
+    `CREATE TABLE IF NOT EXISTS data_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`,
+  );
   const applied = [...sql.exec(`SELECT name FROM data_migrations WHERE name = ?`, MIGRATION_NAME)];
   if (applied.length > 0) return 0;
 

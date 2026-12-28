@@ -23,11 +23,15 @@ const DEFAULT_CHANNEL_WINDOW_MS = 60_000;
  * Must run inside a transaction. Returns the number of hidden channels.
  */
 export function hideDiscordChannels(sql: SqlExecutor, now: number): number {
-  sql.exec(`CREATE TABLE IF NOT EXISTS data_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`);
+  sql.exec(
+    `CREATE TABLE IF NOT EXISTS data_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)`,
+  );
   const applied = [...sql.exec(`SELECT name FROM data_migrations WHERE name = ?`, MIGRATION_NAME)];
   if (applied.length > 0) return 0;
 
-  const [meta] = [...sql.exec(`SELECT created_at FROM group_meta LIMIT 1`)] as { created_at: number }[];
+  const [meta] = [...sql.exec(`SELECT created_at FROM group_meta LIMIT 1`)] as {
+    created_at: number;
+  }[];
   const defaultsUntil = (meta?.created_at ?? 0) + DEFAULT_CHANNEL_WINDOW_MS;
 
   const hidden = [
