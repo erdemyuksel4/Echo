@@ -20,6 +20,7 @@ export * from './overlay';
 export * from './panels';
 export * from './groupPhoto';
 export * from './conversation';
+export * from './mentions';
 export * from './themes';
 export * from './customTheme';
 export * from './profile';

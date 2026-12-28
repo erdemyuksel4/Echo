@@ -100,3 +100,29 @@ describe('Markdown Sanitizer and Parser', () => {
     }
   });
 });
+
+describe('code blocks and underline', () => {
+  it('finds a code block in the middle of a line', () => {
+    expect(parseMarkdownTokens('bak ```js\nlet a = **1**;``` böyle')).toEqual([
+      { type: 'text', content: 'bak ' },
+      { type: 'codeblock', language: 'js', content: 'let a = **1**;' },
+      { type: 'text', content: ' böyle' },
+    ]);
+  });
+
+  it('formats what stands before a code block', () => {
+    expect(parseMarkdownTokens('**bak** ```x```').map((t) => t.type)).toEqual([
+      'bold',
+      'text',
+      'codeblock',
+    ]);
+  });
+
+  it('underlines text between two underscores', () => {
+    expect(parseMarkdownTokens('__altı çizili__ _yatık_')).toEqual([
+      { type: 'underline', content: 'altı çizili' },
+      { type: 'text', content: ' ' },
+      { type: 'italic', content: 'yatık' },
+    ]);
+  });
+});

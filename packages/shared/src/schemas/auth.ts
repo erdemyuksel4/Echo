@@ -22,6 +22,18 @@ export const UserProfileSchema = z.object({
 
 export type UserProfile = z.infer<typeof UserProfileSchema>;
 
+/** What the desktop app knows about the account stored on this computer. */
+export type IdentityState =
+  | { status: 'missing' }
+  /** There is an account file, but it cannot be read here. */
+  | { status: 'damaged' }
+  /** `isProtected` is false when the system offers no key store and the key is stored as is. */
+  | {
+      status: 'ready';
+      identity: UserProfile & { publicKeyHex: string };
+      isProtected: boolean;
+    };
+
 export const CreateGroupRequestSchema = z.preprocess(
   (val: unknown) => {
     if (typeof val === 'object' && val !== null) {

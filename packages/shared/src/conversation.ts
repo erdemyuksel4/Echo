@@ -27,3 +27,43 @@ export function firstUnreadId<T extends TimelineMessage>(
   const lastOwn = later.map(isOwn).lastIndexOf(true);
   return later[lastOwn + 1]?.id ?? null;
 }
+
+/** Ids of channel messages carry their time, so this is the order they were stored in. */
+export function byId(a: TimelineMessage, b: TimelineMessage): number {
+  if (a.id === b.id) return 0;
+  return a.id < b.id ? -1 : 1;
+}
+
+export function byTime(a: TimelineMessage, b: TimelineMessage): number {
+  return a.createdAt - b.createdAt || byId(a, b);
+}
+
+export interface MergedHistory<T> {
+  messages: T[];
+  /** Whether the server has messages before the first one here; undefined when still unknown. */
+  hasOlder?: boolean;
+}
+
+/**
+ * Puts a page of history (oldest first) into the messages already here. A page is complete from
+ * its first to its last message, so a message we have in between was deleted meanwhile.
+ */
+export function mergeHistory<T extends TimelineMessage>(
+  known: T[],
+  page: T[],
+  hasMore: boolean,
+  order: (a: T, b: T) => number,
+): MergedHistory<T> {
+  const first = page[0];
+  const last = page.at(-1);
+  if (!first || !last) return { messages: known, hasOlder: false };
+
+  const before = known.filter((m) => order(m, first) < 0);
+  const after = known.filter((m) => order(m, last) > 0);
+  // The page starts after everything we had: what lies in between is unknown, and would look as
+  // if nobody had written then. The older messages load again when scrolling up.
+  const isGap = hasMore && !known.some((m) => m.id === first.id);
+  const kept = isGap ? [] : before;
+  const messages = [...kept, ...page, ...after];
+  return kept.length === 0 ? { messages, hasOlder: hasMore } : { messages };
+}

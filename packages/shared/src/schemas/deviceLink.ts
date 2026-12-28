@@ -51,6 +51,10 @@ export const DeviceLinkApproveRequestSchema = z.object({
 });
 export type DeviceLinkApproveRequest = z.infer<typeof DeviceLinkApproveRequestSchema>;
 
+/** The account as it travels between two devices of the same person. */
+export const SealedIdentitySchema = DeviceLinkApproveRequestSchema.omit({ sessionId: true });
+export type SealedIdentity = z.infer<typeof SealedIdentitySchema>;
+
 // Cihaz A isteği reddettiğinde
 export const DeviceLinkRejectRequestSchema = z.object({
   sessionId: z.string(),

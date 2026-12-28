@@ -7,6 +7,7 @@ export type MarkdownToken =
   | { type: 'text'; content: string }
   | { type: 'bold'; content: string }
   | { type: 'italic'; content: string }
+  | { type: 'underline'; content: string }
   | { type: 'strike'; content: string }
   | { type: 'code'; content: string }
   | { type: 'codeblock'; language?: string; content: string }
@@ -55,27 +56,30 @@ export function parseMarkdownTokens(rawText: string): MarkdownToken[] {
   const tokens: MarkdownToken[] = [];
   let remaining = rawText;
 
-  // First extract codeblocks (triple backticks)
-  const codeBlockRegex = /^```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/;
+  const codeBlockRegex = /```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/;
   // Inline tokens regex (with unicode \p{L} support for mentions)
   const inlineRegex =
     /(`([^`]+)`)|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(__([^_]+)__)|(_([^_]+)_)|(~~([^~]+)~~)|(\|\|([^|]+)\|\|)|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|((https?:\/\/[^\s]+))|(@([\p{L}\p{N}_-]+))/u;
 
   while (remaining.length > 0) {
-    // Check codeblock at current start
+    // Search for next inline pattern
+    const match = remaining.match(inlineRegex);
+
+    // A code block may start anywhere; nothing inside it is formatted
     const cbMatch = remaining.match(codeBlockRegex);
-    if (cbMatch && cbMatch.index === 0) {
+    if (cbMatch?.index !== undefined && cbMatch.index <= (match?.index ?? Infinity)) {
+      if (cbMatch.index > 0) {
+        tokens.push({ type: 'text', content: remaining.slice(0, cbMatch.index) });
+      }
       tokens.push({
         type: 'codeblock',
         language: cbMatch[1] || undefined,
         content: cbMatch[2] ?? '',
       });
-      remaining = remaining.slice(cbMatch[0].length);
+      remaining = remaining.slice(cbMatch.index + cbMatch[0].length);
       continue;
     }
 
-    // Search for next inline pattern
-    const match = remaining.match(inlineRegex);
     if (!match || match.index === undefined) {
       tokens.push({ type: 'text', content: remaining });
       break;
@@ -91,9 +95,11 @@ export function parseMarkdownTokens(rawText: string): MarkdownToken[] {
       tokens.push({ type: 'code', content: match[2] ?? '' });
     } else if (matchedStr.startsWith('**') && matchedStr.endsWith('**')) {
       tokens.push({ type: 'bold', content: match[4] ?? '' });
+    } else if (matchedStr.startsWith('__') && matchedStr.endsWith('__')) {
+      tokens.push({ type: 'underline', content: match[8] ?? '' });
     } else if (
       (matchedStr.startsWith('*') && matchedStr.endsWith('*')) ||
-      (matchedStr.startsWith('_') && matchedStr.endsWith('_') && !matchedStr.startsWith('__'))
+      (matchedStr.startsWith('_') && matchedStr.endsWith('_'))
     ) {
       tokens.push({ type: 'italic', content: match[6] ?? match[10] ?? '' });
     } else if (matchedStr.startsWith('~~') && matchedStr.endsWith('~~')) {
@@ -143,6 +149,8 @@ export function renderSafeHtml(rawText: string): string {
           return `<strong>${escapeHtml(t.content)}</strong>`;
         case 'italic':
           return `<em>${escapeHtml(t.content)}</em>`;
+        case 'underline':
+          return `<u>${escapeHtml(t.content)}</u>`;
         case 'strike':
           return `<del>${escapeHtml(t.content)}</del>`;
         case 'code':
