@@ -102,6 +102,7 @@ export interface EchoApi {
     /** The combination that transmits while held, or null when none is needed. */
     setPushToTalk: (combo: string | null) => Promise<void>;
     onPushToTalk: (cb: (isHeld: boolean) => void) => () => void;
+    onPushToMute: (cb: (isHeld: boolean) => void) => () => void;
     setIntroSeen: () => Promise<void>;
   };
   edit: {
@@ -313,6 +314,13 @@ const echoApi: EchoApi = {
       ipcRenderer.on('overlay:pushToTalk', handler);
       return () => {
         ipcRenderer.removeListener('overlay:pushToTalk', handler);
+      };
+    },
+    onPushToMute: (cb) => {
+      const handler = (_event: Electron.IpcRendererEvent, isHeld: boolean): void => cb(isHeld);
+      ipcRenderer.on('overlay:pushToMute', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:pushToMute', handler);
       };
     },
     setIntroSeen: () => ipcRenderer.invoke('overlay:setIntroSeen'),

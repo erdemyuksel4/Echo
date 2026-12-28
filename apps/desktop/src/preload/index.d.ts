@@ -100,6 +100,7 @@ export interface EchoApi {
     /** The combination that transmits while held, or null when none is needed. */
     setPushToTalk: (combo: string | null) => Promise<void>;
     onPushToTalk: (cb: (isHeld: boolean) => void) => () => void;
+    onPushToMute: (cb: (isHeld: boolean) => void) => () => void;
     setIntroSeen: () => Promise<void>;
   };
   edit: {

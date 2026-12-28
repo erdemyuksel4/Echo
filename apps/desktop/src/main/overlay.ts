@@ -241,6 +241,8 @@ export class OverlayController {
     this.unavailableShortcuts = SHORTCUT_ACTIONS.filter((action) => {
       const binding = this.settings.shortcuts[action];
       if (!binding || this.keys.isAvailable) return false;
+      // Windows reports only the press of a reserved key, so nothing would end the silence.
+      if (action === 'pushToMute') return true;
       const accelerator = reservableHotkey(binding.combo);
       return !accelerator || !this.register(accelerator, () => this.startActions([action]));
     });
@@ -267,12 +269,14 @@ export class OverlayController {
       // The page knows whether somebody is typing, where the key must only write.
       if (id === 'open') this.send('overlay:openKey', null);
       else if (id === 'talk') this.send('overlay:pushToTalk', true);
+      else if (id === 'pushToMute') this.send('overlay:pushToMute', true);
       else this.send('overlay:shortcut', id);
     }
   }
 
   private endActions(ids: KeyId[]): void {
     if (ids.includes('talk')) this.send('overlay:pushToTalk', false);
+    if (ids.includes('pushToMute')) this.send('overlay:pushToMute', false);
   }
 
   private register(hotkey: string, onPress: () => void): boolean {

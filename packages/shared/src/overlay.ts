@@ -66,7 +66,17 @@ export function isReservedCombo(combo: string): boolean {
 }
 
 /** What a person can put on a key of their own choice. Nothing is assigned at first. */
-export const SHORTCUT_ACTIONS = ['mute', 'deafen', 'camera', 'leave'] as const;
+export const SHORTCUT_ACTIONS = [
+  'mute',
+  'pushToMute',
+  'deafen',
+  'inputMode',
+  'camera',
+  'joinVoice',
+  'leave',
+  'back',
+  'forward',
+] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 export type ShortcutKeys = Record<ShortcutAction, KeyBinding | null>;
 export const ShortcutActionSchema = z.enum(SHORTCUT_ACTIONS);
@@ -133,7 +143,18 @@ const ShortcutKeySchema = z
   )
   .catch(null);
 
-const NO_SHORTCUTS: ShortcutKeys = { mute: null, deafen: null, camera: null, leave: null };
+const ShortcutKeysSchema = z.object({
+  mute: ShortcutKeySchema,
+  pushToMute: ShortcutKeySchema,
+  deafen: ShortcutKeySchema,
+  inputMode: ShortcutKeySchema,
+  camera: ShortcutKeySchema,
+  joinVoice: ShortcutKeySchema,
+  leave: ShortcutKeySchema,
+  back: ShortcutKeySchema,
+  forward: ShortcutKeySchema,
+});
+export const NO_SHORTCUTS: ShortcutKeys = ShortcutKeysSchema.parse({});
 
 const PanelPlaceSchema = RectSchema.nullable().catch(null);
 const PanelPlacesSchema = z.object({
@@ -157,14 +178,7 @@ export const OverlaySettingsSchema = z.object({
   openKey: KeyBindingSchema.refine(({ combo }) => !isReservedCombo(combo))
     .nullable()
     .catch(null),
-  shortcuts: z
-    .object({
-      mute: ShortcutKeySchema,
-      deafen: ShortcutKeySchema,
-      camera: ShortcutKeySchema,
-      leave: ShortcutKeySchema,
-    })
-    .catch(NO_SHORTCUTS),
+  shortcuts: ShortcutKeysSchema.catch(NO_SHORTCUTS),
   placement: OverlayPlacementSchema.catch(DEFAULT_OVERLAY_PLACEMENT),
   displayId: z.number().nullable().catch(null),
   introSeen: z.boolean().catch(false),

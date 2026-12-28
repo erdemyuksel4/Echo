@@ -6,7 +6,9 @@ import { useDmStore } from '../stores/useDmStore';
 import { clearMessagePopups } from '../stores/useMessagePopupStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { attachPanel, openPanelMenu } from './panelWindows';
-import { runOpenKey, runShortcut } from './shortcuts';
+import { trackVoiceChannel } from './lastVoiceChannel';
+import { trackNavigation } from './navigation';
+import { runOpenKey, runPushToMute, runShortcut } from './shortcuts';
 import { handleViewKey, trackSelection } from './views';
 
 const PAINT_TIMEOUT_MS = 80;
@@ -75,7 +77,8 @@ export function startOverlay(): () => void {
   const stopOpenKey = overlay.onOpenKey(runOpenKey);
   const stopDocking = window.echoApi.panel.onDock(attachPanel);
   const stopPanelMenu = window.echoApi.panel.onMenu(openPanelMenu);
-  const stopTracking = trackSelection();
+  const stopPushToMute = overlay.onPushToMute(runPushToMute);
+  const stopTracking = [trackSelection(), trackNavigation(), trackVoiceChannel()];
   void overlay.getState().then(applyState);
   window.addEventListener('keydown', handleKeyDown);
   return () => {
@@ -85,7 +88,8 @@ export function startOverlay(): () => void {
     stopOpenKey();
     stopDocking();
     stopPanelMenu();
-    stopTracking();
+    stopPushToMute();
+    stopTracking.forEach((stop) => stop());
     window.removeEventListener('keydown', handleKeyDown);
   };
 }

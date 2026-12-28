@@ -108,6 +108,7 @@ class WebRTCVoiceService {
   /** Whose client plays the music we are connected to. */
   private botHostId: string | null = null;
   /** Changes on every join and leave, so an unfinished join can tell it was superseded. */
+  private isPushMuted = false;
   private joinAttempt = 0;
   /** The server has put us in the channel and told us who else is there. */
   private isJoinConfirmed = false;
@@ -319,6 +320,7 @@ class WebRTCVoiceService {
     // Immediately null out channel ID so no incoming tracks/signals can be processed or played
     this.currentChannelId = null;
     this.currentGroupId = null;
+    this.isPushMuted = false;
 
     if (exitingChannelId) {
       // Only the others hear it; we have left.
@@ -1171,6 +1173,7 @@ class WebRTCVoiceService {
   updateAudioTrackState(): void {
     const store = useVoiceStore.getState();
     const isMuted =
+      this.isPushMuted ||
       store.audioState === UserAudioState.MUTED ||
       store.audioState === UserAudioState.DEAFENED ||
       store.isMuted ||
@@ -1203,9 +1206,16 @@ class WebRTCVoiceService {
     store.setPttActive(active);
     this.updateAudioTrackState();
 
-    if (store.inputMode === 'ptt' && !store.isMuted && !store.isDeafened) {
+    if (store.inputMode === 'ptt' && !this.isPushMuted && !store.isMuted && !store.isDeafened) {
       this.setLocalSpeaking(active);
     }
+  }
+
+  /** Silences the microphone as long as a key is held, without changing the mute button. */
+  setPushMuted(isHeld: boolean): void {
+    if (this.isPushMuted === isHeld) return;
+    this.isPushMuted = isHeld;
+    this.updateAudioTrackState();
   }
 
   setInputMode(mode: 'vad' | 'ptt'): void {
@@ -1310,7 +1320,10 @@ class WebRTCVoiceService {
 
         const store = useVoiceStore.getState();
         const canTransmit =
-          !store.isMuted && !store.isDeafened && (store.inputMode === 'vad' || store.isPttActive);
+          !this.isPushMuted &&
+          !store.isMuted &&
+          !store.isDeafened &&
+          (store.inputMode === 'vad' || store.isPttActive);
 
         this.analyser.getFloatTimeDomainData(buffer);
 

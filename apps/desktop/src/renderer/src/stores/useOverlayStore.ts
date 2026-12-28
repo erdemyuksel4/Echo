@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_OVERLAY_PLACEMENT, type OverlayState } from '@echo/shared';
+import {
+  DEFAULT_OVERLAY_HOTKEY,
+  DEFAULT_OVERLAY_PLACEMENT,
+  NO_SHORTCUTS,
+  type OverlayState,
+} from '@echo/shared';
 
 export type SettingsTab =
   | 'profile'
@@ -26,7 +31,7 @@ export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   hotkey: DEFAULT_OVERLAY_HOTKEY,
   openKey: null,
   hotkeyRegistered: true,
-  shortcuts: { mute: null, deafen: null, camera: null, leave: null },
+  shortcuts: NO_SHORTCUTS,
   unavailableShortcuts: [],
   hasKeyHelper: false,
   placement: DEFAULT_OVERLAY_PLACEMENT,

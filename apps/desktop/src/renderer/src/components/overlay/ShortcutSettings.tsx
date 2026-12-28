@@ -1,5 +1,17 @@
 import React from 'react';
-import { Headphones, Mic, PhoneOff, PictureInPicture2, Video, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Headphones,
+  Mic,
+  MicOff,
+  Phone,
+  PhoneOff,
+  PictureInPicture2,
+  ToggleLeft,
+  Video,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   comboToAccelerator,
   SHORTCUT_ACTIONS,
@@ -13,15 +25,22 @@ import { HotkeyRow } from './HotkeyRow';
 
 const ROWS: Record<ShortcutAction, { label: string; icon: LucideIcon }> = {
   mute: { label: 'Mikrofonu kapat / aç', icon: Mic },
+  pushToMute: { label: 'Basılı tutunca mikrofonu sustur', icon: MicOff },
   deafen: { label: 'Kulaklığı kapat / aç', icon: Headphones },
+  inputMode: { label: 'Bas-konuş / ses algılama geçişi', icon: ToggleLeft },
   camera: { label: 'Kamerayı aç / kapat', icon: Video },
+  joinVoice: { label: 'Son ses kanalına gir', icon: Phone },
   leave: { label: 'Ses kanalından ayrıl', icon: PhoneOff },
+  back: { label: 'Önceki sohbete dön', icon: ArrowLeft },
+  forward: { label: 'Sonraki sohbete geç', icon: ArrowRight },
 };
 
 export const ShortcutSettings: React.FC = () => {
   const { hotkey, openKey, hotkeyRegistered, shortcuts, unavailableShortcuts, hasKeyHelper } =
     useOverlayStore();
   const { overlay } = window.echoApi;
+  // Only the key helper notices when a key is let go.
+  const actions = SHORTCUT_ACTIONS.filter((a) => a !== 'pushToMute' || hasKeyHelper);
 
   const assign = async (
     binding: KeyBinding,
@@ -47,7 +66,7 @@ export const ShortcutSettings: React.FC = () => {
           problem={hotkeyRegistered ? undefined : 'taken'}
           onAssign={(binding) => assign(binding, overlay.setOpenKey)}
         />
-        {SHORTCUT_ACTIONS.map((action) => (
+        {actions.map((action) => (
           <HotkeyRow
             key={action}
             {...ROWS[action]}
@@ -68,7 +87,8 @@ export const ShortcutSettings: React.FC = () => {
       </p>
       <p className="px-1 text-xs text-fg-mute">
         Tuşlar oyundayken de çalışır: bir kez basınca kapatır, tekrar basınca açar. Mikrofon,
-        kulaklık ve kamera için bir ses kanalında olman gerekir. Echo’da yazı yazarken, yazı yazan
+        kulaklık ve kamera için bir ses kanalında olman, sohbetler arasında gezmek için Echo’nun
+        açık olması gerekir. Bas-konuş tuşu Ses bölümünde seçilir. Echo’da yazı yazarken, yazı yazan
         tuşlar kısayolu çalıştırmaz.
       </p>
       <p className="px-1 text-xs text-fg-mute">

@@ -5,6 +5,7 @@ import {
   DEFAULT_OVERLAY_PLACEMENT,
   createPressFilter,
   isComboInUse,
+  NO_SHORTCUTS,
   isReservedCombo,
   normalizeOverlayHotkey,
   OverlaySettingsSchema,
@@ -75,7 +76,7 @@ describe('overlay settings', () => {
     ).toEqual({
       hotkey: DEFAULT_OVERLAY_HOTKEY,
       openKey: null,
-      shortcuts: { mute: null, deafen: null, camera: null, leave: null },
+      shortcuts: NO_SHORTCUTS,
       placement: DEFAULT_OVERLAY_PLACEMENT,
       displayId: null,
       introSeen: true,
@@ -98,10 +99,9 @@ describe('shortcuts', () => {
 
   it('start unassigned, drop only a damaged key and keep those of older versions', () => {
     expect(settings.shortcuts).toEqual({
+      ...NO_SHORTCUTS,
       mute: minus,
-      deafen: null,
       camera: { combo: 'Alt+KeyC', label: 'Alt+C' },
-      leave: null,
     });
   });
 
