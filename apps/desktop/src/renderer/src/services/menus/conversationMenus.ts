@@ -47,7 +47,7 @@ export function textChannelItems(channel: Channel, canManage: boolean): MenuItem
   ];
 }
 
-export function directMessageItems(peerId: string): MenuItems {
+export function directMessageItems(peerId: string, peerName: string): MenuItems {
   const { threads, clearUnread } = useDmStore.getState();
   return [
     {
@@ -57,6 +57,13 @@ export function directMessageItems(peerId: string): MenuItems {
       onSelect: () => clearUnread(peerId),
     },
     ...muteItem(peerId),
+    { type: 'separator' },
+    {
+      label: 'Sohbeti sil',
+      icon: Trash2,
+      isDanger: true,
+      onSelect: () => openDialog({ type: 'deleteConversation', peerId, peerName }),
+    },
   ];
 }
 

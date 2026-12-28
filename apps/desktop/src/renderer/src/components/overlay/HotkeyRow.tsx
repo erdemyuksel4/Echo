@@ -1,66 +1,57 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
-import { hotkeyFromKeyEvent, type HotkeyResult } from '@echo/shared';
+import { comboTypesText, type HotkeyResult, type KeyBinding } from '@echo/shared';
+import { useKeyRecorder } from '../../hooks/useKeyRecorder';
 
-const MODIFIER_CODES = /^(Control|Alt|Shift|Meta)(Left|Right)$/;
-
-const ERRORS: Record<Exclude<HotkeyResult, 'ok'>, (hotkey: string) => string> = {
-  invalid: () => 'Bu tuş kullanılamaz. Ctrl veya Alt ile bir harf, ya da bir F tuşu seç.',
-  duplicate: (hotkey) => `${hotkey} Echo'da zaten başka bir işe atanmış.`,
-  taken: (hotkey) => `${hotkey} başka bir program tarafından kullanılıyor.`,
+const ERRORS: Record<Exclude<HotkeyResult, 'ok'>, (label: string) => string> = {
+  invalid: () => 'Bu tuş kullanılamaz. Başka bir tuş dene.',
+  duplicate: (label) => `${label} Echo'da zaten başka bir işe atanmış.`,
+  taken: (label) => `${label} başka bir program tarafından kullanılıyor.`,
+  unsupported: () =>
+    "Echo'nun tuş programı çalışmıyor. Şimdilik Ctrl veya Alt ile bir harf ya da bir F tuşu seç.",
 };
 
 interface Props {
   icon: LucideIcon;
   label: string;
-  hotkey: string | null;
-  /** False when another program took the hotkey before Echo could. */
-  isRegistered: boolean;
-  onAssign: (hotkey: string) => Promise<HotkeyResult>;
+  /** What is assigned now, as shown on the button. */
+  keyLabel: string | null;
+  combo?: string;
+  /** Why the assigned key does not work, if it does not. */
+  problem?: 'taken' | 'unsupported';
+  onAssign: (binding: KeyBinding) => Promise<HotkeyResult>;
   onClear?: () => void;
 }
 
 export const HotkeyRow: React.FC<Props> = ({
   icon: Icon,
   label,
-  hotkey,
-  isRegistered,
+  keyLabel,
+  combo,
+  problem,
   onAssign,
   onClear,
 }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (!isRecording) return;
-    // A key that is already assigned would otherwise run its action instead of arriving here.
-    void window.echoApi.overlay.suspendHotkeys(true);
-    const handleKeyDown = (e: KeyboardEvent): void => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (e.key !== 'Escape' && MODIFIER_CODES.test(e.code)) return;
+  useKeyRecorder(
+    isRecording,
+    (binding) => {
       setIsRecording(false);
-      if (e.key === 'Escape') return;
-
-      const next = hotkeyFromKeyEvent(e);
-      if (!next) {
+      if (!binding) {
         setError(ERRORS.invalid(''));
         return;
       }
-      void onAssign(next).then((result) => setError(result === 'ok' ? '' : ERRORS[result](next)));
-    };
-    const cancel = (): void => setIsRecording(false);
-    window.addEventListener('keydown', handleKeyDown, true);
-    window.addEventListener('blur', cancel);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown, true);
-      window.removeEventListener('blur', cancel);
-      void window.echoApi.overlay.suspendHotkeys(false);
-    };
-    // The handler of the moment recording started is enough; it lasts for one key press.
-  }, [isRecording]);
+      void onAssign(binding).then((result) =>
+        setError(result === 'ok' ? '' : ERRORS[result](binding.label)),
+      );
+    },
+    () => setIsRecording(false),
+  );
 
-  const message = error || (hotkey && !isRegistered ? ERRORS.taken(hotkey) : '');
+  const message = error || (keyLabel && problem ? ERRORS[problem](keyLabel) : '');
+  const alsoTypes = !message && combo !== undefined && comboTypesText(combo);
   return (
     <div className="px-4 py-2.5">
       <div className="flex items-center gap-3">
@@ -68,21 +59,21 @@ export const HotkeyRow: React.FC<Props> = ({
         <span className="min-w-0 flex-1 text-sm font-semibold text-white">{label}</span>
         <button
           type="button"
-          aria-label={`${label}: ${hotkey ?? 'tuş atanmamış'}. Değiştir`}
+          aria-label={`${label}: ${keyLabel ?? 'tuş atanmamış'}. Değiştir`}
           className={isRecording ? 'pill-primary' : 'pill bg-raised text-white hover:bg-raised-hi'}
           onClick={() => {
             setError('');
             setIsRecording(!isRecording);
           }}
         >
-          {isRecording ? 'Tuşlara bas…' : (hotkey ?? 'Tuş ata')}
+          {isRecording ? 'Tuşa bas…' : (keyLabel ?? 'Tuş ata')}
         </button>
         {onClear && (
           <button
             type="button"
             title="Tuşu kaldır"
             aria-label={`${label}: tuşu kaldır`}
-            className={`icon-button ${hotkey ? '' : 'invisible'}`}
+            className={`icon-button ${keyLabel ? '' : 'invisible'}`}
             onClick={() => {
               setError('');
               onClear();
@@ -92,8 +83,9 @@ export const HotkeyRow: React.FC<Props> = ({
           </button>
         )}
       </div>
-      <p aria-live="polite" className="text-xs text-rose-400">
-        {message}
+      <p aria-live="polite" className={`text-xs ${message ? 'text-rose-400' : 'text-amber-300'}`}>
+        {message ||
+          (alsoTypes && `${keyLabel} yazı da yazar: başka programda yazarken de çalışır.`)}
       </p>
     </div>
   );

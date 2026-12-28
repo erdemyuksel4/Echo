@@ -4,16 +4,13 @@ import {
   DEFAULT_OVERLAY_HOTKEY,
   DEFAULT_OVERLAY_PLACEMENT,
   createPressFilter,
-  hotkeyFromKeyEvent,
-  isHotkeyInUse,
+  isComboInUse,
   normalizeOverlayHotkey,
   OverlaySettingsSchema,
   parseOverlaySettings,
   OverlayWidgetSizeSchema,
   placementFromDrop,
 } from '../overlay';
-
-const keys = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
 
 describe('overlay hotkey', () => {
   it('accepts the default and orders modifiers', () => {
@@ -35,14 +32,6 @@ describe('overlay hotkey', () => {
     '',
   ])('rejects %j', (value) => {
     expect(normalizeOverlayHotkey(value)).toBeNull();
-  });
-
-  it('reads key events by physical key', () => {
-    expect(hotkeyFromKeyEvent({ ...keys, altKey: true, code: 'KeyE' })).toBe('Alt+E');
-    expect(hotkeyFromKeyEvent({ ...keys, ctrlKey: true, code: 'Digit1' })).toBe('Ctrl+1');
-    expect(hotkeyFromKeyEvent({ ...keys, altKey: true, code: 'ArrowUp' })).toBe('Alt+Up');
-    expect(hotkeyFromKeyEvent({ ...keys, altKey: true, code: 'AltLeft' })).toBeNull();
-    expect(hotkeyFromKeyEvent({ ...keys, code: 'KeyE' })).toBeNull();
   });
 });
 
@@ -99,12 +88,18 @@ describe('overlay settings', () => {
 });
 
 describe('shortcuts', () => {
+  const minus = { combo: 'Equal', label: '-' };
   const settings = OverlaySettingsSchema.parse({
-    shortcuts: { mute: 'F9', deafen: 'M', camera: 'Alt+C' },
+    shortcuts: { mute: minus, deafen: { combo: 'Nope', label: 'x' }, camera: 'Alt+C' },
   });
 
-  it('start unassigned and drop only the damaged key', () => {
-    expect(settings.shortcuts).toEqual({ mute: 'F9', deafen: null, camera: 'Alt+C', leave: null });
+  it('start unassigned, drop only a damaged key and keep those of older versions', () => {
+    expect(settings.shortcuts).toEqual({
+      mute: minus,
+      deafen: null,
+      camera: { combo: 'Alt+KeyC', label: 'Alt+C' },
+      leave: null,
+    });
   });
 
   it('act once while the key is held', () => {
@@ -114,13 +109,13 @@ describe('shortcuts', () => {
   });
 
   it('finds keys Echo already uses', () => {
-    expect(isHotkeyInUse('F9', settings, 'deafen')).toBe(true);
-    expect(isHotkeyInUse('F9', settings, 'open')).toBe(true);
-    expect(isHotkeyInUse('Alt+E', settings, 'mute')).toBe(true);
-    expect(isHotkeyInUse('Alt+1', settings, 'mute')).toBe(true);
-    expect(isHotkeyInUse('F9', settings, 'mute')).toBe(false);
-    expect(isHotkeyInUse('Alt+E', settings, 'open')).toBe(false);
-    expect(isHotkeyInUse('F10', settings, 'mute')).toBe(false);
+    expect(isComboInUse('Equal', settings, 'deafen')).toBe(true);
+    expect(isComboInUse('Equal', settings, 'open')).toBe(true);
+    expect(isComboInUse('Alt+KeyE', settings, 'mute')).toBe(true);
+    expect(isComboInUse('Alt+Digit1', settings, 'mute')).toBe(true);
+    expect(isComboInUse('Equal', settings, 'mute')).toBe(false);
+    expect(isComboInUse('Alt+KeyE', settings, 'open')).toBe(false);
+    expect(isComboInUse('F10', settings, 'mute')).toBe(false);
   });
 });
 

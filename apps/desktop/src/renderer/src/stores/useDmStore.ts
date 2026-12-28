@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { isMuted } from './useMuteStore';
 import { isConversationVisible } from './useChatWindowStore';
 import type { DmThread, DmMessage } from '@echo/shared';
+import { without } from '../services/records';
 import { soundService } from '../services/sound';
 
 export interface ActivePeer {
@@ -13,11 +14,14 @@ export interface ActivePeer {
 interface DmState {
   threads: DmThread[];
   messages: Record<string, DmMessage[]>; // peerId -> DmMessage[]
+  /** The server's list has arrived, so somebody missing from it is not a friend. */
+  hasLoadedThreads: boolean;
   activePeer: ActivePeer | null;
   hasMoreHistory: Record<string, boolean>;
   historyVersions: Record<string, number>; // peerId -> number of history answers received
 
   setThreads: (threads: DmThread[]) => void;
+  removeThread: (peerId: string) => void;
   setActivePeer: (peer: ActivePeer | null) => void;
   addMessage: (msg: DmMessage, myUserId: string) => void;
   mergeHistory: (peerId: string, msgs: DmMessage[], hasMore: boolean) => void;
@@ -27,12 +31,21 @@ interface DmState {
 
 export const useDmStore = create<DmState>((set) => ({
   threads: [],
+  hasLoadedThreads: false,
   messages: {},
   activePeer: null,
   hasMoreHistory: {},
   historyVersions: {},
 
-  setThreads: (threads) => set({ threads }),
+  setThreads: (threads) => set({ threads, hasLoadedThreads: true }),
+
+  removeThread: (peerId) =>
+    set((state) => ({
+      threads: state.threads.filter((t) => t.peerId !== peerId),
+      messages: without(state.messages, peerId),
+      hasMoreHistory: without(state.hasMoreHistory, peerId),
+      activePeer: state.activePeer?.peerId === peerId ? null : state.activePeer,
+    })),
 
   setActivePeer: (peer) =>
     set((state) => {

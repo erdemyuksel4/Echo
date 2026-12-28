@@ -2,7 +2,7 @@ import React from 'react';
 import { Settings } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
-import { openUserMenu } from '../services/menus/userMenu';
+import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
 
 export const UserCard: React.FC = () => {
@@ -15,16 +15,25 @@ export const UserCard: React.FC = () => {
       className="panel flex shrink-0 items-center gap-3 p-3"
       onContextMenu={(e) => openUserMenu(e, identity)}
     >
-      <Avatar
-        id={identity.userId}
-        name={identity.displayName}
-        color={identity.avatarColor}
-        size={38}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold text-white">{identity.displayName}</div>
-        <div className="text-xs text-emerald-400">Çevrimiçi</div>
-      </div>
+      <button
+        type="button"
+        aria-label="Profilini göster"
+        onClick={(e) => openProfile(e, identity)}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left"
+      >
+        <Avatar
+          id={identity.userId}
+          name={identity.displayName}
+          color={identity.avatarColor}
+          size={38}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold text-white">
+            {identity.displayName}
+          </span>
+          <span className="block text-xs text-emerald-400">Çevrimiçi</span>
+        </span>
+      </button>
       <button
         type="button"
         className="icon-button"

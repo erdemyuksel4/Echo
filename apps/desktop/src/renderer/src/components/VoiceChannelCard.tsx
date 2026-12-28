@@ -9,7 +9,7 @@ import { useVoiceStore } from '../stores/useVoiceStore';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
 import { voiceChannelItems } from '../services/menus/voiceMenus';
-import { openUserMenu } from '../services/menus/userMenu';
+import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { openVoiceChannel } from '../services/views';
 import { openMenu } from '../stores/useMenuStore';
 
@@ -74,23 +74,18 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
         <div className="space-y-0.5 pt-1">
           {participants.map((p) => {
             const isLocal = p.userId === identity?.userId;
-            const pAudioState = isLocal
-              ? audioState
-              : computeAudioState({ muted: p.muted, deafened: p.deafened, speaking: p.speaking });
+            const pAudioState = isLocal && !p.playingSound ? audioState : computeAudioState(p);
             const speaking = pAudioState === UserAudioState.SPEAKING;
             const muted = pAudioState === UserAudioState.MUTED;
             const deafened = pAudioState === UserAudioState.DEAFENED;
 
+            const { userId, displayName } = p;
+            const user = { userId, displayName, avatarColor: colorFor(userId) };
             return (
               <div
                 key={p.userId}
-                onContextMenu={(e) =>
-                  openUserMenu(e, {
-                    userId: p.userId,
-                    displayName: p.displayName,
-                    avatarColor: colorFor(p.userId),
-                  })
-                }
+                onClick={(e) => openProfile(e, user)}
+                onContextMenu={(e) => openUserMenu(e, user)}
                 className="flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 text-xs text-fg-soft transition-colors hover:bg-raised"
               >
                 <Avatar

@@ -9,6 +9,7 @@ interface AuthState {
   loadIdentity: () => Promise<void>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<void>;
   importTransferredIdentity: (data: TransferredIdentity) => Promise<void>;
+  rename: (displayName: string) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>((set) => ({
@@ -33,6 +34,12 @@ export const useAuthStore = create<AuthState>((set) => ({
     if (!window.echoApi?.createIdentity) throw new Error('echoApi unavailable');
     const newId = await window.echoApi.createIdentity(displayName, avatarColor);
     set({ identity: newId });
+  },
+
+  rename: async (displayName) => {
+    const identity = await window.echoApi.renameIdentity(displayName);
+    if (!identity) throw new Error('Name could not be saved');
+    set({ identity });
   },
 
   importTransferredIdentity: async (data: TransferredIdentity) => {

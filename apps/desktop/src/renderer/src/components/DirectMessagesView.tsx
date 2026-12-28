@@ -24,7 +24,9 @@ const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
 
   return (
     <div
-      onContextMenu={(e) => openMenu(e, thread.peerName, directMessageItems(thread.peerId))}
+      onContextMenu={(e) =>
+        openMenu(e, thread.peerName, directMessageItems(thread.peerId, thread.peerName))
+      }
       className="flex items-center rounded-2xl bg-card transition-colors hover:bg-raised"
     >
       <button

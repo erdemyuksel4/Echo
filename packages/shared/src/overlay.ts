@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { acceleratorToCombo, KeyBindingSchema, type KeyBinding } from './keyBinding';
 import type { PanelId } from './panels';
 
 /** What the overlay window is currently showing. */
@@ -49,11 +50,14 @@ export function normalizeOverlayHotkey(input: string): string | null {
 /** What a person can put on a key of their own choice. Nothing is assigned at first. */
 export const SHORTCUT_ACTIONS = ['mute', 'deafen', 'camera', 'leave'] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
-export type ShortcutKeys = Record<ShortcutAction, string | null>;
+export type ShortcutKeys = Record<ShortcutAction, KeyBinding | null>;
 export const ShortcutActionSchema = z.enum(SHORTCUT_ACTIONS);
 
-/** `duplicate`: Echo already uses the key. `taken`: another program owns it. */
-export type HotkeyResult = 'ok' | 'invalid' | 'duplicate' | 'taken';
+/**
+ * `duplicate`: Echo already uses the key. `taken`: another program owns it. `unsupported`: it
+ * only works with the key helper, which does not run.
+ */
+export type HotkeyResult = 'ok' | 'invalid' | 'duplicate' | 'taken' | 'unsupported';
 
 /** Windows repeats a held key after 250 to 500 ms by default, then about every 33 ms. */
 const KEY_REPEAT_GAP_MS = 600;
@@ -68,38 +72,18 @@ export function createPressFilter(): (now: number) => boolean {
   };
 }
 
-/** Alt+1, 2 and 3 switch views while the panels are open; a global key would swallow them. */
-const VIEW_HOTKEYS = ['Alt+1', 'Alt+2', 'Alt+3'];
+/** Alt+1, 2 and 3 switch views while the panels are open. */
+const VIEW_COMBOS = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3'];
 
-/** True when the hotkey already does something else in Echo. */
-export function isHotkeyInUse(
-  hotkey: string,
+/** True when the combination already does something else in Echo. */
+export function isComboInUse(
+  combo: string,
   settings: Pick<OverlaySettings, 'hotkey' | 'shortcuts'>,
   target: ShortcutAction | 'open',
 ): boolean {
-  if (VIEW_HOTKEYS.includes(hotkey)) return true;
-  if (target !== 'open' && settings.hotkey === hotkey) return true;
-  return SHORTCUT_ACTIONS.some((a) => a !== target && settings.shortcuts[a] === hotkey);
-}
-
-export interface HotkeyEventLike {
-  code: string;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-  metaKey: boolean;
-}
-
-/** Converts a keydown event to a hotkey; null while only modifiers are held or if unusable. */
-export function hotkeyFromKeyEvent(event: HotkeyEventLike): string | null {
-  const key = event.code.replace(/^(Key|Digit|Arrow)/, '');
-  const modifiers = [
-    event.ctrlKey && 'Ctrl',
-    event.altKey && 'Alt',
-    event.shiftKey && 'Shift',
-    event.metaKey && 'Super',
-  ].filter(Boolean);
-  return normalizeOverlayHotkey([...modifiers, key].join('+'));
+  if (VIEW_COMBOS.includes(combo)) return true;
+  if (target !== 'open' && acceleratorToCombo(settings.hotkey) === combo) return true;
+  return SHORTCUT_ACTIONS.some((a) => a !== target && settings.shortcuts[a]?.combo === combo);
 }
 
 export const OverlayPlacementSchema = z.object({
@@ -118,10 +102,13 @@ export const OverlayWidgetSizeSchema = z.object({
 });
 export type OverlayWidgetSize = z.infer<typeof OverlayWidgetSizeSchema>;
 
+/** Up to v0.1.79 a shortcut was stored as text such as "Ctrl+M". */
 const ShortcutKeySchema = z
-  .string()
-  .refine((value) => normalizeOverlayHotkey(value) === value)
-  .nullable()
+  .preprocess(
+    (value) =>
+      typeof value === 'string' ? { combo: acceleratorToCombo(value), label: value } : value,
+    KeyBindingSchema.nullable(),
+  )
   .catch(null);
 
 const NO_SHORTCUTS: ShortcutKeys = { mute: null, deafen: null, camera: null, leave: null };
@@ -176,8 +163,10 @@ export interface OverlayState {
   /** False when another application already owns the hotkey. */
   hotkeyRegistered: boolean;
   shortcuts: ShortcutKeys;
-  /** Assigned shortcuts that another application owns, so they do not work. */
+  /** Assigned shortcuts that do not work: another application owns them, or no helper runs. */
   unavailableShortcuts: ShortcutAction[];
+  /** Any key can be used, and it still reaches the active program. */
+  hasKeyHelper: boolean;
   placement: OverlayPlacement;
   introSeen: boolean;
   clickThrough: boolean;

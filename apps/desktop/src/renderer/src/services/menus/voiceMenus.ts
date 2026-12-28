@@ -10,6 +10,7 @@ import {
   Play,
   Settings,
   SkipForward,
+  SlidersHorizontal,
   Square,
   Trash2,
   Video,
@@ -95,6 +96,11 @@ export function voiceRoomItems(): MenuItems {
         }
       : { label: 'Yayın aç', icon: Monitor, onSelect: () => openDialog({ type: 'shareScreen' }) },
     { label: 'Müzik aç', icon: Music, onSelect: openMusic },
+    {
+      label: 'Ses düzeyleri',
+      icon: SlidersHorizontal,
+      onSelect: () => openDialog({ type: 'volumes' }),
+    },
     { type: 'separator' },
     { label: 'Ayrıl', icon: PhoneOff, isDanger: true, onSelect: leaveVoice },
   ];

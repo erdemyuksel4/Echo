@@ -26,7 +26,8 @@ const ParticipantRow: React.FC<{ participant: VoiceParticipant; isRight: boolean
   const identity = useAuthStore((s) => s.identity);
   const localAudioState = useVoiceStore((s) => s.audioState);
   const isLocal = participant.userId === identity?.userId;
-  const state = isLocal ? localAudioState : computeAudioState(participant);
+  const state =
+    isLocal && !participant.playingSound ? localAudioState : computeAudioState(participant);
   const isSpeaking = state === UserAudioState.SPEAKING;
 
   return (

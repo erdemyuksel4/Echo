@@ -13,6 +13,7 @@
     "test:updater": "node scripts/test-auto-updater.mjs",
     "release": "node scripts/bump-version.mjs patch",
     "release:minor": "node scripts/bump-version.mjs minor",
+    "build:keys": "dotnet publish apps/keys/EchoKeys.csproj -c Release -o apps/keys/bin/publish",
     "build:exe": "pnpm --filter @echo/desktop build:exe",
     "build:linux": "pnpm --filter @echo/desktop build:linux",
     "mobile:analyze": "node scripts/run-mobile.mjs analyze",

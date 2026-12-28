@@ -45,7 +45,9 @@ export const DmList: React.FC = () => {
                   peerColor: thread.peerColor,
                 })
               }
-              onContextMenu={(e) => openMenu(e, thread.peerName, directMessageItems(thread.peerId))}
+              onContextMenu={(e) =>
+                openMenu(e, thread.peerName, directMessageItems(thread.peerId, thread.peerName))
+              }
               className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors ${
                 activePeer?.peerId === thread.peerId
                   ? 'bg-card text-white'

@@ -8,6 +8,8 @@ export type Dialog =
   | { type: 'renameChannel'; channel: Channel }
   | { type: 'deleteChannel'; channel: Channel }
   | { type: 'groupPhoto'; groupId: string; groupName: string }
+  | { type: 'volumes' }
+  | { type: 'deleteConversation'; peerId: string; peerName: string }
   | { type: 'shareScreen' };
 
 export const useDialogStore = create<{ dialog: Dialog | null }>(() => ({ dialog: null }));

@@ -3,6 +3,7 @@ import { Send, ShieldCheck } from 'lucide-react';
 import { parseMarkdownTokens, type DmMessage, type MarkdownToken } from '@echo/shared';
 import { useDmStore, type ActivePeer } from '../stores/useDmStore';
 import { directMessageTextItems } from '../services/menus/conversationMenus';
+import { openProfile } from '../services/menus/userMenu';
 import { openMenu } from '../stores/useMenuStore';
 import { Avatar } from './ui/Avatar';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -161,7 +162,20 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       {/* Header */}
       <div className="panel-header">
         <div className="flex items-center gap-3">
-          <Avatar id={peer.peerId} name={peer.peerName} color={peer.peerColor} size={38} />
+          <button
+            type="button"
+            aria-label={`${peer.peerName} profilini göster`}
+            className="rounded-full"
+            onClick={(e) =>
+              openProfile(e, {
+                userId: peer.peerId,
+                displayName: peer.peerName,
+                avatarColor: peer.peerColor,
+              })
+            }
+          >
+            <Avatar id={peer.peerId} name={peer.peerName} color={peer.peerColor} size={38} />
+          </button>
           <div>
             <div className="font-semibold text-white text-base leading-5">{peer.peerName}</div>
             <div className="text-[11px] text-fg-mute flex items-center gap-1">
@@ -220,12 +234,23 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                 <React.Fragment key={msg.id}>
                   {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
                   <div className={`flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
-                    <Avatar
-                      id={msg.fromUserId}
-                      name={msg.fromName}
-                      color={msg.fromColor}
-                      size={34}
-                    />
+                    <div
+                      className="h-fit cursor-pointer"
+                      onClick={(e) =>
+                        openProfile(e, {
+                          userId: msg.fromUserId,
+                          displayName: msg.fromName,
+                          avatarColor: msg.fromColor,
+                        })
+                      }
+                    >
+                      <Avatar
+                        id={msg.fromUserId}
+                        name={msg.fromName}
+                        color={msg.fromColor}
+                        size={34}
+                      />
+                    </div>
 
                     <div className={`max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
                       <div

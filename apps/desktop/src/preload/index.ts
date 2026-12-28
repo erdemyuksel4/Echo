@@ -6,6 +6,7 @@ import type {
   OverlayPlacement,
   OverlayState,
   HotkeyResult,
+  KeyBinding,
   ShortcutAction,
   OverlayWidgetSize,
   PanelId,
@@ -37,6 +38,7 @@ export interface EchoApi {
   getIdentity: () => Promise<StoredIdentityProfile | null>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
   importIdentity: (data: TransferredIdentity) => Promise<StoredIdentityProfile>;
+  renameIdentity: (displayName: string) => Promise<StoredIdentityProfile | null>;
   exportFullIdentity: () => Promise<TransferredIdentity | null>;
   signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
   signPayload: (payload: string) => Promise<SignedAuthResult | null>;
@@ -85,9 +87,12 @@ export interface EchoApi {
     setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
     setPlacement: (placement: OverlayPlacement) => Promise<void>;
     setHotkey: (hotkey: string) => Promise<HotkeyResult>;
-    setShortcut: (action: ShortcutAction, hotkey: string | null) => Promise<HotkeyResult>;
+    setShortcut: (action: ShortcutAction, binding: KeyBinding | null) => Promise<HotkeyResult>;
     suspendHotkeys: (isSuspended: boolean) => Promise<void>;
     onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
+    /** The combination that transmits while held, or null when none is needed. */
+    setPushToTalk: (combo: string | null) => Promise<void>;
+    onPushToTalk: (cb: (isHeld: boolean) => void) => () => void;
     setIntroSeen: () => Promise<void>;
   };
   edit: {
@@ -138,6 +143,7 @@ const echoApi: EchoApi = {
   importIdentity: (data: TransferredIdentity): Promise<StoredIdentityProfile> => {
     return ipcRenderer.invoke('identity:import', { data });
   },
+  renameIdentity: (displayName) => ipcRenderer.invoke('identity:rename', displayName),
   exportFullIdentity: (): Promise<TransferredIdentity | null> => {
     return ipcRenderer.invoke('identity:exportFull');
   },
@@ -278,7 +284,7 @@ const echoApi: EchoApi = {
     setWidgetSize: (size) => ipcRenderer.invoke('overlay:setWidgetSize', size),
     setPlacement: (placement) => ipcRenderer.invoke('overlay:setPlacement', placement),
     setHotkey: (hotkey) => ipcRenderer.invoke('overlay:setHotkey', hotkey),
-    setShortcut: (action, hotkey) => ipcRenderer.invoke('overlay:setShortcut', action, hotkey),
+    setShortcut: (action, binding) => ipcRenderer.invoke('overlay:setShortcut', action, binding),
     suspendHotkeys: (isSuspended) => ipcRenderer.invoke('overlay:suspendHotkeys', isSuspended),
     onShortcut: (cb) => {
       const handler = (_event: Electron.IpcRendererEvent, action: ShortcutAction): void =>
@@ -286,6 +292,14 @@ const echoApi: EchoApi = {
       ipcRenderer.on('overlay:shortcut', handler);
       return () => {
         ipcRenderer.removeListener('overlay:shortcut', handler);
+      };
+    },
+    setPushToTalk: (combo) => ipcRenderer.invoke('overlay:setPushToTalk', combo),
+    onPushToTalk: (cb) => {
+      const handler = (_event: Electron.IpcRendererEvent, isHeld: boolean): void => cb(isHeld);
+      ipcRenderer.on('overlay:pushToTalk', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:pushToTalk', handler);
       };
     },
     setIntroSeen: () => ipcRenderer.invoke('overlay:setIntroSeen'),

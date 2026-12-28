@@ -82,6 +82,18 @@ export class IdentityManager {
     };
   }
 
+  rename(displayName: string): (UserProfile & { publicKeyHex: string }) | null {
+    const name = displayName.trim();
+    if (name.length < 2 || name.length > 32 || !existsSync(this.identityPath)) return null;
+    const stored = JSON.parse(readFileSync(this.identityPath, 'utf8')) as StoredIdentity;
+    writeFileSync(
+      this.identityPath,
+      JSON.stringify({ ...stored, displayName: name }, null, 2),
+      'utf8',
+    );
+    return this.getIdentity();
+  }
+
   importIdentity(data: TransferredIdentity): UserProfile & { publicKeyHex: string } {
     let encryptedPrivKeyHex: string;
     try {

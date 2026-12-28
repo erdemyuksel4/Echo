@@ -1,5 +1,6 @@
 import { WsClientEvents, WsServerEvents } from '@echo/shared';
-import type { WsEnvelope, DmMessage, DmThread } from '@echo/shared';
+import type { WsEnvelope, DmDeleteThreadPayload, DmMessage, DmThread } from '@echo/shared';
+import { forgetConversation } from './forgetConversation';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useDmStore } from '../stores/useDmStore';
 import { SERVER_HTTP_URL, SERVER_WS_URL } from '../config';
@@ -115,6 +116,10 @@ class DmWebSocketService {
         useDmStore.getState().mergeHistory(data.peerId, data.messages, data.hasMore);
         break;
       }
+      case WsServerEvents.DM_THREAD_DELETED: {
+        forgetConversation((envelope.d as DmDeleteThreadPayload).peerId);
+        break;
+      }
       case WsServerEvents.DM_READ: {
         const data = envelope.d as { peerId: string };
         useDmStore.getState().markThreadRead(data.peerId);
@@ -173,6 +178,21 @@ class DmWebSocketService {
       before,
       limit,
     });
+  }
+
+  /** Returns false when there is no connection; nothing has been deleted then. */
+  deleteThread(peerId: string): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.send(WsClientEvents.DM_DELETE_THREAD, { peerId });
+    return true;
+  }
+
+  /** The connection carries our name, so a new name needs a new one. */
+  reconnect(): void {
+    const { ws } = this;
+    this.disconnect();
+    ws?.close(1000, 'Reconnecting');
+    this.connect();
   }
 
   markRead(peerId: string, lastReadId: string): void {

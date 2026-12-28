@@ -39,7 +39,9 @@ function getNextVersion(version, type) {
   } else if (/^\d+\.\d+\.\d+$/.test(type)) {
     return type;
   } else {
-    throw new Error(`Bilinmeyen sürüm artırma tipi: ${type}. (patch, minor, major veya x.y.z verin)`);
+    throw new Error(
+      `Bilinmeyen sürüm artırma tipi: ${type}. (patch, minor, major veya x.y.z verin)`,
+    );
   }
   return `${major}.${minor}.${patch}`;
 }
@@ -88,23 +90,27 @@ if (!isCloud) {
         {
           cwd: rootDir,
           stdio: 'inherit',
-        }
+        },
       );
-      console.log('✓ EchoUpdater başarıyla derlendi!\n');
+      execSync('pnpm build:keys', { cwd: rootDir, stdio: 'inherit' });
+      console.log('✓ EchoUpdater ve EchoKeys başarıyla derlendi!\n');
     } catch (err) {
-      console.error('\n❌ EchoUpdater derleme hatası:', err.message);
+      console.error('\n❌ EchoUpdater / EchoKeys derleme hatası:', err.message);
       process.exit(1);
     }
   } else {
-    console.log('\n[1/4] 🐧 Linux / macOS ortamı tespit edildi: Windows EchoUpdater derlemesi atlandı.\n');
+    console.log(
+      '\n[1/4] 🐧 Linux / macOS ortamı tespit edildi: Windows EchoUpdater derlemesi atlandı.\n',
+    );
   }
 
   // 4. Local Fast Build for Echo
   console.log('[2/4] 🔨 Masaüstü Kurulum Paketi Yerelde Hızlıca Derleniyor...');
   const startTime = Date.now();
-  const buildCmd = process.platform === 'win32'
-    ? 'pnpm --filter @echo/desktop run build:exe'
-    : 'pnpm --filter @echo/desktop run build:linux';
+  const buildCmd =
+    process.platform === 'win32'
+      ? 'pnpm --filter @echo/desktop run build:exe'
+      : 'pnpm --filter @echo/desktop run build:linux';
   try {
     execSync(buildCmd, {
       cwd: rootDir,
@@ -212,20 +218,20 @@ if (!isCloud) {
           cwd: rootDir,
           stdio: 'inherit',
           env: { ...process.env, GH_TOKEN: ghToken },
-        }
+        },
       );
       console.log(`✓ GitHub Release başarıyla oluşturuldu ve tüm dosyalar yüklendi!`);
     } catch (err) {
-      console.warn(`[Bilgi] 'gh release create' mevcut veya uyarı verdi, upload deneniyor:`, err.message);
+      console.warn(
+        `[Bilgi] 'gh release create' mevcut veya uyarı verdi, upload deneniyor:`,
+        err.message,
+      );
       try {
-        execSync(
-          `gh release upload ${nextTag} ${filesToUpload} --clobber`,
-          {
-            cwd: rootDir,
-            stdio: 'inherit',
-            env: { ...process.env, GH_TOKEN: ghToken },
-          }
-        );
+        execSync(`gh release upload ${nextTag} ${filesToUpload} --clobber`, {
+          cwd: rootDir,
+          stdio: 'inherit',
+          env: { ...process.env, GH_TOKEN: ghToken },
+        });
         console.log(`✓ Dosyalar mevcut Release'e başarıyla yüklendi!`);
       } catch (uploadErr) {
         console.warn(`[Bilgi] Doğrudan yükleme atlandı:`, uploadErr.message);
@@ -272,7 +278,7 @@ if (!isCloud) {
       if (res.ok) {
         const info = await res.json();
         console.log(
-          `✓ Güncelleme bildirimi iletildi (${info.socketsNotified ?? 0} açık pencere, ${info.usersChecked ?? 0} aktif kullanıcı).`
+          `✓ Güncelleme bildirimi iletildi (${info.socketsNotified ?? 0} açık pencere, ${info.usersChecked ?? 0} aktif kullanıcı).`,
         );
       } else {
         console.warn(`[Uyarı] Sunucu bildirim yanıtı: HTTP ${res.status}`);
@@ -282,7 +288,7 @@ if (!isCloud) {
     }
   } else {
     console.log(
-      '[Bilgi] RELEASE_NOTIFY_SECRET tanımlı değil; açık istemciler en geç 15 dk içinde otomatik kontrol edecek.'
+      '[Bilgi] RELEASE_NOTIFY_SECRET tanımlı değil; açık istemciler en geç 15 dk içinde otomatik kontrol edecek.',
     );
   }
 
@@ -297,4 +303,3 @@ if (!isCloud) {
   console.log(`🤖 GitHub Actions arka planda Windows runner üzerinde derleyecek.`);
   console.log('======================================================\n');
 }
-

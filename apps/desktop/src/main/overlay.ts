@@ -1,10 +1,23 @@
 import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { app, globalShortcut, ipcMain, screen, type BrowserWindow, type Display } from 'electron';
 import {
+  app,
+  globalShortcut,
+  ipcMain,
+  powerMonitor,
+  screen,
+  type BrowserWindow,
+  type Display,
+} from 'electron';
+import {
+  acceleratorToCombo,
+  comboToAccelerator,
   computeWidgetBounds,
   createPressFilter,
-  isHotkeyInUse,
+  isComboInUse,
+  isKeyCombo,
+  KeyBindingSchema,
+  KeyTracker,
   normalizeOverlayHotkey,
   OverlayPlacementSchema,
   OverlayWidgetSizeSchema,
@@ -20,6 +33,7 @@ import {
   type Rect,
   type ShortcutAction,
 } from '@echo/shared';
+import { KeyHelper } from './keyHelper';
 
 // Above the taskbar, so the widget and panels are not covered by it.
 const TOP_LEVEL = 'screen-saver';
@@ -32,6 +46,7 @@ const PARKED_DISTANCE = 100;
  * Switches Echo's single window between a small click-through widget and the full set of
  * panels. It is an ordinary top-level window: nothing is injected into other processes,
  * no keyboard hook is installed, and it is not hidden from capture or process lists.
+ * Shortcuts come from the key helper; only the key that opens Echo is reserved with Windows.
  */
 export class OverlayController {
   private readonly settingsPath = join(app.getPath('userData'), 'overlay.json');
@@ -41,6 +56,21 @@ export class OverlayController {
   private widgetSize: OverlayWidgetSize = { width: 0, height: 0 };
   private hotkeyRegistered = false;
   private unavailableShortcuts: ShortcutAction[] = [];
+  private areHotkeysSuspended = false;
+  /** Set while the microphone only transmits as long as this combination is held. */
+  private talkCombo: string | null = null;
+  private readonly tracker = new KeyTracker<ShortcutAction | 'talk'>();
+  private readonly keys = new KeyHelper({
+    onKey: (code, isDown) => {
+      if (isDown) this.startActions(this.tracker.press(code));
+      else this.endActions(this.tracker.release(code));
+    },
+    onInterrupted: () => this.endActions(this.tracker.reset()),
+    onUnavailable: () => {
+      if (!this.areHotkeysSuspended) this.registerHotkeys();
+      this.sendState();
+    },
+  });
   private pointerTimer: NodeJS.Timeout | undefined;
   private transition = 0;
   private resolveRendered: (() => void) | null = null;
@@ -48,6 +78,12 @@ export class OverlayController {
   constructor() {
     this.registerHotkeys();
     app.on('will-quit', () => globalShortcut.unregisterAll());
+    // Keys released on the lock screen are never reported.
+    powerMonitor.on('lock-screen', () => {
+      this.endActions(this.tracker.reset());
+      this.keys.watch([]);
+      if (!this.areHotkeysSuspended) this.watchKeys();
+    });
 
     const reposition = (): void => this.applyBounds();
     screen.on('display-removed', reposition);
@@ -180,10 +216,39 @@ export class OverlayController {
   private registerHotkeys(): void {
     globalShortcut.unregisterAll();
     this.hotkeyRegistered = this.register(this.settings.hotkey, () => this.toggle());
+    this.watchKeys();
+    // Without the helper, Windows can still give Echo some combinations for itself.
     this.unavailableShortcuts = SHORTCUT_ACTIONS.filter((action) => {
-      const key = this.settings.shortcuts[action];
-      return key !== null && !this.register(key, () => this.runShortcut(action));
+      const binding = this.settings.shortcuts[action];
+      if (!binding || this.keys.isAvailable) return false;
+      const accelerator = this.fallbackHotkey(binding.combo);
+      return !accelerator || !this.register(accelerator, () => this.startActions([action]));
     });
+  }
+
+  private fallbackHotkey(combo: string): string | null {
+    const accelerator = comboToAccelerator(combo);
+    return accelerator && normalizeOverlayHotkey(accelerator);
+  }
+
+  private watchKeys(): void {
+    const bindings = SHORTCUT_ACTIONS.flatMap((action) => {
+      const binding = this.settings.shortcuts[action];
+      return binding ? [{ id: action, combo: binding.combo }] : [];
+    });
+    const talk = this.talkCombo ? [{ id: 'talk' as const, combo: this.talkCombo }] : [];
+    this.keys.watch(this.tracker.setBindings([...bindings, ...talk]));
+  }
+
+  private startActions(ids: (ShortcutAction | 'talk')[]): void {
+    for (const id of ids) {
+      if (id === 'talk') this.send('overlay:pushToTalk', true);
+      else this.send('overlay:shortcut', id);
+    }
+  }
+
+  private endActions(ids: (ShortcutAction | 'talk')[]): void {
+    if (ids.includes('talk')) this.send('overlay:pushToTalk', false);
   }
 
   private register(hotkey: string, onPress: () => void): boolean {
@@ -198,33 +263,44 @@ export class OverlayController {
     }
   }
 
-  private runShortcut(action: ShortcutAction): void {
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('overlay:shortcut', action);
-    }
+  private send(channel: string, value: unknown): void {
+    if (this.window && !this.window.isDestroyed()) this.window.webContents.send(channel, value);
   }
 
   /** Keeps the previous key when the new one cannot be used. */
-  private assignHotkey(target: ShortcutAction | 'open', input: unknown): HotkeyResult {
-    const next = typeof input === 'string' ? normalizeOverlayHotkey(input) : null;
-    if (!next) return 'invalid';
-    if (isHotkeyInUse(next, this.settings, target)) return 'duplicate';
-
-    const { hotkey, shortcuts } = this.settings;
-    const patch =
-      target === 'open' ? { hotkey: next } : { shortcuts: { ...shortcuts, [target]: next } };
-    this.settings = { ...this.settings, ...patch };
+  private assign(
+    patch: Pick<Partial<OverlaySettings>, 'hotkey' | 'shortcuts'>,
+    isWorking: () => boolean,
+  ): HotkeyResult {
+    const previous = this.settings;
+    this.settings = { ...previous, ...patch };
     this.registerHotkeys();
-    const isTaken =
-      target === 'open' ? !this.hotkeyRegistered : this.unavailableShortcuts.includes(target);
-    if (isTaken) {
-      this.settings = { ...this.settings, hotkey, shortcuts };
-      this.registerHotkeys();
-      this.sendState();
-      return 'taken';
+    if (isWorking()) {
+      this.updateSettings(patch);
+      return 'ok';
     }
-    this.updateSettings(patch);
-    return 'ok';
+    this.settings = previous;
+    this.registerHotkeys();
+    this.sendState();
+    return 'taken';
+  }
+
+  private assignOpenHotkey(input: unknown): HotkeyResult {
+    const hotkey = typeof input === 'string' ? normalizeOverlayHotkey(input) : null;
+    const combo = hotkey && acceleratorToCombo(hotkey);
+    if (!combo) return 'invalid';
+    if (isComboInUse(combo, this.settings, 'open')) return 'duplicate';
+    return this.assign({ hotkey }, () => this.hotkeyRegistered);
+  }
+
+  private assignShortcut(action: ShortcutAction, input: unknown): HotkeyResult {
+    const binding = KeyBindingSchema.safeParse(input);
+    if (!binding.success) return 'invalid';
+    const { combo } = binding.data;
+    if (isComboInUse(combo, this.settings, action)) return 'duplicate';
+    if (!this.keys.isAvailable && !this.fallbackHotkey(combo)) return 'unsupported';
+    const shortcuts = { ...this.settings.shortcuts, [action]: binding.data };
+    return this.assign({ shortcuts }, () => !this.unavailableShortcuts.includes(action));
   }
 
   private state(): OverlayState {
@@ -234,6 +310,7 @@ export class OverlayController {
       hotkeyRegistered: this.hotkeyRegistered,
       shortcuts: this.settings.shortcuts,
       unavailableShortcuts: this.unavailableShortcuts,
+      hasKeyHelper: this.keys.isAvailable,
       placement: this.settings.placement,
       introSeen: this.settings.introSeen,
       clickThrough: this.settings.clickThrough,
@@ -241,9 +318,7 @@ export class OverlayController {
   }
 
   private sendState(): void {
-    if (this.window && !this.window.isDestroyed()) {
-      this.window.webContents.send('overlay:state', this.state());
-    }
+    this.send('overlay:state', this.state());
   }
 
   /**
@@ -311,12 +386,12 @@ export class OverlayController {
 
     ipcMain.handle('overlay:setIntroSeen', () => this.updateSettings({ introSeen: true }));
 
-    ipcMain.handle('overlay:setHotkey', (_, input: unknown) => this.assignHotkey('open', input));
+    ipcMain.handle('overlay:setHotkey', (_, input: unknown) => this.assignOpenHotkey(input));
 
     ipcMain.handle('overlay:setShortcut', (_, target: unknown, input: unknown): HotkeyResult => {
       const action = ShortcutActionSchema.safeParse(target);
       if (!action.success) return 'invalid';
-      if (input !== null) return this.assignHotkey(action.data, input);
+      if (input !== null) return this.assignShortcut(action.data, input);
       this.updateSettings({ shortcuts: { ...this.settings.shortcuts, [action.data]: null } });
       this.registerHotkeys();
       return 'ok';
@@ -324,9 +399,20 @@ export class OverlayController {
 
     // While a new key is being chosen, the old ones must reach the page instead of acting.
     ipcMain.handle('overlay:suspendHotkeys', (_, isSuspended: unknown) => {
-      if (isSuspended === true) globalShortcut.unregisterAll();
-      else this.registerHotkeys();
-      if (isSuspended !== true) this.sendState();
+      this.areHotkeysSuspended = isSuspended === true;
+      if (this.areHotkeysSuspended) {
+        globalShortcut.unregisterAll();
+        this.endActions(this.tracker.reset());
+        this.keys.watch([]);
+        return;
+      }
+      this.registerHotkeys();
+      this.sendState();
+    });
+
+    ipcMain.handle('overlay:setPushToTalk', (_, combo: unknown) => {
+      this.talkCombo = typeof combo === 'string' && isKeyCombo(combo) ? combo : null;
+      if (!this.areHotkeysSuspended) this.watchKeys();
     });
   }
 

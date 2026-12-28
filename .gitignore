@@ -7,6 +7,10 @@ dist/
 out/
 out-e2e/
 build/
+
+# .NET build outputs
+/apps/keys/bin/
+/apps/keys/obj/
 .cache/
 *.tsbuildinfo
 

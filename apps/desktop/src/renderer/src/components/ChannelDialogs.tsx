@@ -3,11 +3,11 @@ import type { Channel } from '@echo/shared';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { wsService } from '../services/websocket';
 
-const DialogFrame: React.FC<{ title: string; onClose: () => void; children: React.ReactNode }> = ({
-  title,
-  onClose,
-  children,
-}) => {
+export const DialogFrame: React.FC<{
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}> = ({ title, onClose, children }) => {
   useEscapeClose(true, onClose);
   return (
     <div

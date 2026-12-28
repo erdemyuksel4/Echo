@@ -21,12 +21,20 @@ export function getLastSeen(conversationId: string): number | undefined {
   return seen.get(conversationId);
 }
 
-export function markSeen(conversationId: string, createdAt: number): void {
-  if ((seen.get(conversationId) ?? 0) >= createdAt) return;
-  seen.set(conversationId, createdAt);
+export function forgetSeen(conversationId: string): void {
+  if (seen.delete(conversationId)) save();
+}
+
+function save(): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(seen)));
   } catch {
     // Only the "new messages" line after a restart depends on this
   }
+}
+
+export function markSeen(conversationId: string, createdAt: number): void {
+  if ((seen.get(conversationId) ?? 0) >= createdAt) return;
+  seen.set(conversationId, createdAt);
+  save();
 }

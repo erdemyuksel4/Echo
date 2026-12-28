@@ -92,6 +92,7 @@ interface ChatState {
   updateChannel: (groupId: string, channelId: string, name: string) => void;
   removeGroup: (groupId: string) => void;
   addMember: (groupId: string, member: GroupMember) => void;
+  renameMember: (groupId: string, userId: string, displayName: string) => void;
   removeMember: (groupId: string, userId: string) => void;
   setMemberPresence: (
     groupId: string,
@@ -334,6 +335,13 @@ export const useChatStore = create<ChatState>((set) => ({
     set((state) =>
       patchGroupLists(state, groupId, ({ members }) => ({
         members: members.some((m) => m.userId === member.userId) ? members : [...members, member],
+      })),
+    ),
+
+  renameMember: (groupId, userId, displayName) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ members }) => ({
+        members: members.map((m) => (m.userId === userId ? { ...m, displayName } : m)),
       })),
     ),
 

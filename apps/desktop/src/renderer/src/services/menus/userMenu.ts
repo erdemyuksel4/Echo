@@ -7,6 +7,7 @@ import { useChatStore } from '../../stores/useChatStore';
 import { useChatWindowStore } from '../../stores/useChatWindowStore';
 import { useDmStore, type ActivePeer } from '../../stores/useDmStore';
 import { openMenu } from '../../stores/useMenuStore';
+import { openProfileCard } from '../../stores/useProfileCardStore';
 import { isPanelDetached } from '../../stores/usePanelWindowStore';
 import { revealChat } from '../panelWindows';
 import { showChat } from '../views';
@@ -69,6 +70,12 @@ export function userMenuItems(user: MenuUser, host: Window): MenuItems {
     { type: 'separator' },
     copyItem,
   ];
+}
+
+/** What a left click on a person does. Bots have no profile, so they show their menu. */
+export function openProfile(event: React.MouseEvent, user: MenuUser): void {
+  if (user.userId.startsWith('bot-')) openUserMenu(event, user);
+  else openProfileCard(event, user);
 }
 
 export function openUserMenu(event: React.MouseEvent, user: MenuUser): void {

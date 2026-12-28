@@ -5,6 +5,7 @@ import {
   UserAudioState,
   VoiceConnectionState,
 } from '@echo/shared';
+import { without } from '../services/records';
 import { useAuthStore } from './useAuthStore';
 
 export type VoiceInputMode = 'vad' | 'ptt';
@@ -47,6 +48,7 @@ export interface VoiceState {
   // Actions
   setPeerVolume: (userId: string, volume: number) => void;
   setPeerMuted: (userId: string, muted: boolean) => void;
+  forgetPeer: (userId: string) => void;
   setConnecting: (
     groupId: string,
     groupName: string,
@@ -74,10 +76,17 @@ export interface VoiceState {
   setChannelParticipants: (channelId: string, participants: VoiceParticipant[]) => void;
   addChannelParticipant: (channelId: string, participant: VoiceParticipant) => void;
   removeChannelParticipant: (channelId: string, userId: string) => void;
+  renameParticipant: (userId: string, displayName: string) => void;
   updateChannelParticipantState: (
     channelId: string,
     userId: string,
-    state: { muted: boolean; deafened: boolean; speaking: boolean; camera?: boolean },
+    state: {
+      muted: boolean;
+      deafened: boolean;
+      speaking: boolean;
+      camera?: boolean;
+      playingSound?: boolean;
+    },
   ) => void;
 
   setDiagnostics: (diagnostics: Record<string, PeerDiagnosticsStats>) => void;
@@ -117,7 +126,6 @@ const getInitialPttReleaseDelay = (): number => {
     return 200;
   }
 };
-
 
 const getInitialPeerVolumes = (): Record<string, number> => {
   try {
@@ -187,6 +195,17 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     set({ peerMuted: next });
   },
 
+  forgetPeer: (userId) => {
+    const peerVolumes = without(get().peerVolumes, userId);
+    const peerMuted = without(get().peerMuted, userId);
+    try {
+      localStorage.setItem('echo_peer_volumes', JSON.stringify(peerVolumes));
+      localStorage.setItem('echo_peer_muted', JSON.stringify(peerMuted));
+    } catch {
+      // Ignore
+    }
+    set({ peerVolumes, peerMuted });
+  },
 
   setConnecting: (groupId, groupName, channelId, channelName) =>
     set({
@@ -291,7 +310,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   setSpeaking: (isSpeaking, myUserId) => {
     const current = get().audioState;
     // Speaking updates must never change a muted or deafened state, in either direction
-    if ((current === UserAudioState.MUTED || current === UserAudioState.DEAFENED || get().isMuted || get().isDeafened)) {
+    if (
+      current === UserAudioState.MUTED ||
+      current === UserAudioState.DEAFENED ||
+      get().isMuted ||
+      get().isDeafened
+    ) {
       return;
     }
     const nextState = isSpeaking ? UserAudioState.SPEAKING : UserAudioState.IDLE;
@@ -390,6 +414,16 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       };
     }),
 
+  renameParticipant: (userId, displayName) =>
+    set((state) => ({
+      channelParticipants: Object.fromEntries(
+        Object.entries(state.channelParticipants).map(([channelId, list]) => [
+          channelId,
+          list.map((p) => (p.userId === userId ? { ...p, displayName } : p)),
+        ]),
+      ),
+    })),
+
   removeChannelParticipant: (channelId, userId) =>
     set((state) => {
       const list = state.channelParticipants[channelId] ?? [];
@@ -418,6 +452,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
               deafened,
               speaking,
               camera: update.camera !== undefined ? update.camera : p.camera,
+              playingSound: Boolean(update.playingSound),
             };
           }),
         },

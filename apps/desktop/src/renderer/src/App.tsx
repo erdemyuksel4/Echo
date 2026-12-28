@@ -13,6 +13,7 @@ import { DockablePanel } from './components/panels/DockablePanel';
 import { StreamPanel } from './components/panels/StreamPanel';
 import { VoiceWindowPanel } from './components/panels/VoiceWindowPanel';
 import { ContextMenuHost } from './components/ui/ContextMenuHost';
+import { ProfileCardHost } from './components/ProfileCard';
 import { AppDialogs } from './components/AppDialogs';
 import { useClickThrough } from './hooks/useClickThrough';
 import { useStreamWindow } from './hooks/useStreamWindow';
@@ -26,6 +27,8 @@ import { SettingsModal } from './components/SettingsModal';
 import { OverlayNotice } from './components/overlay/OverlayNotice';
 import { PassiveOverlay } from './components/overlay/OverlayWidget';
 import { WidgetPlacementEditor } from './components/overlay/WidgetPlacementEditor';
+import { startPushToTalk } from './services/pushToTalk';
+import { startProfiles } from './services/profiles';
 import { startOverlay } from './services/overlay';
 import { useOverlayStore } from './stores/useOverlayStore';
 import { UpdateNotification } from './components/UpdateNotification';
@@ -44,70 +47,27 @@ export const App: React.FC = () => {
   const activePeer = useDmStore((s) => s.activePeer);
   const hosts = usePanelWindowStore((s) => s.hosts);
   const activeChannel = channels.find((c) => c.id === activeChannelId);
-  const { mode, clickThrough, isMemberListOpen, isPlacingWidget, settingsTab, closeSettings } =
-    useOverlayStore();
+  const {
+    mode,
+    clickThrough,
+    hasKeyHelper,
+    isMemberListOpen,
+    isPlacingWidget,
+    settingsTab,
+    closeSettings,
+  } = useOverlayStore();
   const { inputMode, pttKey, pttReleaseDelay, currentChannelId } = useVoiceStore();
 
-  // Global Push-to-Talk keydown and keyup listeners
+  const isPushToTalk = inputMode === 'ptt' && currentChannelId !== null;
   useEffect(() => {
-    let pttTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (inputMode !== 'ptt' || !currentChannelId) return;
-
-      const target = e.target as HTMLElement | null;
-      const isInput =
-        target &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
-      const isModifier =
-        [
-          'ControlLeft',
-          'ControlRight',
-          'AltLeft',
-          'AltRight',
-          'ShiftLeft',
-          'ShiftRight',
-          'CapsLock',
-        ].includes(e.code) || e.code.startsWith('F');
-
-      if (isInput && !isModifier) return;
-
-      if (e.code === pttKey) {
-        if (pttTimer) {
-          clearTimeout(pttTimer);
-          pttTimer = null;
-        }
-        webrtcService.setPttActive(true);
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (inputMode !== 'ptt' || !currentChannelId) return;
-
-      if (e.code === pttKey) {
-        if (pttTimer) clearTimeout(pttTimer);
-        pttTimer = setTimeout(() => {
-          webrtcService.setPttActive(false);
-          pttTimer = null;
-        }, pttReleaseDelay);
-      }
-    };
-
-    // The key also has to work while a detached panel has the focus.
-    const documents = [document, ...Object.values(hosts).map((host) => host.document)];
-    for (const target of documents) {
-      target.addEventListener('keydown', handleKeyDown);
-      target.addEventListener('keyup', handleKeyUp);
-    }
-
-    return () => {
-      for (const target of documents) {
-        target.removeEventListener('keydown', handleKeyDown);
-        target.removeEventListener('keyup', handleKeyUp);
-      }
-      if (pttTimer) clearTimeout(pttTimer);
-    };
-  }, [inputMode, pttKey, pttReleaseDelay, currentChannelId, hosts]);
+    if (!isPushToTalk) return;
+    return startPushToTalk({
+      combo: pttKey,
+      releaseDelay: pttReleaseDelay,
+      hasKeyHelper,
+      hosts: Object.values(hosts),
+    });
+  }, [isPushToTalk, pttKey, pttReleaseDelay, hasKeyHelper, hosts]);
 
   useEffect(() => {
     loadIdentity();
@@ -169,6 +129,7 @@ export const App: React.FC = () => {
   }, [identity]);
 
   useEffect(() => startOverlay(), []);
+  useEffect(() => startProfiles(), []);
   useEffect(() => listenForMenus(window), []);
 
   const voiceChannel = activeChannel?.type === 'voice' ? activeChannel : null;
@@ -182,6 +143,7 @@ export const App: React.FC = () => {
   return (
     <>
       <ContextMenuHost />
+      <ProfileCardHost />
       {!isOpen && <PassiveOverlay />}
       {isOpen && isPlacingWidget && (
         <div className="fixed inset-0 bg-black/45">

@@ -5,6 +5,7 @@ import {
   ClientDmSendPayloadSchema as DmSendSchema,
   ClientDmHistoryFetchPayloadSchema as DmHistorySchema,
   ClientDmReadMarkPayloadSchema as DmReadMarkSchema,
+  DmDeleteThreadPayloadSchema,
 } from '@echo/shared';
 import type { Env } from '../index';
 
@@ -170,7 +171,9 @@ export class UserDO extends DurableObject<Env> {
       let attempts = 0;
       while (attempts < 10) {
         const rand = Math.floor(100000 + Math.random() * 900000).toString();
-        const existing = [...this.sql.exec(`SELECT session_id FROM device_links WHERE link_code = ?`, rand)];
+        const existing = [
+          ...this.sql.exec(`SELECT session_id FROM device_links WHERE link_code = ?`, rand),
+        ];
         if (existing.length === 0) {
           linkCode = rand;
           break;
@@ -280,7 +283,10 @@ export class UserDO extends DurableObject<Env> {
 
     if (url.pathname === '/internal/device-link/reject' && request.method === 'POST') {
       const body = (await request.json()) as { sessionId: string };
-      this.sql.exec(`UPDATE device_links SET status = 'rejected' WHERE session_id = ?`, body.sessionId);
+      this.sql.exec(
+        `UPDATE device_links SET status = 'rejected' WHERE session_id = ?`,
+        body.sessionId,
+      );
       return Response.json({ success: true });
     }
 
@@ -535,6 +541,9 @@ export class UserDO extends DurableObject<Env> {
       case WsClientEvents.DM_READ_MARK:
         void this.handleDmReadMark(ws, d);
         break;
+      case WsClientEvents.DM_DELETE_THREAD:
+        this.handleDmDeleteThread(ws, d);
+        break;
       default:
         break;
     }
@@ -677,6 +686,26 @@ export class UserDO extends DurableObject<Env> {
       messages,
       hasMore: rows.length === limit,
     });
+  }
+
+  /** Deletes our copy of a conversation. This object belongs to one user, so nobody else's. */
+  private handleDmDeleteThread(ws: WebSocket, rawData: unknown): void {
+    const session = ws.deserializeAttachment() as UserSessionAttachment | null;
+    const parsed = DmDeleteThreadPayloadSchema.safeParse(rawData);
+    // Every message here has our own id on one side, so deleting by it would delete them all.
+    if (!session?.userId || !parsed.success || parsed.data.peerId === session.userId) return;
+
+    const { peerId } = parsed.data;
+    this.sql.exec(
+      `DELETE FROM dm_messages WHERE from_user_id = ? OR to_user_id = ?`,
+      peerId,
+      peerId,
+    );
+    this.sql.exec(`DELETE FROM dm_threads WHERE peer_id = ?`, peerId);
+    this.sql.exec(`DELETE FROM dm_read_state WHERE peer_id = ?`, peerId);
+    for (const socket of this.ctx.getWebSockets()) {
+      send(socket, WsServerEvents.DM_THREAD_DELETED, { peerId });
+    }
   }
 
   private handleDmReadMark(ws: WebSocket, rawData: unknown): void {

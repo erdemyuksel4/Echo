@@ -27,6 +27,7 @@ export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   hotkeyRegistered: true,
   shortcuts: { mute: null, deafen: null, camera: null, leave: null },
   unavailableShortcuts: [],
+  hasKeyHelper: false,
   placement: DEFAULT_OVERLAY_PLACEMENT,
   introSeen: true,
   clickThrough: true,

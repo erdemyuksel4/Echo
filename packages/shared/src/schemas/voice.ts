@@ -47,6 +47,8 @@ export const ClientVoiceStatePayloadSchema = z.object({
   deafened: z.boolean(),
   speaking: z.boolean(),
   camera: z.boolean().optional(),
+  /** The person's own join or leave sound is being sent; it is heard even while muted. */
+  playingSound: z.boolean().optional(),
 });
 
 export type ClientVoiceStatePayload = z.infer<typeof ClientVoiceStatePayloadSchema>;
@@ -68,7 +70,9 @@ export function computeAudioState(state: {
   muted?: boolean;
   deafened?: boolean;
   speaking?: boolean;
+  playingSound?: boolean;
 }): UserAudioState {
+  if (state.playingSound) return UserAudioState.SPEAKING;
   if (state.deafened) return UserAudioState.DEAFENED;
   if (state.muted) return UserAudioState.MUTED;
   if (state.speaking) return UserAudioState.SPEAKING;
@@ -83,6 +87,7 @@ export const VoiceParticipantSchema = z.object({
   deafened: z.boolean().default(false),
   speaking: z.boolean().default(false),
   camera: z.boolean().default(false),
+  playingSound: z.boolean().optional(),
   isBot: z.boolean().optional(),
   botId: z.string().optional(),
   botType: z.string().optional(),
@@ -162,10 +167,7 @@ export const IceServerSchema = z.object({
 export type IceServerConfig = z.infer<typeof IceServerSchema>;
 
 export const TurnResponseSchema = z.object({
-  iceServers: z.union([
-    z.array(IceServerSchema),
-    IceServerSchema.transform((single) => [single]),
-  ]),
+  iceServers: z.union([z.array(IceServerSchema), IceServerSchema.transform((single) => [single])]),
 });
 
 export type TurnResponse = z.infer<typeof TurnResponseSchema>;

@@ -42,8 +42,11 @@ import appIconUrl from '../../../../resources/icon.svg';
 import { VoiceSoundSettings } from './VoiceSoundSettings';
 import { ThemeSettings } from './ThemeSettings';
 import { SoundSettings } from './SoundSettings';
+import { useKeyRecorder } from '../hooks/useKeyRecorder';
+import { ProfileSettings } from './ProfileSettings';
 import { ShortcutSettings } from './overlay/ShortcutSettings';
 import { OverlaySettings } from './overlay/OverlaySettings';
+import { useOverlayStore } from '../stores/useOverlayStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { deviceLinkService } from '../services/deviceLinkService';
@@ -141,6 +144,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   const { inputMode, pttKeyDisplay, pttReleaseDelay, setInputMode, setPttReleaseDelay } =
     useVoiceStore();
 
+  const hasKeyHelper = useOverlayStore((s) => s.hasKeyHelper);
   const [isRecordingPttKey, setIsRecordingPttKey] = useState(false);
   const [autoStartEnabled, setAutoStartEnabled] = useState(false);
 
@@ -181,43 +185,14 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
     return cleanup;
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isRecordingPttKey) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-
-      let display = e.key.toUpperCase();
-      if (e.code.startsWith('Key')) {
-        display = e.code.replace('Key', '');
-      } else if (e.code === 'Space') {
-        display = 'Boşluk (Space)';
-      } else if (e.code === 'ControlRight') {
-        display = 'Sağ Ctrl';
-      } else if (e.code === 'ControlLeft') {
-        display = 'Sol Ctrl';
-      } else if (e.code === 'AltRight') {
-        display = 'Sağ Alt';
-      } else if (e.code === 'AltLeft') {
-        display = 'Sol Alt';
-      } else if (e.code === 'ShiftRight') {
-        display = 'Sağ Shift';
-      } else if (e.code === 'ShiftLeft') {
-        display = 'Sol Shift';
-      } else if (e.code === 'CapsLock') {
-        display = 'Caps Lock';
-      }
-
-      useVoiceStore.getState().setPttKey(e.code, display);
+  useKeyRecorder(
+    isRecordingPttKey,
+    (binding) => {
       setIsRecordingPttKey(false);
-    };
-
-    window.addEventListener('keydown', handleKeyDown, { once: true });
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isRecordingPttKey]);
+      if (binding) useVoiceStore.getState().setPttKey(binding.combo, binding.label);
+    },
+    () => setIsRecordingPttKey(false),
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -449,7 +424,12 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
 
           {activeTab === 'overlay' && <OverlaySettings />}
 
-          {activeTab === 'profile' && <VoiceSoundSettings />}
+          {activeTab === 'profile' && (
+            <>
+              <ProfileSettings />
+              <VoiceSoundSettings />
+            </>
+          )}
 
           {activeTab === 'appearance' && <ThemeSettings />}
 
@@ -806,7 +786,9 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                         <div>
                           <div className="text-xs font-semibold text-white">Bas-Konuş Tuşu</div>
                           <div className="text-[12px] text-fg-mute">
-                            Konuşmak için basılı tutacağınız tuş
+                            {hasKeyHelper
+                              ? 'Konuşmak için basılı tut. Oyundayken de çalışır.'
+                              : 'Konuşmak için basılı tut. Şu an yalnızca Echo açıkken çalışır.'}
                           </div>
                         </div>
                         <button

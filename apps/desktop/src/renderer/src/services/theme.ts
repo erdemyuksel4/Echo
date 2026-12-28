@@ -1,7 +1,19 @@
-import { themeById, type ThemeColors, type ThemeId } from '@echo/shared';
+import {
+  CUSTOM_THEME_ID,
+  CustomThemeSchema,
+  DEFAULT_CUSTOM_THEME,
+  deriveThemeColors,
+  themeById,
+  type CustomTheme,
+  type ThemeColors,
+  type ThemeId,
+} from '@echo/shared';
 import { usePanelWindowStore } from '../stores/usePanelWindowStore';
 
 const STORAGE_KEY = 'echo_theme';
+const CUSTOM_STORAGE_KEY = 'echo_theme_custom';
+
+export type ThemeChoice = ThemeId | typeof CUSTOM_THEME_ID;
 
 const VARIABLES: Record<keyof ThemeColors, string> = {
   ink: '--ink',
@@ -19,30 +31,52 @@ function channels(hex: string): string {
   return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(' ');
 }
 
-export function getThemeId(): ThemeId {
+export function getThemeChoice(): ThemeChoice {
   try {
-    return themeById(localStorage.getItem(STORAGE_KEY)).id;
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === CUSTOM_THEME_ID ? stored : themeById(stored).id;
   } catch {
     return themeById(null).id;
   }
 }
 
+export function getCustomTheme(): CustomTheme {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(CUSTOM_STORAGE_KEY) ?? 'null');
+    const parsed = CustomThemeSchema.safeParse(stored);
+    return parsed.success ? parsed.data : DEFAULT_CUSTOM_THEME;
+  } catch {
+    return DEFAULT_CUSTOM_THEME;
+  }
+}
+
 /** Colors one window's document; every detached panel has a document of its own. */
-export function applyTheme(target: Document, id: ThemeId = getThemeId()): void {
-  const { colors } = themeById(id);
+export function applyTheme(target: Document): void {
+  const choice = getThemeChoice();
+  const colors =
+    choice === CUSTOM_THEME_ID ? deriveThemeColors(getCustomTheme()) : themeById(choice).colors;
   for (const key of Object.keys(VARIABLES) as (keyof ThemeColors)[]) {
     target.documentElement.style.setProperty(VARIABLES[key], channels(colors[key]));
   }
 }
 
-export function setTheme(id: ThemeId): void {
+function save(key: string, value: string): void {
   try {
-    localStorage.setItem(STORAGE_KEY, id);
-  } catch {
-    // The theme then lasts until the app closes
+    localStorage.setItem(key, value);
+  } catch (err) {
+    console.warn('Theme could not be saved:', err);
   }
-  applyTheme(document, id);
+}
+
+export function setTheme(choice: ThemeChoice): void {
+  save(STORAGE_KEY, choice);
+  applyTheme(document);
   for (const host of Object.values(usePanelWindowStore.getState().hosts)) {
-    if (!host.closed) applyTheme(host.document, id);
+    if (!host.closed) applyTheme(host.document);
   }
+}
+
+export function setCustomTheme(theme: CustomTheme): void {
+  save(CUSTOM_STORAGE_KEY, JSON.stringify(theme));
+  setTheme(CUSTOM_THEME_ID);
 }

@@ -40,6 +40,7 @@ jobs:
       - name: Build EchoUpdater
         run: |
           dotnet publish apps/updater/EchoUpdater.csproj -c Release -r win-x64 --no-self-contained -o apps/updater/bin/Release/publish
+          dotnet publish apps/keys/EchoKeys.csproj -c Release -o apps/keys/bin/publish
 
       - name: Build Windows Installer
         env:

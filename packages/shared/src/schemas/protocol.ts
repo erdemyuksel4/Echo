@@ -61,6 +61,8 @@ export const WsClientEvents = {
   DISCORD_SYNC_NOW: 'discord.sync_now',
   GROUP_PHOTO: 'group.photo',
   GROUP_PHOTO_REQUEST: 'group.photo_request',
+  DM_DELETE_THREAD: 'dm.delete_thread',
+  MEMBER_RENAME: 'member.rename',
 } as const;
 
 // Server to Client Events
@@ -93,6 +95,7 @@ export const WsServerEvents = {
   FILE_SIGNAL: 'file.signal',
   DM_NEW: 'dm.new',
   DM_READ: 'dm.read',
+  DM_THREAD_DELETED: 'dm.thread_deleted',
   DM_SNAPSHOT: 'dm.snapshot',
   SHARE_STARTED: 'share.started',
   SHARE_STOPPED: 'share.stopped',
@@ -278,6 +281,20 @@ export const ClientDmReadMarkPayloadSchema = z.object({
   peerId: z.string(),
   lastReadId: z.string(),
 });
+
+/** Removes a conversation from the sender's own side; the other person keeps theirs. */
+export const DmDeleteThreadPayloadSchema = z.object({ peerId: z.string().min(1).max(128) });
+export type DmDeleteThreadPayload = z.infer<typeof DmDeleteThreadPayloadSchema>;
+
+export const ClientMemberRenamePayloadSchema = z.object({
+  displayName: z.string().trim().min(2).max(32),
+});
+
+export const ServerMemberUpdatedPayloadSchema = z.object({
+  userId: z.string(),
+  displayName: z.string(),
+});
+export type ServerMemberUpdatedPayload = z.infer<typeof ServerMemberUpdatedPayloadSchema>;
 
 export const ServerDmNewPayloadSchema = DmMessageSchema;
 

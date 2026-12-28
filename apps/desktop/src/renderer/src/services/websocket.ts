@@ -9,6 +9,7 @@ import {
   type Channel,
   type GroupMember,
   type VoiceParticipant,
+  type ClientVoiceStatePayload,
   type VoiceSignalData,
   type Attachment,
   type ScreenShareState,
@@ -16,6 +17,7 @@ import {
   type MusicPlaybackState,
   type MusicAction,
   type GroupPhoto,
+  type ServerMemberUpdatedPayload,
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -33,8 +35,11 @@ import {
 import { SERVER_WS_URL } from '../config';
 import { webrtcService } from './webrtc';
 import { p2pFileTransferService } from './p2pFileTransfer';
+import { announceProfiles, handleProfileSignal, syncOwnName } from './profiles';
 import { screenShareTransport } from './screenShare/transport';
 import { botManager } from './bots/BotManager';
+
+type ClientVoiceStatePayloadState = Omit<ClientVoiceStatePayload, 'channelId'>;
 
 interface ManagedSocket {
   groupId: string;
@@ -256,6 +261,8 @@ class EchoWebSocketService {
         );
 
         requestGroupPhoto(groupId, snapshot.members);
+        syncOwnName(groupId, snapshot.members);
+        announceProfiles(groupId, snapshot.members);
 
         if (isActive) {
           // Fetch history for first active channel
@@ -423,6 +430,13 @@ class EchoWebSocketService {
         break;
       }
 
+      case WsServerEvents.MEMBER_UPDATED: {
+        const { userId, displayName } = envelope.d as ServerMemberUpdatedPayload;
+        chatStore.renameMember(groupId, userId, displayName);
+        useVoiceStore.getState().renameParticipant(userId, displayName);
+        break;
+      }
+
       case WsServerEvents.MEMBER_LEFT: {
         const data = envelope.d as { groupId: string; userId: string };
         chatStore.removeMember(groupId, data.userId);
@@ -538,6 +552,7 @@ class EchoWebSocketService {
           deafened: boolean;
           speaking: boolean;
           camera?: boolean;
+          playingSound?: boolean;
         };
         const voiceStore = useVoiceStore.getState();
         const before = voiceStore.channelParticipants[data.channelId]?.find(
@@ -551,7 +566,11 @@ class EchoWebSocketService {
           deafened: data.deafened,
           speaking: data.speaking,
           camera: data.camera,
+          playingSound: data.playingSound,
         });
+        if (Boolean(before?.playingSound) !== Boolean(data.playingSound)) {
+          webrtcService.applyPeerGain(data.userId);
+        }
         break;
       }
 
@@ -574,6 +593,7 @@ class EchoWebSocketService {
           fromUserId: string;
           signal: unknown;
         };
+        if (handleProfileSignal(groupId, data.fromUserId, data.signal)) break;
         void p2pFileTransferService.handleSignal(data.fromUserId, data.signal);
         break;
       }
@@ -785,9 +805,10 @@ class EchoWebSocketService {
 
   sendVoiceState(
     channelId: string,
-    state: { muted: boolean; deafened: boolean; speaking: boolean; camera?: boolean },
+    state: ClientVoiceStatePayloadState,
+    targetGroupId?: string,
   ): void {
-    const gId = useVoiceStore.getState().currentGroupId ?? this.activeGroupId;
+    const gId = targetGroupId ?? useVoiceStore.getState().currentGroupId ?? this.activeGroupId;
     if (!gId) return;
     this.sendToGroup(gId, WsClientEvents.VOICE_STATE, {
       channelId,
@@ -795,11 +816,17 @@ class EchoWebSocketService {
     });
   }
 
-  sendFileSignal(targetUserId: string, signal: unknown): void {
-    this.send(WsClientEvents.FILE_SIGNAL, {
-      targetUserId,
-      signal,
-    });
+  sendFileSignal(targetUserId: string, signal: unknown, groupId = this.activeGroupId): void {
+    if (groupId) this.sendToGroup(groupId, WsClientEvents.FILE_SIGNAL, { targetUserId, signal });
+  }
+
+  isConnected(groupId: string): boolean {
+    const managed = this.sockets.get(groupId);
+    return Boolean(managed?.isAuthenticated && managed.ws.readyState === WebSocket.OPEN);
+  }
+
+  renameSelf(groupId: string, displayName: string): void {
+    this.sendToGroup(groupId, WsClientEvents.MEMBER_RENAME, { displayName });
   }
 
   sendShareStart(

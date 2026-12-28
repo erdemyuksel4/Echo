@@ -5,6 +5,7 @@ import type {
   OverlayPlacement,
   OverlayState,
   HotkeyResult,
+  KeyBinding,
   ShortcutAction,
   OverlayWidgetSize,
   PanelId,
@@ -32,6 +33,7 @@ export interface EchoApi {
   getIdentity: () => Promise<StoredIdentityProfile | null>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
   importIdentity: (data: TransferredIdentity) => Promise<StoredIdentityProfile>;
+  renameIdentity: (displayName: string) => Promise<StoredIdentityProfile | null>;
   exportFullIdentity: () => Promise<TransferredIdentity | null>;
   signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
   signPayload: (payload: string) => Promise<SignedAuthResult | null>;
@@ -83,9 +85,12 @@ export interface EchoApi {
     setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
     setPlacement: (placement: OverlayPlacement) => Promise<void>;
     setHotkey: (hotkey: string) => Promise<HotkeyResult>;
-    setShortcut: (action: ShortcutAction, hotkey: string | null) => Promise<HotkeyResult>;
+    setShortcut: (action: ShortcutAction, binding: KeyBinding | null) => Promise<HotkeyResult>;
     suspendHotkeys: (isSuspended: boolean) => Promise<void>;
     onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
+    /** The combination that transmits while held, or null when none is needed. */
+    setPushToTalk: (combo: string | null) => Promise<void>;
+    onPushToTalk: (cb: (isHeld: boolean) => void) => () => void;
     setIntroSeen: () => Promise<void>;
   };
   edit: {

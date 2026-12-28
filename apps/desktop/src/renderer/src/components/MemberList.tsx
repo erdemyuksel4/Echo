@@ -4,7 +4,7 @@ import { UserAudioState, computeAudioState } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
-import { openDirectMessages, openUserMenu } from '../services/menus/userMenu';
+import { openDirectMessages, openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
 import { EmptyPanel } from './panels/EmptyPanel';
@@ -30,16 +30,13 @@ export const MemberList: React.FC = () => {
           ),
         );
 
+    const { userId, displayName } = member;
+    const user = { userId, displayName, avatarColor };
     return (
       <div
         key={member.userId}
-        onContextMenu={(e) =>
-          openUserMenu(e, {
-            userId: member.userId,
-            displayName: member.displayName,
-            avatarColor,
-          })
-        }
+        onClick={(e) => openProfile(e, user)}
+        onContextMenu={(e) => openUserMenu(e, user)}
         className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-card"
       >
         <div className="relative">
@@ -85,13 +82,14 @@ export const MemberList: React.FC = () => {
 
         {!isLocal && (
           <button
-            onClick={() =>
+            onClick={(e) => {
+              e.stopPropagation();
               openDirectMessages({
                 peerId: member.userId,
                 peerName: member.displayName,
                 peerColor: avatarColor,
-              })
-            }
+              });
+            }}
             className="rounded p-1 text-fg-faint hover:text-accent-soft hover:bg-raised transition"
             title="Mesaj Gönder"
           >

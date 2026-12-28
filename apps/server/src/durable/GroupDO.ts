@@ -27,6 +27,7 @@ import {
   ClientVoiceSignalPayloadSchema,
   ClientVoiceStatePayloadSchema,
   ClientFileSignalPayloadSchema,
+  ClientMemberRenamePayloadSchema,
   AttachmentUploadRequestSchema,
   ClientShareStartPayloadSchema,
   ClientShareStopPayloadSchema,
@@ -68,7 +69,6 @@ interface SqlChannelRow {
   type: 'text' | 'voice';
   position: number;
   created_at: number;
-
 }
 
 interface SqlMemberRow {
@@ -108,6 +108,7 @@ export class GroupDO extends DurableObject<Env> {
   private userVoiceChannel: Map<string, string> = new Map(); // userId -> channelId
   private screenShares: Map<string, Map<string, ScreenShareState>> = new Map(); // channelId -> (userId -> ScreenShareState)
   private readonly photoLimiter = new EventLimiter(30, 60_000);
+  private readonly renameLimiter = new EventLimiter(10, 60_000);
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -292,7 +293,9 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     try {
-      this.sql.exec(`ALTER TABLE discord_channel_mappings ADD COLUMN has_more_discord INTEGER DEFAULT 1`);
+      this.sql.exec(
+        `ALTER TABLE discord_channel_mappings ADD COLUMN has_more_discord INTEGER DEFAULT 1`,
+      );
     } catch {
       // Column already exists
     }
@@ -304,7 +307,9 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     try {
-      this.sql.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_discord_id ON messages (discord_message_id) WHERE discord_message_id IS NOT NULL`);
+      this.sql.exec(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_discord_id ON messages (discord_message_id) WHERE discord_message_id IS NOT NULL`,
+      );
     } catch {
       // Index already exists
     }
@@ -329,7 +334,9 @@ export class GroupDO extends DurableObject<Env> {
 
     // Discord messages are no longer imported; remove the copies stored by older versions
     try {
-      const removed = this.ctx.storage.transactionSync(() => purgeDiscordMessages(this.sql, Date.now()));
+      const removed = this.ctx.storage.transactionSync(() =>
+        purgeDiscordMessages(this.sql, Date.now()),
+      );
       if (removed > 0) {
         console.log(`[Discord Purge] Removed ${removed} imported messages`);
       }
@@ -346,7 +353,9 @@ export class GroupDO extends DurableObject<Env> {
 
     // The Discord bridge was removed; hide the channels it had created
     try {
-      const hidden = this.ctx.storage.transactionSync(() => hideDiscordChannels(this.sql, Date.now()));
+      const hidden = this.ctx.storage.transactionSync(() =>
+        hideDiscordChannels(this.sql, Date.now()),
+      );
       if (hidden > 0) {
         console.log(`[Discord Cleanup] Hid ${hidden} channels`);
       }
@@ -809,7 +818,6 @@ export class GroupDO extends DurableObject<Env> {
       type: r.type,
       position: r.position,
       createdAt: r.created_at,
-
     }));
 
     const membersCursor = this.sql.exec(`SELECT * FROM members WHERE banned = 0`);
@@ -961,6 +969,9 @@ export class GroupDO extends DurableObject<Env> {
       case WsClientEvents.FILE_SIGNAL:
         this.handleFileSignal(session, envelope);
         break;
+      case WsClientEvents.MEMBER_RENAME:
+        this.handleMemberRename(ws, session, envelope);
+        break;
       case WsClientEvents.GROUP_PHOTO:
         this.handleGroupPhoto(session, envelope);
         break;
@@ -1073,7 +1084,6 @@ export class GroupDO extends DurableObject<Env> {
 
     // Broadcast presence changed to online
     this.broadcast(WsServerEvents.PRESENCE_CHANGED, { userId, status: 'online' });
-
   }
 
   private ensureVoiceRoomsLoaded(): void {
@@ -1192,7 +1202,13 @@ export class GroupDO extends DurableObject<Env> {
 
     let rootMessageFound = false;
     if (threadId) {
-      const rootRows = [...this.sql.exec(`SELECT id FROM messages WHERE id = ? AND channel_id = ?`, threadId, channelId)];
+      const rootRows = [
+        ...this.sql.exec(
+          `SELECT id FROM messages WHERE id = ? AND channel_id = ?`,
+          threadId,
+          channelId,
+        ),
+      ];
       if (rootRows.length > 0) {
         rootMessageFound = true;
       }
@@ -1221,7 +1237,9 @@ export class GroupDO extends DurableObject<Env> {
         now,
         threadId,
       );
-      const updatedRows = [...this.sql.exec(`SELECT thread_count FROM messages WHERE id = ?`, threadId)];
+      const updatedRows = [
+        ...this.sql.exec(`SELECT thread_count FROM messages WHERE id = ?`, threadId),
+      ];
       if (updatedRows.length > 0 && updatedRows[0]) {
         updatedThreadCount = Number(updatedRows[0].thread_count) || 0;
       }
@@ -1258,7 +1276,6 @@ export class GroupDO extends DurableObject<Env> {
         threadLastReplyAt: now,
       });
     }
-
   }
 
   private handleMessageEdit(
@@ -1862,7 +1879,9 @@ export class GroupDO extends DurableObject<Env> {
         userId,
       );
 
-      const humansLeft = Array.from(room.values()).filter((p) => !p.isBot && !p.userId.startsWith('bot-'));
+      const humansLeft = Array.from(room.values()).filter(
+        (p) => !p.isBot && !p.userId.startsWith('bot-'),
+      );
       const botId = 'bot-music';
       if (humansLeft.length === 0) {
         if (room.has(botId)) {
@@ -1948,7 +1967,7 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceStatePayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { channelId, muted, deafened, speaking, camera } = parse.data;
+    const { channelId, muted, deafened, speaking, camera, playingSound } = parse.data;
     const room = this.voiceRooms.get(channelId);
     let currentCamera = false;
     if (room && room.has(session.userId)) {
@@ -1956,6 +1975,7 @@ export class GroupDO extends DurableObject<Env> {
       p.muted = muted;
       p.deafened = deafened;
       p.speaking = speaking;
+      p.playingSound = playingSound;
       if (camera !== undefined) {
         p.camera = camera;
       }
@@ -1980,6 +2000,7 @@ export class GroupDO extends DurableObject<Env> {
       deafened,
       speaking,
       camera: currentCamera,
+      playingSound,
     });
   }
 
@@ -1993,6 +2014,41 @@ export class GroupDO extends DurableObject<Env> {
       fromUserId: session.userId,
       signal,
     });
+  }
+
+  private handleMemberRename(
+    ws: WebSocket,
+    session: WsSessionAttachment,
+    envelope: WsEnvelope,
+  ): void {
+    if (!this.renameLimiter.allows(session.userId, Date.now())) return;
+    const parsed = ClientMemberRenamePayloadSchema.safeParse(envelope.d);
+    if (!parsed.success || parsed.data.displayName === session.displayName) return;
+
+    const { displayName } = parsed.data;
+    const { userId } = session;
+    this.sql.exec(`UPDATE members SET display_name = ? WHERE user_id = ?`, displayName, userId);
+    session.displayName = displayName;
+    ws.serializeAttachment(session);
+    for (const other of this.ctx.getWebSockets()) {
+      const attachment = other.deserializeAttachment() as WsSessionAttachment | null;
+      if (attachment?.userId === userId && attachment.displayName !== displayName) {
+        other.serializeAttachment({ ...attachment, displayName });
+      }
+    }
+
+    this.ensureVoiceRoomsLoaded();
+    const channelId = this.userVoiceChannel.get(userId);
+    const participant = channelId && this.voiceRooms.get(channelId)?.get(userId);
+    if (participant) {
+      participant.displayName = displayName;
+      this.sql.exec(
+        `UPDATE voice_participants SET display_name = ? WHERE user_id = ?`,
+        displayName,
+        userId,
+      );
+    }
+    this.broadcast(WsServerEvents.MEMBER_UPDATED, { userId, displayName });
   }
 
   private handleGroupPhoto(session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -2465,5 +2521,4 @@ export class GroupDO extends DurableObject<Env> {
   private sendRateLimited(ws: WebSocket, retryAfterMs: number): void {
     this.send(ws, WsServerEvents.RATE_LIMITED, { retryAfterMs });
   }
-
 }

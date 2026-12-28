@@ -29,7 +29,7 @@ import { colorFor } from './ui/colors';
 import { ImageViewerModal } from './ImageViewerModal';
 import { SERVER_HTTP_URL } from '../config';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
-import { openUserMenu } from '../services/menus/userMenu';
+import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { openMenu } from '../stores/useMenuStore';
 
 function formatRelativeTime(timestamp: number): string {
@@ -223,12 +223,8 @@ export const ChatMessageItem: React.FC<Props> = ({
   const avatarColor =
     (message.authorId === identity?.userId && identity.avatarColor) || colorFor(message.authorId);
 
-  const handleOpenUserMenu = (e: React.MouseEvent): void =>
-    openUserMenu(e, {
-      userId: message.authorId,
-      displayName: message.authorName,
-      avatarColor,
-    });
+  const author = { userId: message.authorId, displayName: message.authorName, avatarColor };
+  const handleOpenUserMenu = (e: React.MouseEvent): void => openUserMenu(e, author);
 
   const startEditing = (): void => {
     setEditContent(message.content);
@@ -522,7 +518,7 @@ export const ChatMessageItem: React.FC<Props> = ({
 
       {/* Author Avatar */}
       <div
-        onClick={handleOpenUserMenu}
+        onClick={(e) => openProfile(e, author)}
         onContextMenu={handleOpenUserMenu}
         className="cursor-pointer transition-opacity hover:opacity-90"
       >
@@ -549,7 +545,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         {/* Header (Author, Time, Edited tag) */}
         <div className="flex items-baseline gap-2">
           <span
-            onClick={handleOpenUserMenu}
+            onClick={(e) => openProfile(e, author)}
             onContextMenu={handleOpenUserMenu}
             className="cursor-pointer select-none text-sm font-semibold text-white hover:underline"
           >

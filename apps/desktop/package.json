@@ -77,6 +77,14 @@
         {
           "from": "../updater/bin/Release/publish/EchoUpdater.exe",
           "to": "EchoUpdater.exe"
+        },
+        {
+          "from": "../keys/bin/publish/EchoKeys.exe",
+          "to": "EchoKeys.exe"
+        },
+        {
+          "from": "../keys/bin/publish/EchoKeys.exe.config",
+          "to": "EchoKeys.exe.config"
         }
       ]
     },

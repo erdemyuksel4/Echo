@@ -10,6 +10,7 @@ import {
   PhoneOff,
   Users,
   Radio,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   type Channel,
@@ -25,8 +26,10 @@ import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { webrtcService } from '../services/webrtc';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
-import { openUserMenu } from '../services/menus/userMenu';
+import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { voiceChannelItems } from '../services/menus/voiceMenus';
+import { openDialog } from '../stores/useDialogStore';
+import { useHostWindow } from '../hooks/useHostWindow';
 import { openMenu } from '../stores/useMenuStore';
 import { useIsPanelDetached } from '../stores/usePanelWindowStore';
 import { PanelDockStrip } from './panels/PanelDockStrip';
@@ -46,6 +49,7 @@ interface ParticipantTileProps {
   isDeafened: boolean;
   peerVolume?: number;
   isPeerMuted?: boolean;
+  onClick?: (e: React.MouseEvent) => void;
   onContextMenu?: (e: React.MouseEvent) => void;
 }
 
@@ -58,6 +62,7 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
   isDeafened,
   peerVolume,
   isPeerMuted,
+  onClick,
   onContextMenu,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -87,11 +92,12 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
 
   return (
     <div
+      onClick={onClick}
       onContextMenu={onContextMenu}
       className={`group relative flex flex-col items-center justify-center rounded-2xl bg-card border-[3px] overflow-hidden aspect-video cursor-pointer transition-colors ${
         isSpeaking ? 'border-emerald-400' : 'border-transparent'
       }`}
-      title={isLocal ? 'Senin kartın' : `${participant.displayName} (Sağ tıklayarak ses ayarla)`}
+      title={isLocal ? 'Senin kartın' : `${participant.displayName} (sağ tıkla: ses ayarı)`}
     >
       {hasVideo ? (
         <video
@@ -192,13 +198,13 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
     audioState,
     isCameraActive,
     cameraStreams,
-    pingMs,
     peerVolumes,
     peerMuted,
   } = useVoiceStore();
 
   const { isSharing, stopSharing, activeShares, viewingShare } = useScreenShareStore();
   const isStreamDetached = useIsPanelDetached('stream');
+  const isDetached = useHostWindow() !== window;
 
   const isCurrentChannel = currentChannelId === channel.id;
   const participants = channelParticipants[channel.id] ?? [];
@@ -272,11 +278,6 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="panel-title !text-base">{channel.name}</h1>
-              {isCurrentChannel && pingMs > 0 && (
-                <span className="text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-1.5 py-0.5 rounded font-semibold">
-                  {pingMs}ms
-                </span>
-              )}
             </div>
             <div className="flex items-center gap-1.5 text-xs text-fg-mute font-medium">
               <Users className="h-3.5 w-3.5" />
@@ -284,6 +285,17 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
             </div>
           </div>
         </div>
+        {isCurrentChannel && (
+          <button
+            type="button"
+            className="icon-button"
+            title="Ses düzeyleri"
+            aria-label="Ses düzeyleri"
+            onClick={() => openDialog({ type: 'volumes' })}
+          >
+            <SlidersHorizontal className="h-[18px] w-[18px]" />
+          </button>
+        )}
       </div>
 
       {/* Main Video Stage Area */}
@@ -327,17 +339,13 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
                 const stream = isLocal
                   ? cameraStreams['local'] || cameraStreams[p.userId]
                   : cameraStreams[p.userId];
-                const pAudioState = isLocal
-                  ? audioState
-                  : computeAudioState({
-                      muted: p.muted,
-                      deafened: p.deafened,
-                      speaking: p.speaking,
-                    });
+                const pAudioState = isLocal && !p.playingSound ? audioState : computeAudioState(p);
                 const speaking = pAudioState === UserAudioState.SPEAKING;
                 const muted = pAudioState === UserAudioState.MUTED;
                 const deafened = pAudioState === UserAudioState.DEAFENED;
 
+                const { userId, displayName } = p;
+                const user = { userId, displayName, avatarColor: colorFor(userId) };
                 return (
                   <ParticipantTile
                     key={p.userId}
@@ -349,13 +357,8 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
                     isDeafened={deafened}
                     peerVolume={peerVolumes[p.userId]}
                     isPeerMuted={peerMuted[p.userId]}
-                    onContextMenu={(e) =>
-                      openUserMenu(e, {
-                        userId: p.userId,
-                        displayName: p.displayName,
-                        avatarColor: colorFor(p.userId),
-                      })
-                    }
+                    onClick={(e) => openProfile(e, user)}
+                    onContextMenu={(e) => openUserMenu(e, user)}
                   />
                 );
               })}
@@ -364,8 +367,9 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
         )}
       </div>
 
-      {/* Bottom Floating Controls Toolbar */}
+      {/* The voice box on the left has these buttons, so only a window of its own needs them */}
       {isCurrentChannel &&
+        isDetached &&
         (() => {
           const isMuted =
             audioState === UserAudioState.MUTED || audioState === UserAudioState.DEAFENED;

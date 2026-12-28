@@ -2,9 +2,11 @@ import React from 'react';
 import { closeDialog, useDialogStore } from '../stores/useDialogStore';
 import { DeleteChannelDialog, RenameChannelDialog } from './ChannelDialogs';
 import { CreateOrJoinModal } from './CreateOrJoinModal';
+import { DeleteConversationDialog } from './DeleteConversationDialog';
 import { DeleteGroupModal } from './DeleteGroupModal';
 import { GroupPhotoDialog } from './GroupPhotoDialog';
 import { ScreenSourcePickerModal } from './ScreenSourcePickerModal';
+import { VolumeDialog } from './VolumeDialog';
 
 /** The dialog that is open, always drawn in the main window. */
 export const AppDialogs: React.FC = () => {
@@ -34,6 +36,16 @@ export const AppDialogs: React.FC = () => {
           onClose={closeDialog}
         />
       );
+    case 'deleteConversation':
+      return (
+        <DeleteConversationDialog
+          peerId={dialog.peerId}
+          peerName={dialog.peerName}
+          onClose={closeDialog}
+        />
+      );
+    case 'volumes':
+      return <VolumeDialog onClose={closeDialog} />;
     case 'shareScreen':
       return <ScreenSourcePickerModal isOpen onClose={closeDialog} />;
     default:

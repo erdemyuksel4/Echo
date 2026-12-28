@@ -1,4 +1,5 @@
 /** Short interface sounds, generated so that no audio files have to be shipped. */
+import { useSoundLevelStore } from '../stores/useSoundLevelStore';
 import { playLocally } from './voiceSounds';
 
 export type SoundCategory = 'messages' | 'voice' | 'streams' | 'music' | 'ownMic';
@@ -95,6 +96,7 @@ const SOUNDS = {
 export type SoundName = keyof typeof SOUNDS;
 
 const VOLUME = 0.08;
+const OWN_SOUND_VOLUME = 0.5;
 /** The same sound is not repeated within this time, e.g. when several people join together. */
 const REPEAT_GAP_MS = 500;
 const ENABLED_KEY = 'echo_sound_enabled';
@@ -137,7 +139,8 @@ class SoundService {
 
   /** A person's own join or leave sound, under the same switch as the default ones. */
   playVoiceSound(samples: Float32Array<ArrayBuffer>): void {
-    if (this.isOn && this.isCategoryEnabled('voice')) playLocally(samples);
+    if (!this.isOn || !this.isCategoryEnabled('voice')) return;
+    playLocally(samples, OWN_SOUND_VOLUME * useSoundLevelStore.getState().joinLeave);
   }
 
   setCategoryEnabled(category: SoundCategory, enabled: boolean): void {
@@ -156,23 +159,26 @@ class SoundService {
     const now = performance.now();
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < REPEAT_GAP_MS) return;
     this.lastPlayed.set(name, now);
+    const levels = useSoundLevelStore.getState();
+    const level = category === 'voice' ? levels.joinLeave : levels.notifications;
+    if (level === 0) return;
 
     try {
       this.ctx ??= new AudioContext();
       if (this.ctx.state === 'suspended') void this.ctx.resume();
-      for (const tone of tones) this.playTone(this.ctx, tone);
+      for (const tone of tones) this.playTone(this.ctx, tone, VOLUME * level);
     } catch (err) {
       console.warn('Could not play a sound:', err);
     }
   }
 
-  private playTone(ctx: AudioContext, [frequency, start, length]: Tone): void {
+  private playTone(ctx: AudioContext, [frequency, start, length]: Tone, volume: number): void {
     const begin = ctx.currentTime + start;
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.frequency.value = frequency;
     gain.gain.setValueAtTime(0, begin);
-    gain.gain.linearRampToValueAtTime(VOLUME, begin + 0.008);
+    gain.gain.linearRampToValueAtTime(volume, begin + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, begin + length);
     oscillator.connect(gain).connect(ctx.destination);
     oscillator.start(begin);

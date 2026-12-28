@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
+import { cropToWebp } from './imageCrop';
 import { selectGroup } from './views';
 import { wsService } from './websocket';
 
@@ -19,32 +20,12 @@ const MEMBERS_TO_ASK = 3;
 const toBase64 = (bytes: Uint8Array): string =>
   btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
 
+const MAX_PHOTO_BYTES = (GROUP_PHOTO_MAX_LENGTH / 4) * 3 - 2;
+
 /** Crops the middle of a picture to a small square WebP. */
 export async function preparePhoto(file: Blob): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const side = Math.min(bitmap.width, bitmap.height);
-  const canvas = new OffscreenCanvas(GROUP_PHOTO_SIZE, GROUP_PHOTO_SIZE);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('No canvas');
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(
-    bitmap,
-    (bitmap.width - side) / 2,
-    (bitmap.height - side) / 2,
-    side,
-    side,
-    0,
-    0,
-    GROUP_PHOTO_SIZE,
-    GROUP_PHOTO_SIZE,
-  );
-  bitmap.close();
-  for (const quality of [0.85, 0.7, 0.5, 0.3]) {
-    const blob = await canvas.convertToBlob({ type: 'image/webp', quality });
-    const image = toBase64(new Uint8Array(await blob.arrayBuffer()));
-    if (image.length <= GROUP_PHOTO_MAX_LENGTH) return image;
-  }
-  throw new Error('Photo is too large');
+  const photo = await cropToWebp(file, GROUP_PHOTO_SIZE, GROUP_PHOTO_SIZE, MAX_PHOTO_BYTES);
+  return toBase64(new Uint8Array(await photo.arrayBuffer()));
 }
 
 /** Signs the owner's new picture and sends it to everyone who is online. */

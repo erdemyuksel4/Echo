@@ -368,6 +368,10 @@ if (!gotTheLock) {
       },
     );
 
+    ipcMain.handle('identity:rename', (_, displayName: unknown) =>
+      typeof displayName === 'string' ? identityManager.rename(displayName) : null,
+    );
+
     ipcMain.handle(
       'identity:signAuth',
       (_, { targetId, timestamp }: { targetId: string; timestamp: number }) => {
