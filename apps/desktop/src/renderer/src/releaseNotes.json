@@ -1,7 +1,11 @@
 [
   {
     "version": "next",
-    "notes": ["GIF araması artık Echo'nun kendi sunucusu üzerinden çalışır."]
+    "notes": [
+      "Kendi giriş ve çıkış sesinin düzeyini ayarlayabilirsin, herkes o düzeyde duyar.",
+      "Giriş ve çıkış sesleri artık kulak ağrıtmaz, konuşma sesine yakın çalar.",
+      "GIF araması artık Echo'nun kendi sunucusu üzerinden çalışır."
+    ]
   },
   {
     "version": "0.1.83",

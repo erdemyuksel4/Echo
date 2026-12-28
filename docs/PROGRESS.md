@@ -1312,4 +1312,11 @@ Bu dosya her faz ve görev sonunda güncellenir.
 
 - `GIPHY_API_KEY` artık Cloudflare'de ve yereldeki `.dev.vars` içinde. Masaüstündeki gömülü yedek anahtar kaldırıldı, arama yalnızca sunucudan geçer.
 - Denendi: canlı sunucuda arama; uygulamada popüler GIF'ler, arama ve gönderme (yerel sunucu).
-- **Açık:** İki eski Giphy anahtarı git geçmişinde (`7654562` ve sonrası) duruyor. 0.1.83 ve öncesi, birini yedek olarak kullanır.
+- **Geçmiş temizlendi (28.12.2026, patron onayıyla):** İki eski Giphy anahtarı bütün commit'lerden silindi, `main` ve 58 etiket zorla değiştirildi. Yedek: `../Echo-gecmis-yedegi-2026-12-28.bundle` (içinde eski anahtarlar var). GitHub eski commit'leri doğrudan adresle bir süre daha gösterebilir.
+- **Sıradaki yayından sonra yapılacak (patron istedi):** v0.1.83 ve öncesi GitHub yayınlarını sil, kurulum dosyalarında eski anahtar var. Yeni yayının `latest.yml` dosyası doğrulanmadan silme.
+
+## Echo: Giriş/Çıkış Sesi Düzeyi
+
+- **Sorun:** Sesler yalnızca tepe değerine göre ayarlanıyordu, sıkıştırılmış müzik konuşmadan çok daha gür çıkıyordu. Ayarlayan kişi de sesi yarı düzeyde duyuyordu.
+- Ses artık en gür anının ortalamasına göre konuşma düzeyine çekilir (`atVoiceLevel`), daha önce kaydedilenler de. Ayarlayan kişi %10-150 arası seçer, herkes o düzeyde duyar.
+- Denendi: birim testleri ve `joinsound` ses senaryosu. Aynı gür dosya karşı tarafa eskiden 0,62, şimdi 0,10 düzeyinde ulaştı (konuşma ortalaması 0,12). Gerçek mikrofon ve kulaklıkla denenmedi.

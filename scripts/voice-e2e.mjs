@@ -138,6 +138,44 @@ const scenarios = {
     check('volume: 200% does not clip', levels[200].max < 1, levels[200].max.toFixed(2));
   },
 
+  // Somebody's own join sound must not be louder than people talking, however loud the file is.
+  async joinsound(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await a.hears();
+    // One full loop of the speech file. The average counts: single syllables are far louder.
+    const speech = (await a.eval('__loudness(13800)')).rms;
+    const heard = {};
+    for (const level of [1, 0.5]) {
+      await b.click('Bağlantıyı Kes');
+      await b.eval(`(() => {
+        const samples = Int16Array.from({ length: 48000 }, (_, i) => (i % 48 < 24 ? 19660 : -19660));
+        const text = Array.from(new Uint8Array(samples.buffer), (c) => String.fromCharCode(c));
+        localStorage.setItem('echo_voice_sound_join', btoa(text.join('')));
+        localStorage.setItem('echo_voice_sound_join_level', '${level}');
+      })()`);
+      // Settings are read once, so start again like after closing Echo
+      await b.cdp('Page.reload');
+      await sleep(1500);
+      await b.eval('window.echoApi.overlay.open()');
+      await b.until('!!__voiceButton()', 'group');
+      await sleep(1500);
+      // Only the sound may be measured, so mute before the microphone is even connected
+      await b.joinVoice();
+      await b.until(`!!document.querySelector('[title="Mikrofonu Kapat"]')`, 'voice panel');
+      await b.click('Mikrofonu Kapat');
+      heard[level] = await a.peak(6000);
+      const rest = await a.peak(2000);
+      check('join sound: nothing else is measured', rest < SILENT, rest.toFixed(5));
+    }
+    const ratio = heard[1] / speech;
+    const detail = `speech ${speech.toFixed(3)}, sound ${heard[1].toFixed(3)}`;
+    check('join sound: arrives', heard[1] > SILENT, detail);
+    check('join sound: about as loud as speech', ratio > 0.5 && ratio < 1.6, detail);
+    check('join sound: follows the chosen level', heard[0.5] < heard[1] * 0.7, heard[0.5].toFixed(3));
+  },
+
   // Prints how loud the microphone file arrives. ECHO_E2E_NS picks the noise suppression mode.
   async level(a, b) {
     await a.joinVoice();

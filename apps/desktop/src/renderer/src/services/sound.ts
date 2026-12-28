@@ -116,7 +116,6 @@ const SOUNDS = {
 export type SoundName = keyof typeof SOUNDS;
 
 const VOLUME = 0.08;
-const OWN_SOUND_VOLUME = 0.5;
 /** The same sound is not repeated within this time, e.g. when several people join together. */
 const REPEAT_GAP_MS = 500;
 const ENABLED_KEY = 'echo_sound_enabled';
@@ -160,7 +159,7 @@ class SoundService {
   /** A person's own join or leave sound, under the same switch as the default ones. */
   playVoiceSound(samples: Float32Array<ArrayBuffer>): void {
     if (!this.isOn || !this.isCategoryEnabled('voice')) return;
-    playLocally(samples, OWN_SOUND_VOLUME * useSoundLevelStore.getState().joinLeave);
+    playLocally(samples, useSoundLevelStore.getState().joinLeave);
   }
 
   setCategoryEnabled(category: SoundCategory, enabled: boolean): void {

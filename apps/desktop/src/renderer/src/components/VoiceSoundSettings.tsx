@@ -2,11 +2,15 @@ import React, { useRef, useState } from 'react';
 import { LogIn, LogOut, Play, type LucideIcon } from 'lucide-react';
 import { soundService } from '../services/sound';
 import {
+  atVoiceLevel,
   cutVoiceSound,
   getVoiceSound,
+  getVoiceSoundLevel,
   playLocally,
   readAudioFile,
   setVoiceSound,
+  setVoiceSoundLevel,
+  VOICE_SOUND_MAX_LEVEL,
   VOICE_SOUND_MAX_SECONDS,
   type VoiceSoundKind,
 } from '../services/voiceSounds';
@@ -18,6 +22,7 @@ const KINDS: { kind: VoiceSoundKind; label: string; hint: string; icon: LucideIc
 ];
 
 const seconds = (value: number): string => `${value.toFixed(1).replace('.', ',')} sn`;
+const percent = (value: number): string => `%${Math.round(value * 100)}`;
 
 const RangeRow: React.FC<{
   label: string;
@@ -25,19 +30,24 @@ const RangeRow: React.FC<{
   min: number;
   max: number;
   onChange: (value: number) => void;
-}> = ({ label, value, min, max, onChange }) => (
+  step?: number;
+  format?: (value: number) => string;
+  onRelease?: () => void;
+}> = ({ label, value, min, max, onChange, step = 0.1, format = seconds, onRelease }) => (
   <label className="flex items-center gap-3 text-xs text-fg-soft">
     <span className="w-20 shrink-0">{label}</span>
     <input
       type="range"
       min={min}
       max={max}
-      step={0.1}
+      step={step}
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
+      onPointerUp={onRelease}
+      onKeyUp={onRelease}
       className="min-w-0 flex-1 cursor-pointer accent-accent-hi"
     />
-    <span className="w-14 shrink-0 text-right text-fg-mute">{seconds(value)}</span>
+    <span className="w-14 shrink-0 text-right text-fg-mute">{format(value)}</span>
   </label>
 );
 
@@ -47,6 +57,7 @@ const VoiceSoundCard: React.FC<(typeof KINDS)[number]> = ({ kind, label, hint, i
   const [file, setFile] = useState<{ name: string; audio: AudioBuffer } | null>(null);
   const [start, setStart] = useState(0);
   const [length, setLength] = useState(VOICE_SOUND_MAX_SECONDS);
+  const [level, setLevel] = useState(getVoiceSoundLevel(kind));
   const [error, setError] = useState('');
 
   const choose = async (chosen: File | undefined): Promise<void> => {
@@ -66,7 +77,7 @@ const VoiceSoundCard: React.FC<(typeof KINDS)[number]> = ({ kind, label, hint, i
 
   const listen = async (): Promise<void> => {
     const saved = getVoiceSound(kind);
-    if (file) playLocally(await cutVoiceSound(file.audio, start, length));
+    if (file) playLocally(atVoiceLevel(await cutVoiceSound(file.audio, start, length), level));
     else if (saved) playLocally(saved);
     else soundService.play(kind);
   };
@@ -75,6 +86,7 @@ const VoiceSoundCard: React.FC<(typeof KINDS)[number]> = ({ kind, label, hint, i
     if (!file) return;
     try {
       setVoiceSound(kind, await cutVoiceSound(file.audio, start, length));
+      setVoiceSoundLevel(kind, level);
       setIsCustom(true);
       setFile(null);
     } catch (err) {
@@ -121,6 +133,27 @@ const VoiceSoundCard: React.FC<(typeof KINDS)[number]> = ({ kind, label, hint, i
           />
         </>
       )}
+      {(file || isCustom) && (
+        <div className="space-y-1">
+          <RangeRow
+            label="Ses düzeyi"
+            value={level}
+            min={0.1}
+            max={VOICE_SOUND_MAX_LEVEL}
+            step={0.05}
+            format={percent}
+            onChange={(value) => {
+              setLevel(value);
+              // Without a new file there is nothing to confirm with "Kaydet".
+              if (!file) setVoiceSoundLevel(kind, value);
+            }}
+            onRelease={() => void listen()}
+          />
+          <p className="text-xs text-fg-mute">
+            Herkes bu düzeyde duyar. %100, konuşma sesine yakındır.
+          </p>
+        </div>
+      )}
       {error && (
         <p role="alert" className="text-xs text-rose-400">
           {error}
@@ -143,7 +176,14 @@ const VoiceSoundCard: React.FC<(typeof KINDS)[number]> = ({ kind, label, hint, i
             <button type="button" className="pill-primary" onClick={() => void save()}>
               Kaydet
             </button>
-            <button type="button" className="pill-quiet !bg-raised" onClick={() => setFile(null)}>
+            <button
+              type="button"
+              className="pill-quiet !bg-raised"
+              onClick={() => {
+                setFile(null);
+                setLevel(getVoiceSoundLevel(kind));
+              }}
+            >
               Vazgeç
             </button>
           </>
