@@ -17,7 +17,8 @@ export function readRepository(rootDir) {
   execSync('git fetch origin main', { cwd: rootDir, stdio: 'ignore' });
   return {
     branch: git('branch --show-current', rootDir),
-    status: git('status --porcelain', rootDir),
+    // Notes in docs are neither built nor committed by a release
+    status: git('status --porcelain -- . ":(exclude)docs"', rootDir),
     behind: Number(git('rev-list --count HEAD..origin/main', rootDir)),
   };
 }

@@ -379,6 +379,33 @@ const scenarios = {
     check('wrong clock: messages arrive', await sees(a, 'saatim yanlış'));
   },
 
+  async image(a, b) {
+    await inOneGroup(a, b);
+    await b.eval(`(async () => {
+      const canvas = document.createElement('canvas');
+      Object.assign(canvas, { width: 320, height: 200 });
+      canvas.getContext('2d').fillRect(20, 20, 100, 100);
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+      const data = new DataTransfer();
+      data.items.add(new File([blob], 'resim.png', { type: 'image/png' }));
+      let el = __messageBox();
+      while (!el.className?.includes?.('panel relative')) el = el.parentElement;
+      el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    })()`);
+    await sleep(1500);
+    await b.eval('__messageBox().form.requestSubmit()');
+    for (const c of [a, b]) {
+      const shown = `[...document.querySelectorAll('img')].some((i) => i.naturalWidth === 320)`;
+      check(
+        `image: ${c.name} sees it`,
+        await c.until(shown, 'image').then(
+          () => true,
+          () => false,
+        ),
+      );
+    }
+  },
+
   // The window never leaves the app, and comes back when its page crashes.
   async guards(a) {
     const isMain = `!!document.querySelector('[title="Grup Ekle veya Katıl"]')`;

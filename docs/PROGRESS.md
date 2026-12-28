@@ -1255,3 +1255,18 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Güvenlik:** Sunucu, grup olaylarını kimliği doğrulanmamış bağlantılara da yayınlıyordu; artık yalnızca doğrulanmış üyeler alır.
 - Denendi: `apps/server/test/live-voice.spec.ts` (açık bir yerel sunucu ister, yoksa atlanır), iki istemciyle kapatıp açma, 8 ses senaryosu.
 - **Denenmedi:** bilgisayarı gerçekten kapatıp açma. Eski sürümde ani kapanmadan sonra hayalet, sunucu eski bağlantının koptuğunu anlayana kadar kalabilir.
+
+## Echo: Denetim Düzeltmeleri (güvenlik, mesaj ve dosya kaybı)
+
+- Plan: `docs/plans/faz-denetim-duzeltmeleri.md`. Patronun kararıyla fazlar tek yayında.
+- **Güvenlik:** Davet kodları tahmin edilemez; eski kodlar bir kez yenilendi. Grup sahibi kodu yenileyebilir, üye çıkarabilir. Özel mesaj yalnızca ortak grubu veya eski sohbeti olandan gelir. Ses ve yayın bağlantısı yalnızca odadakiler arasında kurulur. TURN yalnızca grup üyelerine, saatte 30 istek. Cihaz eşlemede deneme sınırı var, kod tek kullanımlık.
+- **Hesap:** Kimlik dosyası yedekli yazılır, bozulursa üstüne yeni hesap açılmaz. Ana süreç yalnızca bilinen imza biçimlerini imzalar ve sayfa çökerse geri yükler.
+- **Şifreleme:** "Uçtan uca şifreli" görünen ama anahtarı sunucunun da bildiği yöntem kaldırıldı. Yeni mesajlar düz metin, eskiler okunmaya devam eder.
+- **Mesajlar:** Gönderilemeyen mesaj ekranda kalır ve bağlantı gelince bir kez gider (`services/outbox.ts`). 10 dakikadan uzun bekleyen kendiliğinden gitmez, "Tekrar dene" çıkar. Bütün gruplar bağlı kalır, arka plandaki gruplardan bildirim gelir. Etiket, yanıt, düzenleme ve uzun mesaj düzeldi. Silinen mesajın metni ve dosyası sunucudan da silinir.
+- **Dosya ve yayın:** 16 MB üstü dosyalar gider. Gelmeyen yayın 20 saniyede hata verir, kısa kopmada kapanmaz. Saati yanlış bilgisayar bağlanabilir.
+- **Kota:** Konuşma durumu veritabanına yazılmaz. Olmayan grup adresi kayıt oluşturmaz. Bütün olaylarda hız sınırı var.
+- **Araçlar:** `pnpm test:chat` eklendi. `pnpm release` yalnızca temiz ve testleri geçen `main`'de çalışır. `hono` ve `semver` güncellendi.
+- Denendi (yerel sunucu, iki istemci): sohbet, kopma, üyelik, özel mesaj, arka plan, 40 MB dosya, resim, yanlış saat, yayın, çökme; 7 ses senaryosu. v0.1.80 ile yeni sürüm arasında sohbet, özel mesaj, ses, resim, dosya ve yayın.
+- **Bilinen:** v0.1.80 kullanan biri 16 MB üstü dosya gönderemez, güncellemesi gerekir. `zod` uyarısı duruyor: düzeltmesi 4.x'te, girdi boyutu sınırlandığı için ertelendi. `EchoUpdater.exe` pakete giriyor ama uygulama kullanmıyor.
+- **Denenmedi:** gerçek iki bilgisayar ve ev ağları arası, gerçek ekran yakalama, bilgisayarı gerçekten kapatma.
+- **Yapılmadı:** Faz 6 (Flutter onarımı). Patron telefon için başka bir yol seçti, bkz. `docs/plans/faz-mobil-ekran.md`.

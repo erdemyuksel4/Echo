@@ -38,7 +38,7 @@ pnpm --filter @echo/shared exec vitest run src/__tests__/voice.test.ts
 pnpm --filter @echo/server exec vitest run test/group.spec.ts -t "invalid signature"
 ```
 
-The desktop app has no unit tests. `pnpm test:voice` runs two hidden Electron clients against a local server (`pnpm dev:server` must be running) and measures what each one hears; set `ECHO_E2E_WAV` to a WAV file with speech.
+The desktop app has a few unit tests (`apps/desktop/test`) for the account file, signing and the outbox; the rest is covered end to end. `pnpm test:chat` runs messages, invites, files and streams in two hidden Electron clients (`ECHO_E2E_SERVER` picks another local server, `ECHO_E2E_OUT_B` an older build for the second client). `pnpm test:voice` runs two hidden Electron clients against a local server (`pnpm dev:server` must be running) and measures what each one hears; set `ECHO_E2E_WAV` to a WAV file with speech.
 
 **The desktop app talks to the production Worker by default**, even under `pnpm dev` (`apps/desktop/src/renderer/src/config.ts`). To use the local server:
 
@@ -50,7 +50,7 @@ The mobile app hardcodes the production URL in `apps/mobile/lib/core/constants.d
 
 ### Release and deploy
 
-- `pnpm release` (patch) / `pnpm release:minor` bumps the version in the four `package.json` files, publishes `EchoUpdater` (.NET 9) and the installer, runs `git add .`, commits, tags, runs `git push origin main --tags`, and uploads a GitHub Release that installed clients auto-update to. `AGENTS.md` §8 asks for this after each finished feature or fix. It stages everything and pushes `main` whatever branch you are on, so check `git status` and the branch first. It does not run tests.
+- `pnpm release` (patch) / `pnpm release:minor` bumps the version in the four `package.json` files, builds `EchoUpdater` (.NET 9) and the installer, commits those four files, tags, pushes `main` and the tag, and uploads a GitHub Release that installed clients auto-update to. `AGENTS.md` §8 asks for this after each finished feature or fix. It refuses to start outside `main`, with uncommitted changes outside `docs/`, when GitHub is ahead, or when typecheck, lint or tests fail (`scripts/release-checks.mjs`).
 - Server changes do not ship with a release. Deploy with `pnpm --filter @echo/server run deploy` (the `run` matters: `pnpm deploy` is a pnpm built-in).
 - `.github/workflows/release.yml` is manual (`workflow_dispatch`) only.
 
