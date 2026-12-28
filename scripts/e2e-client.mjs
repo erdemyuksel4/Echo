@@ -128,6 +128,9 @@ export class Client {
 
   async start() {
     const env = { ...process.env, ECHO_PROFILE: this.profile };
+    // Another build for B, relative to apps/desktop, checks that two versions work together
+    if (this.name === 'B' && process.env.ECHO_E2E_OUT_B)
+      env.ECHO_E2E_OUT = process.env.ECHO_E2E_OUT_B;
     delete env.ELECTRON_RENDERER_URL;
     delete env.ELECTRON_RUN_AS_NODE;
     const args = [
@@ -142,23 +145,7 @@ export class Client {
     this.proc = spawn(electronPath, args, { env, stdio: 'ignore', windowsHide: true });
     setPriority(this.proc.pid, constants.priority.PRIORITY_BELOW_NORMAL);
 
-    const target = await poll(async () => {
-      const list = await fetch(`http://127.0.0.1:${this.port}/json`).then((r) => r.json());
-      return list.find((t) => t.type === 'page' && t.url.includes('index.html'));
-    }, 30_000, `${this.name}: window did not open`);
-
-    this.ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((r) => (this.ws.onopen = r));
-    this.ws.onmessage = ({ data }) => {
-      const msg = JSON.parse(data);
-      if (msg.method === 'Runtime.consoleAPICalled') {
-        this.logs.push(msg.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
-      }
-      this.pending.get(msg.id)?.(msg);
-      this.pending.delete(msg.id);
-    };
-    await this.cdp('Runtime.enable');
-    await this.cdp('Page.enable');
+    await this.connect();
     await this.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${pageHooks})()` });
     if (process.env.ECHO_E2E_NS) {
       const settings = JSON.stringify({ noiseSuppressionMode: process.env.ECHO_E2E_NS });
@@ -177,6 +164,32 @@ export class Client {
     );
   }
 
+  /** Attaches to the page of the running app. */
+  async connect() {
+    this.ws?.close();
+    const target = await poll(
+      async () => {
+        const list = await fetch(`http://127.0.0.1:${this.port}/json`).then((r) => r.json());
+        return list.find((t) => t.type === 'page' && t.url.includes('index.html'));
+      },
+      30_000,
+      `${this.name}: window did not open`,
+    );
+
+    this.ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((r) => (this.ws.onopen = r));
+    this.ws.onmessage = ({ data }) => {
+      const msg = JSON.parse(data);
+      if (msg.method === 'Runtime.consoleAPICalled') {
+        this.logs.push(msg.params.args.map((a) => a.value ?? a.description ?? '').join(' '));
+      }
+      this.pending.get(msg.id)?.(msg);
+      this.pending.delete(msg.id);
+    };
+    await this.cdp('Runtime.enable');
+    await this.cdp('Page.enable');
+  }
+
   cdp(method, params = {}) {
     const id = this.nextId++;
     return new Promise((res, rej) => {
@@ -193,7 +206,9 @@ export class Client {
       userGesture: true,
     });
     if (r.exceptionDetails) {
-      throw new Error(`${this.name}: ${r.exceptionDetails.exception?.description ?? 'eval failed'}`);
+      throw new Error(
+        `${this.name}: ${r.exceptionDetails.exception?.description ?? 'eval failed'}`,
+      );
     }
     return r.result.value;
   }
@@ -220,7 +235,10 @@ export class Client {
     await this.eval(
       `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Davetle Katıl').click()`,
     );
-    await this.until(`!!document.querySelector('input[placeholder="Örn: ECHO-XXXX-XXXX"]')`, 'dialog');
+    await this.until(
+      `!!document.querySelector('input[placeholder="Örn: ECHO-XXXX-XXXX"]')`,
+      'dialog',
+    );
     await this.eval(`__type('Örn: ECHO-XXXX-XXXX', ${JSON.stringify(code)})`);
     await this.until(`!!__voiceButton()`, 'group');
   }
@@ -322,7 +340,8 @@ export async function runScenarios(scenarios, script, firstPort) {
   const name = process.argv[2];
   if (name) {
     if (!scenarios[name]) throw new Error(`Unknown scenario. Use: ${names.join(', ')}`);
-    if (!existsSync(mainEntry)) throw new Error('Test build missing, run without a scenario first.');
+    if (!existsSync(mainEntry))
+      throw new Error('Test build missing, run without a scenario first.');
     await runScenario(name, scenarios[name], firstPort + names.indexOf(name) * 2);
     process.exit(results.length > 0 && results.every(Boolean) ? 0 : 1);
   }

@@ -5,7 +5,7 @@
 //   node scripts/chat-e2e.mjs messages       (one scenario, no build)
 //
 // ECHO_E2E_SERVER picks another local server than http://localhost:8787.
-/* global window, document, navigator, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, KeyboardEvent, Event, File, DataTransfer, URL */
+/* global window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
 import { check, runScenarios, sleep } from './e2e-client.mjs';
 
 // Helpers inside the page. They only use what a person could see and click.
@@ -22,9 +22,8 @@ function chatHooks() {
     Object.getOwnPropertyDescriptor(prototype, 'value').set.call(el, value);
     el.dispatchEvent(new Event('input', { bubbles: true }));
   };
-  window.__messageBox = () => document.querySelector(
-      'input[placeholder*="mesaj gönder"], input[placeholder^="Mesaj ekle"]',
-    );
+  window.__messageBox = () =>
+    document.querySelector('input[placeholder*="mesaj gönder"], input[placeholder^="Mesaj ekle"]');
   window.__say = async (text) => {
     window.__fill(window.__messageBox(), text);
     await new Promise((r) => setTimeout(r, 80));
@@ -47,7 +46,8 @@ function chatHooks() {
   const { mediaDevices } = navigator;
   const nativeGum = mediaDevices.getUserMedia.bind(mediaDevices);
   mediaDevices.getUserMedia = (constraints) => {
-    if (constraints?.video?.mandatory?.chromeMediaSource !== 'desktop') return nativeGum(constraints);
+    if (constraints?.video?.mandatory?.chromeMediaSource !== 'desktop')
+      return nativeGum(constraints);
     const canvas = document.createElement('canvas');
     Object.assign(canvas, { width: 640, height: 360 });
     const pen = canvas.getContext('2d');
@@ -65,6 +65,7 @@ function chatHooks() {
   };
 }
 
+const FILE_MB = Number(process.env.ECHO_E2E_FILE_MB ?? 40);
 const q = JSON.stringify;
 const say = (client, text) => client.eval(`__say(${q(text)})`);
 const sees = (client, text, timeout) =>
@@ -104,7 +105,10 @@ const scenarios = {
     check('text: B reads it', await sees(b, 'merhaba dünya'));
     const sent = await a.eval(`__sent.filter((m) => m.includes('msg.send')).join()`);
     check('text: sent as plain text', sent.includes('merhaba') && !sent.includes('e2ee:'));
-    check('text: nothing stays pending', (await a.eval('document.querySelectorAll("[data-pending]").length')) === 0);
+    check(
+      'text: nothing stays pending',
+      (await a.eval('document.querySelectorAll("[data-pending]").length')) === 0,
+    );
     check('text: no encryption claimed', !(await sees(b, 'E2EE', 300)));
 
     await say(a, 'ş'.repeat(4000));
@@ -115,15 +119,23 @@ const scenarios = {
     check('long: the text is kept', (await a.eval('__messageBox().value.length')) === 4001);
 
     await say(a, 'bak @Test B buraya');
-    check('mention: highlighted for B', await b
-      .until(`!!document.querySelector('.ring-accent-hi')`, 'highlight').then(() => true, () => false));
+    check(
+      'mention: highlighted for B',
+      await b.until(`!!document.querySelector('.ring-accent-hi')`, 'highlight').then(
+        () => true,
+        () => false,
+      ),
+    );
 
     await say(b, 'ilk hali');
     await sees(a, 'ilk hali');
     await openMenu(b, 'ilk hali');
     await choose(b, 'Düzenle');
     await b.until(`!!document.querySelector('textarea')`, 'edit box');
-    check('edit: starts with the text', (await b.eval(`document.querySelector('textarea').value`)) === 'ilk hali');
+    check(
+      'edit: starts with the text',
+      (await b.eval(`document.querySelector('textarea').value`)) === 'ilk hali',
+    );
     await b.eval(`__fill(document.querySelector('textarea'), 'son hali')`);
     await sleep(100);
     await choose(b, 'Kaydet');
@@ -133,8 +145,13 @@ const scenarios = {
     await choose(a, 'Yanıtla');
     check('reply: quote is readable', await sees(a, '"son hali"'));
     await say(a, 'yanıtım');
-    check('reply: B sees the quote', await b
-      .until('__count("son hali") === 2', 'quote').then(() => true, () => false));
+    check(
+      'reply: B sees the quote',
+      await b.until('__count("son hali") === 2', 'quote').then(
+        () => true,
+        () => false,
+      ),
+    );
 
     await openMenu(b, 'yanıtım').catch(() => undefined);
     await openMenu(a, 'yanıtım');
@@ -150,13 +167,24 @@ const scenarios = {
     await dropSocket(a, '/ws/group/');
     await say(a, 'çevrimdışı bir');
     await say(a, 'çevrimdışı iki');
-    check('offline: shown as waiting', (await a.eval(`document.querySelectorAll('[data-pending=sending]').length`)) === 2);
+    check(
+      'offline: shown as waiting',
+      (await a.eval(`document.querySelectorAll('[data-pending=sending]').length`)) === 2,
+    );
     await say(b, 'sen yokken');
     await a.eval('window.WebSocket = __Real');
-    check('back: B gets both', (await sees(b, 'çevrimdışı iki', 40_000)) && (await sees(b, 'çevrimdışı bir')));
+    check(
+      'back: B gets both',
+      (await sees(b, 'çevrimdışı iki', 40_000)) && (await sees(b, 'çevrimdışı bir')),
+    );
     check('back: A gets what it missed', await sees(a, 'sen yokken'));
-    check('back: nothing stays pending', await a
-      .until(`!document.querySelector('[data-pending]')`, 'empty').then(() => true, () => false));
+    check(
+      'back: nothing stays pending',
+      await a.until(`!document.querySelector('[data-pending]')`, 'empty').then(
+        () => true,
+        () => false,
+      ),
+    );
 
     // The server stores the message, but its answer never reaches us.
     await a.eval(`(() => { const s = __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1);
@@ -167,7 +195,10 @@ const scenarios = {
     await a.until(`!document.querySelector('[data-pending]')`, 'confirmed', 40_000);
     await sleep(500);
     for (const c of [a, b]) {
-      check(`lost answer: ${c.name} sees it once`, (await c.eval('__count("yanıtı kaybolan")')) === 1);
+      check(
+        `lost answer: ${c.name} sees it once`,
+        (await c.eval('__count("yanıtı kaybolan")')) === 1,
+      );
     }
 
     await a.eval(`window.__swallow = 'msg.send'`);
@@ -181,12 +212,18 @@ const scenarios = {
   async members(a, b) {
     await prepare(a, b);
     const oldCode = await a.createGroup();
-    check('invite: code is not the group id', !/^ECHO-[0-9a-f]{8}-?$/i.test(oldCode), oldCode.length);
+    check(
+      'invite: code is not the group id',
+      !/^ECHO-[0-9a-f]{8}-?$/i.test(oldCode),
+      oldCode.length,
+    );
     await openMenu(a, 'E2E');
     await choose(a, 'Davet kodunu yenile');
     await choose(a, 'Kodu yenile');
     check('invite: renewed', await sees(a, 'kopyalandı'));
-    const newCode = await a.eval(`document.querySelector('[role=status].fixed').textContent.split(' ')[0]`);
+    const newCode = await a.eval(
+      `document.querySelector('[role=status].fixed').textContent.split(' ')[0]`,
+    );
     check('invite: code has changed', newCode !== oldCode);
     await b.click('Grup Ekle veya Katıl');
     await sleep(200);
@@ -204,11 +241,25 @@ const scenarios = {
     await choose(a, 'Gruptan çıkar');
     await sleep(200);
     await a.eval(`[...document.querySelectorAll('[role=dialog] button')].at(-1).click()`);
-    check('remove: B loses the group', await b.until('!__voiceButton()', 'gone').then(() => true, () => false));
+    check(
+      'remove: B loses the group',
+      await b.until('!__voiceButton()', 'gone').then(
+        () => true,
+        () => false,
+      ),
+    );
     check('remove: B is told why', await sees(b, 'gruptan çıkarıldın', 3000));
-    check('remove: gone from the bar', (await b.eval(`document.querySelectorAll('button[title="E2E"]').length`)) === 0);
-    check('remove: A no longer lists B', await a
-      .until('__count("Test B") === 0', 'gone').then(() => true, () => false));
+    check(
+      'remove: gone from the bar',
+      (await b.eval(`document.querySelectorAll('button[title="E2E"]').length`)) === 0,
+    );
+    check(
+      'remove: A no longer lists B',
+      await a.until('__count("Test B") === 0', 'gone').then(
+        () => true,
+        () => false,
+      ),
+    );
   },
 
   async direct(a, b) {
@@ -219,7 +270,9 @@ const scenarios = {
     await say(a, 'özel selam');
     await b.click('Gelen kutusu (3)');
     check('dm: B gets it', await sees(b, 'özel selam'));
-    await b.eval(`[...document.querySelectorAll('button, div')].filter((e) => e.textContent.includes('özel selam')).at(-1).click()`);
+    await b.eval(
+      `[...document.querySelectorAll('button, div')].filter((e) => e.textContent.includes('özel selam')).at(-1).click()`,
+    );
     await b.until(`__messageBox()?.placeholder.includes('Test A')`, 'conversation');
     await say(b, 'özel yanıt');
     check('dm: A gets the answer', await sees(a, 'özel yanıt'));
@@ -232,8 +285,37 @@ const scenarios = {
     await say(b, 'sen yokken yazdım');
     await sleep(500);
     await a.eval('window.WebSocket = __Real');
-    check('dm offline: B gets it once', (await sees(b, 'kopukken yazdım', 40_000)) && (await b.eval('__count("kopukken yazdım")')) === 1);
+    check(
+      'dm offline: B gets it once',
+      (await sees(b, 'kopukken yazdım', 40_000)) &&
+        (await b.eval('__count("kopukken yazdım")')) === 1,
+    );
     check('dm offline: A gets what it missed', await sees(a, 'sen yokken yazdım', 20_000));
+  },
+
+  // Only what every version can do. Run it with ECHO_E2E_OUT_B set to an older build.
+  async versions(a, b) {
+    await inOneGroup(a, b);
+    await say(a, 'yeniden eskiye');
+    check('versions: B reads A', await sees(b, 'yeniden eskiye'));
+    await say(b, 'eskiden yeniye');
+    check('versions: A reads B', await sees(a, 'eskiden yeniye'));
+    check(
+      'versions: A never shows a cipher',
+      !(await a.eval(`document.body.innerText.includes('e2ee:')`)),
+    );
+    await a.eval(`__menu('eskiden yeniye')`);
+    await choose(a, 'Yanıtla');
+    check('versions: quote is readable', await sees(a, '"eskiden yeniye"'));
+    await openMenu(a, 'Test B');
+    await choose(a, 'Mesaj gönder');
+    await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
+    await say(a, 'özel yeniden');
+    await openMenu(b, 'Test A');
+    await choose(b, 'Mesaj gönder');
+    check('versions: B reads the direct message', await sees(b, 'özel yeniden'));
+    await say(b, 'özel eskiden');
+    check('versions: A reads the answer', await sees(a, 'özel eskiden'));
   },
 
   // Messages in a group that is not open are noticed.
@@ -244,11 +326,20 @@ const scenarios = {
     await a.until(`!!document.querySelector('input[placeholder="Örn: Oyun Ekibi"]')`, 'dialog');
     await a.eval(`__type('Örn: Oyun Ekibi', 'İkinci')`);
     await a.until('!!window.__invite', 'second group');
-    await a.until(`document.querySelectorAll('button[title="İkinci"]').length === 1`, 'second group shown');
+    await a.until(
+      `document.querySelectorAll('button[title="İkinci"]').length === 1`,
+      'second group shown',
+    );
     await sleep(500);
     await say(b, 'arkada mısın');
     const label = `document.querySelector('button[title="E2E"]').ariaLabel`;
-    check('background: marked as unread', await a.until(`${label}.includes('okunmamış')`, 'unread').then(() => true, () => false));
+    check(
+      'background: marked as unread',
+      await a.until(`${label}.includes('okunmamış')`, 'unread').then(
+        () => true,
+        () => false,
+      ),
+    );
     await a.click('E2E');
     check('background: message is there', await sees(a, 'arkada mısın'));
     check('background: mark is gone', !(await a.eval(label)).includes('okunmamış'));
@@ -257,7 +348,7 @@ const scenarios = {
   async file(a, b) {
     await inOneGroup(a, b);
     await b.eval(`(() => {
-      const bytes = new Uint8Array(40 * 1024 * 1024);
+      const bytes = new Uint8Array(${FILE_MB} * 1024 * 1024);
       for (let i = 0; i < bytes.length; i += 1) bytes[i] = (i * 31 + (i >> 12)) & 255;
       const data = new DataTransfer();
       data.items.add(new File([bytes], 'büyük.bin', { type: 'application/octet-stream' }));
@@ -271,7 +362,7 @@ const scenarios = {
     const started = Date.now();
     await a.click('P2P İndir');
     const isDone = await sees(a, 'İndirildi', 60_000);
-    check('file: 40 MB arrive unchanged', isDone, `${Date.now() - started} ms`);
+    check(`file: ${FILE_MB} MB arrive unchanged`, isDone, `${Date.now() - started} ms`);
     check('file: saved under its name', (await a.eval('__downloads.join()')) === 'büyük.bin');
   },
 
@@ -288,26 +379,62 @@ const scenarios = {
     check('wrong clock: messages arrive', await sees(a, 'saatim yanlış'));
   },
 
+  // The window never leaves the app, and comes back when its page crashes.
+  async guards(a) {
+    const isMain = `!!document.querySelector('[title="Grup Ekle veya Katıl"]')`;
+    await a.eval(`location.href = 'file:///C:/Windows/win.ini'`);
+    await sleep(1500);
+    check('guards: other files do not replace the app', await a.eval(isMain));
+    await a.cdp('Runtime.evaluate', { expression: 'window.__before = true' });
+    a.cdp('Page.crash').catch(() => undefined);
+    await sleep(3000);
+    await a.connect();
+    check(
+      'guards: the app returns after a crash',
+      await a.until(`${isMain} && !window.__before`, 'reloaded', 15_000).then(
+        () => true,
+        () => false,
+      ),
+    );
+  },
+
   async stream(a, b) {
     await inOneGroup(a, b);
     for (const c of [a, b]) {
       await c.joinVoice();
       await sleep(1500);
     }
-    await a.until(`!!document.querySelector('[title*="Paylaş"], [aria-label*="Paylaş"]')`, 'share button');
+    await a.until(
+      `!!document.querySelector('[title*="Paylaş"], [aria-label*="Paylaş"]')`,
+      'share button',
+    );
     await a.eval(`document.querySelector('[title*="Paylaş"], [aria-label*="Paylaş"]').click()`);
     await a.until(`document.body.innerText.includes('Ekranını Paylaş')`, 'picker');
     await sleep(2500);
-    await a.eval(`[...document.querySelectorAll('button')].filter((b) => /Yayını? ?Başlat|Paylaşımı Başlat|Başlat/.test(b.textContent)).at(-1).click()`);
+    await a.eval(
+      `[...document.querySelectorAll('button')].filter((b) => /Yayını? ?Başlat|Paylaşımı Başlat|Başlat/.test(b.textContent)).at(-1).click()`,
+    );
     const watch = `[...document.querySelectorAll('button')].find((b) => /İzle|Yayın/.test(b.title + b.textContent))`;
     await b.until(`!!${watch}`, 'watch button');
     await b.eval(`${watch}.click()`);
     const plays = `[...document.querySelectorAll('video')].some((v) => v.videoWidth > 0)`;
-    check('stream: B sees the picture', await b.until(plays, 'video').then(() => true, () => false));
+    check(
+      'stream: B sees the picture',
+      await b.until(plays, 'video').then(
+        () => true,
+        () => false,
+      ),
+    );
 
     await dropSocket(a, '/ws/group/');
     await sleep(4000);
-    check('stream: announced again after a reconnect', await b.until(`!!${watch}`, 'watch again').then(() => true, () => false));
+    check(
+      'stream: announced again after a reconnect',
+      await b.until(`!!${watch}`, 'watch again').then(
+        () => true,
+        () => false,
+      ),
+    );
   },
 };
 
