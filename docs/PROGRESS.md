@@ -1233,3 +1233,17 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Denendi (yerel sunucu, 1-3 istemci): bütün paneller, menüler, yayın penceresi, fotoğraf (sonradan katılan dahil), sesler (hoparlöre giden sinyal ölçüldü), 8 ses senaryosu. Gerçek fareyle: taşıma, çift tık, arkaya tıklama. Gerçek ekranda: ayrı pencerenin tam ekranı.
 - **Denenmedi:** gerçek oyun, iki ekran, %125/%150 ölçek, eski sürümle karışık kullanım.
 - Eski sürüm kullananlar özel giriş/çıkış sesini duyar ama üstüne varsayılan ses de çalar; grup fotoğrafını görmez. Mobil uygulama değişmedi.
+
+## Echo: Profiller, Kendi Tema, Ses Düzeyleri, Serbest Kısayollar
+
+- Plan: `docs/plans/faz-profil.md`. Patronun kararıyla hepsi tek yayında.
+- **Profil:** Ad, fotoğraf (256x256 ya da en fazla 1 MB GIF), arka plan (600x240 ya da en fazla 2 MB GIF), 200 karakter açıklama. Kişiye sol tık kartı açar, sağ tık menü kaldı. GIF yalnızca kartta ve üzerine gelince oynar. Sunucuda durmaz: sahibinin imzasıyla cihazdan cihaza geçer (`packages/shared/src/profile.ts`, `services/profiles.ts`, `services/profileTransfer.ts`), kişi başı tek kayıt (IndexedDB). Sunucu yalnızca `file.signal` iletir.
+- **Silme:** Ortak grubu ve özel mesajı kalmayan kişinin profili silinir. "Sohbeti sil" (`dm.delete_thread`) bizdeki mesajları ve grubumuzda değilse profilini siler; karşı taraf kendi kopyasını korur.
+- **Ad değişikliği:** `member.rename` / `member.updated`; bağlı olunmayan gruplara o grup açılınca gider.
+- **Kendi temam:** Üç renkten türetilir (`packages/shared/src/customTheme.ts`), yazı kontrastı testle korunur.
+- **Ses düzeyleri:** Ses odasında tek liste (`VolumeDialog.tsx`). Ping yalnızca sol ses kutusunda.
+- **Çıkış sesi:** Çıkan duymaz; diğerleri ses bitene kadar adını yeşil çerçeveyle görür (`playingSound`).
+- **Kısayollar:** Tek tuş, birleşim veya fare yan tuşu. `apps/keys` (EchoKeys.exe, .NET Framework 4.8, Raw Input) yalnızca atanan tuşları bildirir; kanca, enjeksiyon, yönetici izni yok, tuş oyuna da gider. Yalnızca atanmış tuş varken çalışır. Bas-konuş da bunu kullanır. Program çalışmazsa eski yöntem (Ctrl/Alt/F tuşları) devreye girer.
+- Denendi (yerel sunucu, 1-3 istemci): profil gönderme, sonradan katılana aktarma, güncelleme, gruptan çıkınca ve sohbet silince temizlik, çıkış sesi, tema, ses düzeyi listesi. Kısayol ve bas-konuş, Windows'a gönderilen F20-F23 tuşlarıyla paneller kapalıyken ölçüldü. Eski özelliklerin testleri ve 8 ses senaryosu geçti.
+- **Denenmedi:** gerçek oyun (LoL dahil), fiziksel klavye ve fare yan tuşu, virüs programı tepkisi, eski sürümle karışık kullanım.
+- Bilinen: Yalnızca özel mesajdan tanınan, ortak grubu kalmayan kişinin profili eldeki haliyle kalır, güncellenmez. Mobil uygulama profilleri göstermez.

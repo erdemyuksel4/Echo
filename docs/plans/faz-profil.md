@@ -1,6 +1,6 @@
 # Faz: Profiller, kendi tema renklerin, serbest kısayollar ve ses ayarları
 
-Durum: **onaylandı (28.12.2026)**, hepsi tek yayında çıkacak. İstekler yan sohbetten aktarıldı.
+Durum: **tamamlandı (28.12.2026)**, hepsi tek yayında. İstekler yan sohbetten aktarıldı.
 
 ## 1. Küçük düzeltmeler
 
