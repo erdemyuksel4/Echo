@@ -36,6 +36,8 @@ export interface SignedAuthResult {
 
 export interface EchoApi {
   getAppInfo: () => Promise<AppInfo>;
+  /** Ends Echo completely, unlike closing the panels. */
+  quit: () => Promise<void>;
   getIdentityState: () => Promise<IdentityState>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
   /** Starts waiting for another device's account; the answer is the key to encrypt it for. */
@@ -142,6 +144,7 @@ export interface EchoApi {
 }
 
 const echoApi: EchoApi = {
+  quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),
   getAppInfo: (): Promise<AppInfo> => {
     return ipcRenderer.invoke('app:get-info');
   },

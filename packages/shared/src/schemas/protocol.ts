@@ -5,6 +5,7 @@ import { MessageSchema, AttachmentSchema, DmMessageSchema } from './message';
 import { DmThreadSchema } from './dm';
 import { NameStyleSchema } from '../nameStyle';
 import { PollDraftSchema } from '../poll';
+import { PublicPresenceSchema } from '../presence';
 
 // Standard Envelope
 export const WsEnvelopeSchema = z.object({
@@ -243,6 +244,7 @@ export const ServerTypingPayloadSchema = z.object({
 export const ServerPresencePayloadSchema = z.object({
   userId: z.string(),
   status: z.enum(['online', 'idle', 'offline']),
+  presence: PublicPresenceSchema.shape.presence,
 });
 
 export const ServerGroupDeletedPayloadSchema = z.object({

@@ -1358,3 +1358,16 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Hata 2:** Sohbet seçiliyken paneller kapalı olsa da sunucuya "okundu" gidiyordu, yeniden bağlanınca okunmamış sayısı kayboluyordu. Artık yalnızca ekrandayken gider. "Okundu say" da sunucuya işlenir.
 - Kapatma düğmesinde X yerine temanın renkleriyle çizilen Echo simgesi (`ui/EchoMark.tsx`).
 - Denendi: `dmunread` (eski derlemede hatayı gösterdi, yenisinde geçti), `direct`, `messages`, `alerts`; simge altı temada görüntüyle. Yayınlanmadı.
+
+## Echo: Panel Düzeni, Durumlar, Sabit Anket
+
+- v0.1.84 yayınlandı. Patronun onayıyla v0.1.0 - v0.1.83 (86 yayın) ve `mobile-v0.1.0` GitHub'dan silindi, etiketler duruyor.
+- **Panel düzeni:** Dört yer (sunucular, kanallar, sohbet/ses, üyeler) şeritten sürüklenip yan yana veya üst üste dizilir. Esnek / Kapla / Minimal, her birinin kendi alt ve üst sınırı var (`packages/shared/src/panelLayout.ts`). Cihazda saklanır.
+- **Yerine takma:** Çift tıklanabilen alan yaklaşık 10 pikseldi. Artık bütün başlık ve üst kenar sayılıyor, ayrıca düğme var. Gerçek fareyle denenmedi, Windows iletisiyle denendi.
+- **Durumlar:** Bağlantıda tutulur, veritabanına yazılmaz. Görünmez kişi diğerlerine çevrimdışı gider. Meşgulken ses, kutu ve bildirim yok.
+- **Sabit anket:** Süren anketler girişte sunucudan gelir (en fazla 20).
+- Yayın bilgisi, yalnızca kanaldayken yeşil çerçeve, sağ tıkla kapatma, karttan profil düzenleme.
+- **Sunucu değişti:** Yayından önce deploy gerekir.
+- Bekleyen planlar: `docs/plans/faz-uctan-uca-sifreleme.md`, `docs/plans/faz-hesap-baglama.md`.
+- Denendi: `layout`, `presence`, `polls`, `stream` ve önceki mesaj senaryoları. Yayınlanmadı.
+- Bilinen: Açılışta gruplar yüklenmeden gelen kutusuna basılırsa ekran son gruba dönebiliyor (`dmunread` bir kez bu yüzden takıldı, iki tekrarda geçti).

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MessageSquare, Pencil } from 'lucide-react';
+import type { ProfileImageKind } from '@echo/shared';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { openDirectMessages } from '../services/menus/userMenu';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -24,8 +25,22 @@ interface ViewProps {
   backgroundUrl: string | null;
   /** Shown instead of the stored picture, for the preview in the settings. */
   avatarUrl?: string | null;
+  /** Makes the pictures buttons that lead to changing them. */
+  onEdit?: (kind: ProfileImageKind) => void;
   children?: React.ReactNode;
 }
+
+const EditOverlay: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
+  <button
+    type="button"
+    title={label}
+    aria-label={label}
+    onClick={onClick}
+    className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-black/55 text-white opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
+  >
+    <Pencil className="h-5 w-5" />
+  </button>
+);
 
 /** The card itself, also used as the preview in the settings. */
 export const ProfileCardView: React.FC<ViewProps> = ({
@@ -33,12 +48,13 @@ export const ProfileCardView: React.FC<ViewProps> = ({
   about,
   backgroundUrl,
   avatarUrl,
+  onEdit,
   children,
 }) => {
   const color = user.avatarColor ?? colorFor(user.userId);
   return (
     <div className="w-[300px] overflow-hidden rounded-2xl bg-ink shadow-panel">
-      <div className="h-[120px]" style={{ backgroundColor: color }}>
+      <div className="relative h-[120px]" style={{ backgroundColor: color }}>
         {backgroundUrl && (
           <img
             src={backgroundUrl}
@@ -47,9 +63,10 @@ export const ProfileCardView: React.FC<ViewProps> = ({
             className="h-full w-full object-cover"
           />
         )}
+        {onEdit && <EditOverlay label="Arka planı değiştir" onClick={() => onEdit('background')} />}
       </div>
       <div className="px-4 pb-4">
-        <div className="-mt-10 mb-2 w-fit rounded-full bg-ink p-1.5">
+        <div className="relative -mt-10 mb-2 w-fit rounded-full bg-ink p-1.5">
           <Avatar
             id={user.userId}
             name={user.displayName}
@@ -58,6 +75,9 @@ export const ProfileCardView: React.FC<ViewProps> = ({
             isMoving
             imageUrl={avatarUrl}
           />
+          {onEdit && (
+            <EditOverlay label="Profil fotoğrafını değiştir" onClick={() => onEdit('avatar')} />
+          )}
         </div>
         <h2 className="break-words text-lg font-semibold">
           <UserName userId={user.userId}>{user.displayName}</UserName>
@@ -72,6 +92,11 @@ export const ProfileCardView: React.FC<ViewProps> = ({
     </div>
   );
 };
+
+function editProfile(): void {
+  closeProfileCard();
+  useOverlayStore.getState().openSettings('profile');
+}
 
 const FloatingCard: React.FC<{
   user: CardUser;
@@ -123,15 +148,13 @@ const FloatingCard: React.FC<{
         user={{ ...user, displayName: name }}
         about={shown?.profile.about ?? ''}
         backgroundUrl={shown?.backgroundUrl ?? null}
+        onEdit={isOwn ? editProfile : undefined}
       >
         {isOwn ? (
           <button
             type="button"
             className="pill-primary flex-1 justify-center"
-            onClick={() => {
-              closeProfileCard();
-              useOverlayStore.getState().openSettings('profile');
-            }}
+            onClick={editProfile}
           >
             <Pencil className="h-4 w-4" />
             Profili düzenle

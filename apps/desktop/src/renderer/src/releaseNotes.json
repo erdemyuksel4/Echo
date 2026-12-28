@@ -1,5 +1,19 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Panelleri üstündeki şeritten sürükleyip istediğin yere koy, kenarlarından boyutlandır.",
+      "Her panel için Esnek, Kapla ve Minimal boyutları Ayarlar > Görünüm'de.",
+      "Ayırdığın pencereyi başlığına çift tıklayarak veya \"Yerine tak\" düğmesiyle yerine koy.",
+      "Çevrimiçi, Uzakta, Meşgul veya Görünmez ol. Meşgulken mesaj bildirimi gelmez.",
+      "Süren anketler sohbet başlığının altında sabit durur.",
+      "Yayının üstünde çözünürlüğü ve kare hızı yazar.",
+      "Profil kartında fotoğrafına veya arka planına tıklayıp değiştir.",
+      "Echo simgesine sağ tıklayınca uygulamayı kapatabilirsin.",
+      "Konuşma çerçevesi yalnızca bulunduğun ses kanalında görünür."
+    ]
+  },
+  {
     "version": "0.1.84",
     "notes": [
       "Anket: Mesaj kutusundaki grafik simgesiyle soru sor, herkes oy versin.",

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PresenceModeSchema } from '../presence';
 
 export const AuthPayloadSchema = z.object({
   userId: z.string().min(10).max(40),
@@ -9,6 +10,8 @@ export const AuthPayloadSchema = z.object({
   deviceId: z.string().min(1).max(64).optional(),
   /** The voice channel this device is in right now, when only the connection is new. */
   voiceChannelId: z.string().min(1).max(64).optional(),
+  /** A state that this version does not know must not keep anybody out. */
+  presence: PresenceModeSchema.optional().catch(undefined),
 });
 
 export type AuthPayload = z.infer<typeof AuthPayloadSchema>;

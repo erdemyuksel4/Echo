@@ -35,9 +35,38 @@ body.panel-window {
   height: 100%;
   max-height: none !important;
 }
+/* A panel in the main window takes the size of its place in the layout. */
+.layout-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.layout-slot > :first-child {
+  flex: 0 1 auto !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: auto;
+  min-height: 0;
+}
+.layout-slot[data-full] > :first-child {
+  flex: 1 1 0 !important;
+}
+.layout-slot[data-full] .chat-column > .panel {
+  height: 100%;
+}
+.layout-slot[data-full] .channel-column > .panel:first-child {
+  flex: 1;
+}
 .panel-window .panel {
   border-radius: 0;
   box-shadow: none;
+}
+/* The whole title moves the window, and a double-click on it docks the panel. */
+.native-drag .panel-header {
+  -webkit-app-region: drag;
+}
+.native-drag :is(button:not([data-dock-strip]), input, a, [role='button']) {
+  -webkit-app-region: no-drag;
 }
 .panel-window .channel-column {
   gap: 0;

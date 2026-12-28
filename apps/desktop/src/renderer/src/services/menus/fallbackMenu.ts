@@ -1,4 +1,4 @@
-import { EyeOff, Settings } from 'lucide-react';
+import { EyeOff, Power, Settings } from 'lucide-react';
 import { PANEL_WINDOWS, PanelIdSchema } from '@echo/shared';
 import { panelMenuItems } from '../../components/panels/PanelDockStrip';
 import type { MenuItems } from '../../components/ui/ContextMenu';
@@ -6,7 +6,7 @@ import { openMenu } from '../../stores/useMenuStore';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 import { inputMenuItems, targetMenuItems } from './editMenus';
 
-function backgroundMenuItems(): MenuItems {
+export function echoMenuItems(): MenuItems {
   const { clickThrough, hotkey, openSettings } = useOverlayStore.getState();
   return [
     {
@@ -20,6 +20,12 @@ function backgroundMenuItems(): MenuItems {
       label: `Echo'yu gizle (${hotkey})`,
       icon: EyeOff,
       onSelect: () => void window.echoApi.overlay.close(),
+    },
+    {
+      label: 'Uygulamayı kapat',
+      icon: Power,
+      isDanger: true,
+      onSelect: () => void window.echoApi.quit(),
     },
   ];
 }
@@ -44,7 +50,7 @@ function handleContextMenu(event: MouseEvent): void {
   if (panel.success) {
     openMenu(event, PANEL_WINDOWS[panel.data].title, panelMenuItems(panel.data, isDetached));
   } else if (!target.closest('.fixed.inset-0.z-50')) {
-    openMenu(event, 'Echo', backgroundMenuItems());
+    openMenu(event, 'Echo', echoMenuItems());
   }
 }
 

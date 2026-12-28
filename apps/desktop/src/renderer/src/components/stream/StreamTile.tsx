@@ -26,6 +26,7 @@ import { togglePanel } from '../../services/panelWindows';
 import { useIsPanelDetached } from '../../stores/usePanelWindowStore';
 import { PanelDockStrip } from '../panels/PanelDockStrip';
 import { Avatar } from '../ui/Avatar';
+import { StreamQuality } from './StreamQuality';
 import { ContextMenu, type MenuItems, type MenuPosition } from '../ui/ContextMenu';
 
 interface Props {
@@ -220,6 +221,7 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
             <span>{name}</span>
           </div>
         )}
+        {stream && <StreamQuality videoRef={videoRef} />}
         {isRecordingThis && (
           <div className="rounded-full bg-black/70 px-2 py-0.5 text-[12px] font-semibold text-rose-300">
             {isSaving ? 'Kaydediliyor…' : `Kayıt ${formatRecordingDuration(durationSeconds)}`}

@@ -50,7 +50,8 @@ export function detachPanel(id: PanelId): void {
   if (!child) return;
   child.document.documentElement.lang = 'tr';
   child.document.title = `${APP_NAME} ${PANEL_WINDOWS[id].title.toLocaleLowerCase('tr')}`;
-  child.document.body.className = 'panel-window text-fg antialiased select-none';
+  const nativeDrag = navigator.userAgent.includes('Windows') ? 'native-drag' : '';
+  child.document.body.className = `panel-window ${nativeDrag} text-fg antialiased select-none`;
   copyStyles(child.document);
   applyTheme(child.document);
 
@@ -79,6 +80,8 @@ export function attachPanel(id: PanelId): void {
   const { voiceChannelId } = usePanelWindowStore.getState();
   dockPanel(id);
   if (id === 'inbox') showInbox();
+  if (id === 'chat') showChat();
+  if (id === 'members') useOverlayStore.setState({ isMemberListOpen: true });
   if (id === 'stream') showVoice();
   if (id === 'voice' && useChatStore.getState().channels.some((c) => c.id === voiceChannelId)) {
     useChatStore.getState().setActiveChannel(voiceChannelId);

@@ -28,6 +28,15 @@ export const PollSchema = z.object({
 });
 export type Poll = z.infer<typeof PollSchema>;
 
+/** A poll that people can still vote in, wherever its message is in the history. */
+export const RunningPollSchema = z.object({
+  channelId: z.string(),
+  messageId: z.string(),
+  authorId: z.string(),
+  poll: PollSchema,
+});
+export type RunningPoll = z.infer<typeof RunningPollSchema>;
+
 /** The poll as text, for apps that do not know polls and for quotes and notifications. */
 export const pollText = ({ question, answers }: Pick<Poll, 'question' | 'answers'>): string =>
   [`📊 ${question}`, ...answers.map((answer, index) => `${index + 1}. ${answer}`)].join('\n');

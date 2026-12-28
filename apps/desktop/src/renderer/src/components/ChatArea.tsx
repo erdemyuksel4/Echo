@@ -34,6 +34,7 @@ import { useMessageText } from '../services/messageText';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
+import { PinnedPolls } from './PinnedPolls';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import {
   DayLine,
@@ -396,7 +397,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-1 items-start gap-3">
+    <div className="chat-column flex h-full min-w-0 flex-1 items-start gap-3">
       <div
         className={`panel relative min-w-0 flex-1 flex-col ${
           isDetached
@@ -448,6 +449,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
           </div>
         </div>
         <PanelDockStrip id="chat" />
+        <PinnedPolls channelId={activeChannel.id} onShow={timeline.showMessage} />
 
         {/* Message History */}
         <div

@@ -27,12 +27,13 @@ function useBlobUrl(blob: Blob | null): string | null {
 }
 
 const ImageRow: React.FC<{
+  kind: ProfileImageKind;
   label: string;
   limit: string;
   hasImage: boolean;
   onChoose: (file: File) => void;
   onRemove: () => void;
-}> = ({ label, limit, hasImage, onChoose, onRemove }) => {
+}> = ({ kind, label, limit, hasImage, onChoose, onRemove }) => {
   const inputRef = useRef<HTMLInputElement | null>(null);
   return (
     <div className="flex items-center gap-2">
@@ -44,6 +45,7 @@ const ImageRow: React.FC<{
         ref={inputRef}
         type="file"
         accept="image/*"
+        data-image={kind}
         aria-label={label}
         className="hidden"
         onChange={(e) => {
@@ -77,6 +79,7 @@ export const ProfileSettings: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
   const avatarUrl = useBlobUrl(files.avatar);
   const backgroundUrl = useBlobUrl(files.background);
+  const formRef = useRef<HTMLFormElement | null>(null);
   if (!identity) return null;
 
   const isNameValid = name.trim().length >= 2;
@@ -120,8 +123,12 @@ export const ProfileSettings: React.FC = () => {
         about={about}
         avatarUrl={avatarUrl}
         backgroundUrl={backgroundUrl}
+        onEdit={(kind) =>
+          formRef.current?.querySelector<HTMLElement>(`[data-image="${kind}"]`)?.click()
+        }
       />
       <form
+        ref={formRef}
         className="min-w-[260px] flex-1 space-y-4"
         onSubmit={(e) => {
           e.preventDefault();
@@ -155,6 +162,7 @@ export const ProfileSettings: React.FC = () => {
         {IMAGES.map(({ kind, label, limit }) => (
           <ImageRow
             key={kind}
+            kind={kind}
             label={label}
             limit={limit}
             hasImage={files[kind] !== null}

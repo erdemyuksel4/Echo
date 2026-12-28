@@ -8,13 +8,11 @@ import { usePanelWindowStore } from '../../stores/usePanelWindowStore';
 
 interface Props {
   id: PanelId;
-  /** Whether the main window has a place for the panel right now. */
-  isDocked?: boolean;
   children: React.ReactNode;
 }
 
-/** Draws a panel in the main window, or in its own window while it is detached. */
-export const DockablePanel: React.FC<Props> = ({ id, isDocked = true, children }) => {
+/** Draws a panel in its own window while it is detached. PanelLayoutView draws the docked ones. */
+export const DockablePanel: React.FC<Props> = ({ id, children }) => {
   const host = usePanelWindowStore((s) => s.hosts[id]);
 
   useEffect(() => {
@@ -29,7 +27,7 @@ export const DockablePanel: React.FC<Props> = ({ id, isDocked = true, children }
     };
   }, [host]);
 
-  if (!host) return isDocked ? <>{children}</> : null;
+  if (!host) return null;
   return createPortal(
     <HostWindowContext.Provider value={host}>
       <div className="panel-window-root">{children}</div>

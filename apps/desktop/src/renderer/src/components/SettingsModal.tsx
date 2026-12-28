@@ -40,6 +40,7 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import type { SettingsTab } from '../stores/useOverlayStore';
 import appIconUrl from '../../../../resources/icon.svg';
 import { VoiceSoundSettings } from './VoiceSoundSettings';
+import { PanelLayoutSettings } from './PanelLayoutSettings';
 import { ThemeSettings } from './ThemeSettings';
 import { SoundMixer } from './SoundMixer';
 import { useKeyRecorder } from '../hooks/useKeyRecorder';
@@ -417,7 +418,12 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
             </>
           )}
 
-          {activeTab === 'appearance' && <ThemeSettings />}
+          {activeTab === 'appearance' && (
+            <>
+              <ThemeSettings />
+              <PanelLayoutSettings />
+            </>
+          )}
 
           {activeTab === 'voice' && (
             <div>

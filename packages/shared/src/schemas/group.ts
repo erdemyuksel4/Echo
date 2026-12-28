@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { RunningPollSchema } from '../poll';
+import { PublicPresenceSchema } from '../presence';
 import { NameStyleSchema } from '../nameStyle';
 
 export const UserRoleSchema = z.enum(['owner', 'admin', 'member']);
@@ -27,6 +29,7 @@ export const GroupMemberSchema = z.object({
   joinedAt: z.number().int().positive(),
   banned: z.boolean().default(false),
   status: z.enum(['online', 'idle', 'offline']).default('offline'),
+  presence: PublicPresenceSchema.shape.presence,
   nameStyle: NameStyleSchema.optional(),
 });
 
@@ -46,6 +49,7 @@ export const GroupSnapshotSchema = z.object({
   channels: z.array(ChannelSchema),
   members: z.array(GroupMemberSchema),
   inviteCode: z.string().optional(),
+  runningPolls: z.array(RunningPollSchema).optional(),
 });
 
 export type GroupSnapshot = z.infer<typeof GroupSnapshotSchema>;

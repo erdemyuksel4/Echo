@@ -68,7 +68,7 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
           {participants.map((p) => {
             const isLocal = p.userId === identity?.userId;
             const pAudioState = isLocal && !p.playingSound ? audioState : computeAudioState(p);
-            const speaking = pAudioState === UserAudioState.SPEAKING;
+            const speaking = isJoined && pAudioState === UserAudioState.SPEAKING;
             const muted = pAudioState === UserAudioState.MUTED;
             const deafened = pAudioState === UserAudioState.DEAFENED;
 

@@ -8,6 +8,7 @@ import {
   type GroupMeta,
   type Message,
   Poll,
+  PublicPresence,
 } from '@echo/shared';
 import { without } from '../services/records';
 
@@ -103,11 +104,7 @@ interface ChatState {
   addMember: (groupId: string, member: GroupMember) => void;
   renameMember: (groupId: string, userId: string, displayName: string) => void;
   removeMember: (groupId: string, userId: string) => void;
-  setMemberPresence: (
-    groupId: string,
-    userId: string,
-    status: 'online' | 'idle' | 'offline',
-  ) => void;
+  setMemberPresence: (groupId: string, userId: string, shown: PublicPresence) => void;
   setTypingUser: (channelId: string, displayName: string) => void;
   setInviteCode: (groupId: string, inviteCode: string) => void;
 }
@@ -562,10 +559,10 @@ export const useChatStore = create<ChatState>((set) => ({
       })),
     ),
 
-  setMemberPresence: (groupId, userId, status) =>
+  setMemberPresence: (groupId, userId, { status, presence }) =>
     set((state) =>
       patchGroupLists(state, groupId, ({ members }) => ({
-        members: members.map((m) => (m.userId === userId ? { ...m, status } : m)),
+        members: members.map((m) => (m.userId === userId ? { ...m, status, presence } : m)),
       })),
     ),
 

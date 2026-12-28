@@ -87,3 +87,16 @@ it('disappears with its message', () => {
   expect([...sql.exec(`SELECT message_id FROM polls`)]).toEqual([]);
   expect([...sql.exec(`SELECT message_id FROM poll_votes`)]).toEqual([]);
 });
+
+it('lists running polls until they end or are deleted', () => {
+  add('m1');
+  add('m2', { ...draft, hours: 4 });
+  const running = (now: number) => store.polls.running(now).map((p) => p.messageId);
+  expect(running(NOW)).toEqual(['m2', 'm1']);
+  expect(running(NOW + HOUR)).toEqual(['m2']);
+  expect(store.polls.running(NOW)[1]).toMatchObject({ channelId: 'c1', authorId: 'ada' });
+  store.polls.end('m2', NOW);
+  expect(running(NOW)).toEqual(['m1']);
+  store.erase(store.find('m1', 'c1')!);
+  expect(running(NOW)).toEqual([]);
+});

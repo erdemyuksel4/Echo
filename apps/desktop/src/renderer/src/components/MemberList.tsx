@@ -1,9 +1,9 @@
 import React from 'react';
 import { Crown, Shield, MessageSquare } from 'lucide-react';
-import { UserAudioState, computeAudioState } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
+import type { PresenceMode } from '@echo/shared';
+import { PRESENCE_LOOKS, usePresenceStore } from '../stores/usePresenceStore';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useVoiceStore } from '../stores/useVoiceStore';
 import { openDirectMessages, openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
@@ -14,7 +14,7 @@ import { PanelDockStrip } from './panels/PanelDockStrip';
 export const MemberList: React.FC = () => {
   const { members, activeGroupId } = useChatStore();
   const { identity } = useAuthStore();
-  const { channelParticipants, audioState } = useVoiceStore();
+  const ownMode = usePresenceStore((s) => s.mode);
   if (!activeGroupId) return <EmptyPanel id="members" text="Üyeleri görmek için bir grup seç." />;
 
   const onlineMembers = members.filter((m) => m.status === 'online');
@@ -22,15 +22,13 @@ export const MemberList: React.FC = () => {
 
   const renderMember = (member: (typeof members)[0]) => {
     const isLocal = member.userId === identity?.userId;
+    const shown: PresenceMode = isLocal
+      ? ownMode
+      : member.status === 'online'
+        ? (member.presence ?? 'online')
+        : 'invisible';
+    const look = PRESENCE_LOOKS[shown];
     const avatarColor = (isLocal && identity?.avatarColor) || colorFor(member.userId);
-    const isSpeakingMember = isLocal
-      ? audioState === UserAudioState.SPEAKING
-      : Object.values(channelParticipants).some((list) =>
-          list.some(
-            (p) => p.userId === member.userId && computeAudioState(p) === UserAudioState.SPEAKING,
-          ),
-        );
-
     const { userId, displayName } = member;
     const user = { userId, displayName, avatarColor };
     return (
@@ -41,17 +39,11 @@ export const MemberList: React.FC = () => {
         className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-card"
       >
         <div className="relative">
-          <Avatar
-            id={member.userId}
-            name={member.displayName}
-            color={avatarColor}
-            size={32}
-            isSpeaking={isSpeakingMember}
-          />
+          <Avatar id={member.userId} name={member.displayName} color={avatarColor} size={32} />
           <span
-            className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-[3px] ring-panel ${
-              member.status === 'online' ? 'bg-emerald-500' : 'bg-fg-faint'
-            }`}
+            title={isLocal || shown !== 'invisible' ? look.label : 'Çevrimdışı'}
+            data-presence={shown}
+            className={`absolute bottom-0 right-0 h-2.5 w-2.5 rounded-full ring-[3px] ring-panel ${look.dot}`}
           />
         </div>
 
@@ -60,11 +52,14 @@ export const MemberList: React.FC = () => {
             <UserName
               userId={member.userId}
               className={`truncate text-xs font-semibold ${
-                member.status === 'online' ? '' : 'opacity-50'
+                shown === 'invisible' ? 'opacity-50' : ''
               }`}
             >
               {member.displayName}
             </UserName>
+            {(shown === 'idle' || shown === 'busy') && (
+              <span className={`shrink-0 text-[11px] ${look.text}`}>{look.label}</span>
+            )}
             {member.role === 'owner' && (
               <span title="Sunucu Sahibi">
                 <Crown className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />

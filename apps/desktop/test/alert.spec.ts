@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const { showNotification, play } = vi.hoisted(() => {
   const showNotification = vi.fn();
   vi.stubGlobal('window', { screen: { width: 1920 }, echoApi: { showNotification } });
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => undefined });
   return { showNotification, play: vi.fn() };
 });
 vi.mock('../src/renderer/src/services/sound', () => ({ soundService: { play } }));
@@ -13,6 +14,7 @@ import {
   clearMessagePopups,
   useMessagePopupStore,
 } from '../src/renderer/src/stores/useMessagePopupStore';
+import { setOwnPresence } from '../src/renderer/src/stores/usePresenceStore';
 import { useOverlayStore } from '../src/renderer/src/stores/useOverlayStore';
 
 const shown = (): string[] => useMessagePopupStore.getState().popups.map((p) => p.body);
@@ -53,6 +55,15 @@ describe('message alerts', () => {
     alertMessage('Ali', 'gel');
     expect(shown()).toEqual([]);
     expect(play).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays quiet while the person is busy', () => {
+    setOwnPresence('busy');
+    alertMessage('Ali', 'gel');
+    setOwnPresence('online');
+    expect(play).not.toHaveBeenCalled();
+    expect(showNotification).not.toHaveBeenCalled();
+    expect(shown()).toEqual([]);
   });
 
   it('shows nothing beside the widget while the panels are open', () => {

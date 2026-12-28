@@ -107,15 +107,15 @@ const dropSocket = (client, part) =>
   })()`);
 
 /** Keeps what is on screen as a file to look at; a hidden window cannot be photographed. */
-async function savePage(client) {
-  if (!process.env.ECHO_E2E_PAGE) return;
+async function savePage(client, file = process.env.ECHO_E2E_PAGE) {
+  if (!file) return;
   const page = await client.eval(`(() => {
     const css = [...document.styleSheets].flatMap((s) => [...s.cssRules]).map((r) => r.cssText);
     const root = document.documentElement.cloneNode(false).outerHTML.replace('</html>', '');
     return '<!doctype html>' + root + '<meta charset="utf-8"><style>' + css.join('\\n') + '</style>' +
       document.body.outerHTML;
   })()`);
-  writeFileSync(process.env.ECHO_E2E_PAGE, page);
+  writeFileSync(file, page);
 }
 
 /** Drops a drawn picture named resim.png on the chat. */
@@ -455,8 +455,23 @@ const scenarios = {
     );
     check('polls: B cannot end it', !(await b.eval(`!!__button('Bitir')`)));
     await savePage(b);
+    const pin = `document.querySelector('[data-pinned-poll]')`;
+    check(
+      'polls: pinned under the title',
+      await b.eval(`!!${pin}?.innerText.includes('Hangi oyun?')`),
+    );
+    await b.cdp('Page.reload');
+    await b.until(`!!${pin}`, 'pinned after a restart');
+    await prepare(b);
+    await b.eval(`${pin}.querySelector('button').click()`);
+    await b.until(`!!${pin}.querySelector('[data-answer]')`, 'pinned opens');
+    await savePage(b);
+    check('polls: votes in the pinned one', await b.eval(`${pin}.innerText.includes('2 oy')`));
+    await b.eval(`${pin}.querySelector('button').click()`);
+    await sleep(200);
     await choose(a, 'Bitir');
     check('polls: ended for B', await shows(b, 'Anket bitti'));
+    check('polls: no longer pinned', (await a.eval(`!${pin}`)) && (await b.eval(`!${pin}`)));
     check('polls: no more votes', !(await b.eval(`!!__button('Oyumu geri al')`)));
     await b.cdp('Page.reload');
     await b.until(`!!${card}`, 'poll after a restart');
@@ -717,6 +732,177 @@ const scenarios = {
     );
   },
 
+  // Panels can be moved, sized, detached and put back, with a real pointer in the page.
+  async layout(a, b) {
+    await inOneGroup(a, b);
+    await a.cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1600,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await a.eval('window.echoApi.overlay.open()');
+    await a.until(`!!document.querySelector('[data-slot="main"]')?.offsetWidth`, 'panels');
+    const rect = (id) =>
+      a.eval(
+        `(() => { const r = document.querySelector('[data-slot="${id}"]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom }; })()`,
+      );
+    const mouse = (type, x, y) =>
+      a.cdp('Input.dispatchMouseEvent', {
+        type,
+        x,
+        y,
+        button: 'left',
+        buttons: type === 'mouseReleased' ? 0 : 1,
+        clickCount: 1,
+      });
+    const drag = async (from, to) => {
+      await mouse('mousePressed', from.x, from.y);
+      for (let i = 1; i <= 12; i++) {
+        await mouse(
+          'mouseMoved',
+          from.x + ((to.x - from.x) * i) / 12,
+          from.y + ((to.y - from.y) * i) / 12,
+        );
+        await sleep(30);
+      }
+      await mouse('mouseReleased', to.x, to.y);
+      await sleep(150);
+    };
+    const main = await rect('main');
+    check('layout: chat keeps its width', Math.abs(main.width - 892) < 2, main.width);
+    await savePage(a);
+
+    const channels = await rect('channels');
+    await drag({ x: channels.right + 6, y: 300 }, { x: channels.right + 66, y: 300 });
+    const wide = await rect('channels');
+    check('layout: wider by its edge', wide.width > 300, Math.round(wide.width));
+    await drag({ x: wide.right + 6, y: 300 }, { x: 1590, y: 300 });
+    check('layout: stops at its limit', (await rect('channels')).width <= 480);
+
+    const members = await rect('members');
+    const target = await rect('servers');
+    await drag(
+      { x: members.x + members.width / 2, y: members.y + 4 },
+      { x: target.x + 4, y: target.y + 120 },
+    );
+    check(
+      'layout: members moved to the left',
+      (await rect('members')).x < (await rect('servers')).x,
+    );
+    const place = await rect('channels');
+    const moving = await rect('members');
+    await drag(
+      { x: moving.x + moving.width / 2, y: moving.y + 4 },
+      { x: place.x + place.width / 2, y: 860 },
+    );
+    const below = await rect('members');
+    const above = await rect('channels');
+    check('layout: members below the channels', below.y >= above.bottom && below.x === above.x);
+
+    const mode = (slot, label) =>
+      a
+        .eval(
+          `(() => { const s = document.querySelector('[data-slot="${slot}"] [data-dock-strip]'); s.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 })); })()`,
+        )
+        .then(() => choose(a, label));
+    await mode('main', 'Boyut: Kapla');
+    await sleep(200);
+    const full = await rect('main');
+    check(
+      'layout: fills the space',
+      full.width > 900 && full.height > 700,
+      `${full.width}x${full.height}`,
+    );
+    await savePage(a, process.env.ECHO_E2E_PAGE2);
+    await mode('channels', 'Boyut: Minimal');
+    await sleep(200);
+    check('layout: minimal', (await rect('channels')).width < 245);
+
+    await sleep(400);
+    await a.cdp('Page.reload');
+    await a.until(`!!document.querySelector('[data-slot="main"]')?.offsetWidth`, 'started again');
+    await prepare(a);
+    check('layout: kept after a restart', (await rect('members')).y > (await rect('channels')).y);
+
+    const strip = `document.querySelector('[data-slot="channels"] [data-dock-strip="channels"]')`;
+    await a.eval(`${strip}.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`);
+    await a.until(`!${strip}`, 'detached');
+    check(
+      'layout: a detached panel leaves no gap',
+      !(await a.eval(`!!document.querySelector('[data-slot="channels"]')`)),
+    );
+    await a.eval(
+      `(window.__host = window.open('', 'echo-panel-channels')).document.querySelector('[title="Yerine tak"]').click()`,
+    );
+    check(
+      'layout: the button puts it back',
+      await a.until(`!!${strip}`, 'docked').then(
+        () => true,
+        () => false,
+      ),
+    );
+
+    await a.eval(
+      `document.querySelector('[aria-label="Echo\\'yu kapat"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 60 }))`,
+    );
+    check(
+      'layout: quit in the menu',
+      await a.until(`document.body.innerText.includes('Uygulamayı kapat')`, 'menu', 3000).then(
+        () => true,
+        () => false,
+      ),
+    );
+    // The page goes away with the app, so there is no answer to wait for.
+    void choose(a, 'Uygulamayı kapat').catch(() => undefined);
+    await sleep(1500);
+    check('layout: quit ends the app', a.proc.exitCode !== null || a.proc.signalCode !== null);
+  },
+
+  // Everybody sees the chosen state, but nobody sees that somebody is hiding.
+  async presence(a, b) {
+    await inOneGroup(a, b);
+    for (const c of [a, b]) {
+      await c.cdp('Emulation.setDeviceMetricsOverride', {
+        width: 1600,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
+      await c.eval('window.echoApi.overlay.open()');
+    }
+    const ofA = `[...document.querySelectorAll('[data-slot="members"] [data-presence]')].find((e) => e.parentElement.parentElement.innerText.includes('Test A'))?.dataset.presence`;
+    const is = (c, mode) =>
+      c.until(`${ofA} === '${mode}'`, mode, 5000).then(
+        () => true,
+        () => false,
+      );
+    const pick = async (label) => {
+      await a.click('Durumunu değiştir');
+      await choose(a, label);
+    };
+    check('presence: online at first', await is(b, 'online'));
+    await pick('Uzakta');
+    check('presence: away', await is(b, 'idle'));
+    await pick('Meşgul (bildirim yok)');
+    check('presence: busy', await is(b, 'busy'));
+    await savePage(b);
+    await a.cdp('Page.reload');
+    await sleep(2500);
+    check('presence: kept after a restart', (await is(b, 'busy')) && (await is(a, 'busy')));
+    await prepare(a);
+    await pick('Görünmez');
+    check('presence: hidden from B', await is(b, 'invisible'));
+    check(
+      'presence: B is told "offline"',
+      await b.eval(
+        `document.querySelector('[data-slot="members"]').innerText.includes('Çevrimdışı — 1')`,
+      ),
+    );
+    await pick('Çevrimiçi');
+    check('presence: back', await is(b, 'online'));
+  },
+
   // Only what every version can do. Run it with ECHO_E2E_OUT_B set to an older build.
   async versions(a, b) {
     await inOneGroup(a, b);
@@ -903,10 +1089,21 @@ const scenarios = {
 
   async stream(a, b) {
     await inOneGroup(a, b);
-    for (const c of [a, b]) {
-      await c.joinVoice();
-      await sleep(1500);
+    const frames = `document.querySelectorAll('.ring-emerald-400, .border-emerald-400').length`;
+    await a.joinVoice();
+    const speaks = await a.until(`${frames} > 0`, 'speaking', 12_000).then(
+      () => true,
+      () => false,
+    );
+    let seen = 0;
+    for (let i = 0; i < 20; i++) {
+      seen += await b.eval(frames);
+      await sleep(100);
     }
+    check('stream: A is speaking', speaks);
+    check('stream: no green frame for B outside the channel', seen === 0);
+    await b.joinVoice();
+    await sleep(1500);
     await a.until(
       `!!document.querySelector('[title*="Paylaş"], [aria-label*="Paylaş"]')`,
       'share button',
@@ -928,6 +1125,11 @@ const scenarios = {
         () => false,
       ),
     );
+
+    const quality = `document.querySelector('[data-stream-quality]')?.innerText ?? ''`;
+    await b.until(`/\\d+×\\d+ · \\d+ FPS/.test(${quality})`, 'quality', 8000).catch(() => null);
+    const shown = await b.eval(quality);
+    check('stream: size and frame rate on the picture', / · \d+ FPS$/.test(shown), shown);
 
     await dropSocket(a, '/ws/group/');
     await sleep(4000);

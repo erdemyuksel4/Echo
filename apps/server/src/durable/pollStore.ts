@@ -1,7 +1,9 @@
-import { isValidVote, type Poll, type PollDraft } from '@echo/shared';
+import { isValidVote, type Poll, type PollDraft, type RunningPoll } from '@echo/shared';
 import type { Sql } from './sql';
 
 const HOUR_MS = 60 * 60_000;
+/** The list goes to everybody who connects. */
+const MAX_RUNNING = 20;
 
 /** Polls that belong to messages, and who voted for what. */
 export class PollStore {
@@ -61,6 +63,23 @@ export class PollStore {
       polls[String(row.message_id)]?.votes[Number(row.answer)]?.push(String(row.user_id));
     }
     return polls;
+  }
+
+  running(now: number): RunningPoll[] {
+    const rows = [
+      ...this.sql.exec(
+        `SELECT m.id, m.channel_id, m.author_id FROM polls p JOIN messages m ON m.id = p.message_id
+         WHERE p.ends_at > ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT ${MAX_RUNNING}`,
+        now,
+      ),
+    ];
+    const polls = this.of(rows.map((row) => String(row.id)));
+    return rows.flatMap((row) => {
+      const messageId = String(row.id);
+      const poll = polls[messageId];
+      const channelId = String(row.channel_id);
+      return poll ? [{ channelId, messageId, authorId: String(row.author_id), poll }] : [];
+    });
   }
 
   /** Replaces the person's earlier vote. Returns false when it does not count. */

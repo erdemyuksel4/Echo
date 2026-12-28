@@ -6,6 +6,7 @@ import { openDirectMessages } from '../services/menus/userMenu';
 import { selectGroup, showInbox } from '../services/views';
 import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
+import { echoMenuItems } from '../services/menus/fallbackMenu';
 import { openDialog } from '../stores/useDialogStore';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
 import { openMenu } from '../stores/useMenuStore';
@@ -125,7 +126,7 @@ export const Sidebar: React.FC = () => {
     <div className="panel relative flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 pb-3.5 pt-5">
       <PanelDockStrip id="servers" />
       {inbox}
-      <div className="flex min-h-0 w-full flex-auto flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-1">
+      <div className="flex min-h-0 w-full flex-auto flex-wrap content-start justify-center gap-3 overflow-y-auto overflow-x-hidden py-1">
         {groupButtons}
       </div>
       <button
@@ -134,6 +135,7 @@ export const Sidebar: React.FC = () => {
         aria-label="Echo'yu kapat"
         title={`Kapat (${hotkey})`}
         onClick={() => void window.echoApi.overlay.close()}
+        onContextMenu={(e) => openMenu(e, 'Echo', echoMenuItems())}
       >
         <EchoMark className="w-10" />
       </button>

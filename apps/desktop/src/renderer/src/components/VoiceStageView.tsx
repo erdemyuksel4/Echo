@@ -337,7 +337,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
                   ? cameraStreams['local'] || cameraStreams[p.userId]
                   : cameraStreams[p.userId];
                 const pAudioState = isLocal && !p.playingSound ? audioState : computeAudioState(p);
-                const speaking = pAudioState === UserAudioState.SPEAKING;
+                const speaking = isCurrentChannel && pAudioState === UserAudioState.SPEAKING;
                 const muted = pAudioState === UserAudioState.MUTED;
                 const deafened = pAudioState === UserAudioState.DEAFENED;
 

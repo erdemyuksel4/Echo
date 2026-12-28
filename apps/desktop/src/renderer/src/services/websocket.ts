@@ -18,6 +18,8 @@ import {
   type ServerMemberUpdatedPayload,
   type ServerPollUpdatedPayload,
   type NameStyle,
+  type PresenceMode,
+  type PublicPresence,
   type PollDraft,
   pollText,
   HISTORY_PAGE_SIZE,
@@ -39,6 +41,13 @@ import { SERVER_WS_URL } from '../config';
 import { webrtcService } from './webrtc';
 import { p2pFileTransferService } from './p2pFileTransfer';
 import { getDeviceId } from './deviceId';
+import { usePresenceStore } from '../stores/usePresenceStore';
+import {
+  addRunningPoll,
+  removeRunningPoll,
+  syncRunningPolls,
+  updateRunningPoll,
+} from '../stores/useRunningPollStore';
 import { receiveNameStyle, syncNameStyles } from './nameStyles';
 import { announceProfiles, handleProfileSignal, syncOwnName } from './profiles';
 import { screenShareTransport } from './screenShare/transport';
@@ -210,6 +219,7 @@ class EchoWebSocketService {
             sig: signed.sig,
             deviceId: getDeviceId(),
             voiceChannelId: this.voiceChannelIn(groupId),
+            presence: usePresenceStore.getState().mode,
           },
         };
         socket.send(JSON.stringify(authPayload));
@@ -357,6 +367,10 @@ class EchoWebSocketService {
           snapshot.inviteCode,
         );
 
+        syncRunningPolls(
+          snapshot.channels.map((c) => c.id),
+          snapshot.runningPolls ?? [],
+        );
         requestGroupPhoto(groupId, snapshot.members);
         syncOwnName(groupId, snapshot.members);
         syncNameStyles(groupId, snapshot.members);
@@ -379,6 +393,10 @@ class EchoWebSocketService {
       case WsServerEvents.MSG_NEW: {
         const message = envelope.d as Message;
         chatStore.addMessage(message.channelId, message);
+        if (message.poll) {
+          const { id: messageId, channelId, authorId, poll } = message;
+          addRunningPoll({ channelId, messageId, authorId, poll });
+        }
 
         // Only the device that sent a command runs it, otherwise it would run several times
         const isWrittenHere = this.outbox.confirm(envelope.id);
@@ -425,6 +443,7 @@ class EchoWebSocketService {
       case WsServerEvents.MSG_DELETED: {
         const data = envelope.d as { channelId: string; messageId: string };
         chatStore.deleteMessage(data.channelId, data.messageId);
+        removeRunningPoll(data.messageId);
         break;
       }
 
@@ -442,6 +461,7 @@ class EchoWebSocketService {
       case WsServerEvents.POLL_UPDATED: {
         const { channelId, messageId, poll } = envelope.d as ServerPollUpdatedPayload;
         chatStore.updatePoll(channelId, messageId, poll);
+        updateRunningPoll(messageId, poll);
         break;
       }
 
@@ -469,8 +489,8 @@ class EchoWebSocketService {
       }
 
       case WsServerEvents.PRESENCE_CHANGED: {
-        const data = envelope.d as { userId: string; status: 'online' | 'idle' | 'offline' };
-        chatStore.setMemberPresence(groupId, data.userId, data.status);
+        const data = envelope.d as PublicPresence & { userId: string };
+        chatStore.setMemberPresence(groupId, data.userId, data);
         if (data.status === 'online') requestMissingGroupPhoto(groupId, data.userId);
         break;
       }
@@ -932,6 +952,10 @@ class EchoWebSocketService {
   isConnected(groupId: string): boolean {
     const managed = this.sockets.get(groupId);
     return Boolean(managed?.isAuthenticated && managed.ws.readyState === WebSocket.OPEN);
+  }
+
+  sendPresence(groupId: string, mode: PresenceMode): void {
+    this.sendToGroup(groupId, WsClientEvents.PRESENCE_UPDATE, { mode });
   }
 
   sendNameStyle(groupId: string, style: NameStyle): void {

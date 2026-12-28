@@ -20,6 +20,7 @@ const TOP_EDGE = 8;
 /** Windows' message for a double-click outside the page, and its number for a title bar. */
 const WM_NCLBUTTONDBLCLK = 0x00a3;
 const HTCAPTION = 2;
+const HTTOP = 12;
 
 interface Drag {
   window: BrowserWindow;
@@ -185,7 +186,9 @@ export class PanelWindows {
   /** Windows keeps the clicks on a drag region to itself, so they are passed on to the page. */
   private handleBarClicks(id: PanelId, window: BrowserWindow, mainWindow: BrowserWindow): void {
     window.hookWindowMessage(WM_NCLBUTTONDBLCLK, (place) => {
-      if (place.readUInt32LE(0) === HTCAPTION) mainWindow.webContents.send('panel:dock', id);
+      // The first pixels of the bar are the resize edge, and nobody can tell them apart.
+      if ([HTCAPTION, HTTOP].includes(place.readUInt32LE(0)))
+        mainWindow.webContents.send('panel:dock', id);
     });
     window.on('system-context-menu', (event) => {
       event.preventDefault();

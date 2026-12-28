@@ -10,6 +10,7 @@ import { ChatArea } from './components/ChatArea';
 import { DmChatArea } from './components/DmChatArea';
 import { ConversationPanel } from './components/panels/ConversationPanel';
 import { DockablePanel } from './components/panels/DockablePanel';
+import { PanelLayoutView } from './components/panels/PanelLayoutView';
 import { StreamPanel } from './components/panels/StreamPanel';
 import { VoiceWindowPanel } from './components/panels/VoiceWindowPanel';
 import { ContextMenuHost } from './components/ui/ContextMenuHost';
@@ -19,6 +20,7 @@ import { useClickThrough } from './hooks/useClickThrough';
 import { useStreamWindow } from './hooks/useStreamWindow';
 import { listenForMenus } from './services/menus/fallbackMenu';
 import { useDmStore } from './stores/useDmStore';
+import { useLayoutStore } from './stores/useLayoutStore';
 import { usePanelWindowStore } from './stores/usePanelWindowStore';
 import { MemberList } from './components/MemberList';
 import { DirectMessagesView } from './components/DirectMessagesView';
@@ -145,8 +147,26 @@ export const App: React.FC = () => {
   const voiceChannel = activeChannel?.type === 'voice' ? activeChannel : null;
   useStreamWindow(voiceChannel?.id ?? null);
   useClickThrough();
+  // Panels with a height of their own may use the whole screen.
+  const isTall = useLayoutStore((s) =>
+    Object.values(s.layout.sizes).some(({ mode, height }) => mode === 'fill' || height !== null),
+  );
   const isOpen = mode === 'open';
   const isConnecting = connectionStatus === 'connecting';
+
+  // One of these at a time takes the main place in the layout.
+  const mainPanel = activeGroupId ? (
+    voiceChannel ? (
+      !hosts.voice &&
+      activeGroupMeta && <VoiceStageView channel={voiceChannel} group={activeGroupMeta} />
+    ) : (
+      !hosts.chat && <ChatArea channelId={activeChannelId} />
+    )
+  ) : activePeer && !hosts.chat ? (
+    <DmChatArea peer={activePeer} />
+  ) : (
+    !hosts.inbox && <DirectMessagesView />
+  );
 
   // Panels are hidden rather than unmounted while passive, so drafts, scroll positions
   // and watched streams survive closing the overlay.
@@ -184,7 +204,7 @@ export const App: React.FC = () => {
         ) : (
           <div
             data-empty
-            className="flex h-full max-h-[980px] w-full max-w-[1500px] flex-col gap-3"
+            className={`flex h-full w-full flex-col gap-3 ${isTall ? '' : 'max-h-[980px]'}`}
           >
             <OverlayNotice />
             <UpdateNotification />
@@ -204,39 +224,35 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            <div data-empty className="flex min-h-0 flex-1 items-start gap-3">
-              <DockablePanel id="servers">
-                <Sidebar />
-              </DockablePanel>
-              <DockablePanel id="channels">
-                <ChannelList />
-              </DockablePanel>
-              {!hosts.voice && voiceChannel && activeGroupMeta && (
-                <VoiceStageView channel={voiceChannel} group={activeGroupMeta} />
-              )}
-              {!hosts.chat && activeGroupId && !voiceChannel && (
-                <ChatArea channelId={activeChannelId} />
-              )}
-              {!hosts.chat && !activeGroupId && activePeer && <DmChatArea peer={activePeer} />}
-              <DockablePanel
-                id="inbox"
-                isDocked={!activeGroupId && (!activePeer || Boolean(hosts.chat))}
-              >
-                <DirectMessagesView />
-              </DockablePanel>
-              <DockablePanel id="members" isDocked={isMemberListOpen && Boolean(activeGroupId)}>
-                <MemberList />
-              </DockablePanel>
-              <DockablePanel id="chat" isDocked={false}>
-                <ConversationPanel />
-              </DockablePanel>
-              <DockablePanel id="voice" isDocked={false}>
-                <VoiceWindowPanel />
-              </DockablePanel>
-              <DockablePanel id="stream" isDocked={false}>
-                <StreamPanel />
-              </DockablePanel>
-            </div>
+            <PanelLayoutView
+              panels={{
+                servers: !hosts.servers && <Sidebar />,
+                channels: !hosts.channels && <ChannelList />,
+                main: mainPanel,
+                members: !hosts.members && isMemberListOpen && activeGroupId && <MemberList />,
+              }}
+            />
+            <DockablePanel id="servers">
+              <Sidebar />
+            </DockablePanel>
+            <DockablePanel id="channels">
+              <ChannelList />
+            </DockablePanel>
+            <DockablePanel id="inbox">
+              <DirectMessagesView />
+            </DockablePanel>
+            <DockablePanel id="members">
+              <MemberList />
+            </DockablePanel>
+            <DockablePanel id="chat">
+              <ConversationPanel />
+            </DockablePanel>
+            <DockablePanel id="voice">
+              <VoiceWindowPanel />
+            </DockablePanel>
+            <DockablePanel id="stream">
+              <StreamPanel />
+            </DockablePanel>
 
             <AppDialogs />
             <SettingsModal

@@ -130,6 +130,11 @@ function migrateLoginItem(): void {
   }
 }
 
+function quitApp(): void {
+  isQuitting = true;
+  app.quit();
+}
+
 function createTray(): void {
   const icon = getAppIcon();
   tray = new Tray(icon);
@@ -151,11 +156,8 @@ function createTray(): void {
     },
     { type: 'separator' },
     {
-      label: 'Çıkış',
-      click: () => {
-        isQuitting = true;
-        app.quit();
-      },
+      label: 'Uygulamayı kapat',
+      click: quitApp,
     },
   ]);
 
@@ -361,6 +363,8 @@ if (!gotTheLock) {
     });
 
     // Handle basic IPC for app info
+    appIpc.handle('app:quit', quitApp);
+
     appIpc.handle('app:get-info', () => {
       return {
         appName: APP_NAME,

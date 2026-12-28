@@ -26,6 +26,10 @@ import {
   ClientFileSignalPayloadSchema,
   ClientMemberRenamePayloadSchema,
   ClientPollEndPayloadSchema,
+  ClientPresencePayloadSchema,
+  publicPresence,
+  type PresenceMode,
+  type PublicPresence,
   ClientPollVotePayloadSchema,
   NameStyleSchema,
   pollText,
@@ -77,6 +81,7 @@ interface WsSessionAttachment {
   lastMessageTime: number;
   messageCountWindow: number;
   deviceId?: string;
+  presence?: PresenceMode;
   /** Set while this connection holds a place in a voice channel. */
   voiceChannelId?: string;
   /** Set while this connection shares its screen in that channel. */
@@ -104,6 +109,12 @@ interface SqlMemberRow {
   name_style: string | null;
 }
 
+/** What the others see of a person. */
+function presenceIn(connections: WsSessionAttachment[], userId: string): PublicPresence {
+  const own = connections.filter((c) => c.authenticated && c.userId === userId);
+  return publicPresence(own.map((c) => c.presence));
+}
+
 function parseNameStyle(stored: unknown): NameStyle | undefined {
   return typeof stored === 'string' ? NameStyleSchema.parse(JSON.parse(stored)) : undefined;
 }
@@ -117,6 +128,7 @@ export class GroupDO extends DurableObject<Env> {
   private readonly photoLimiter = new EventLimiter(30, 60_000);
   private readonly renameLimiter = new EventLimiter(10, 60_000);
   private readonly styleLimiter = new EventLimiter(20, 60_000);
+  private readonly presenceLimiter = new EventLimiter(20, 60_000);
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
   private readonly messages: MessageStore;
   /** An object starts for any address somebody makes up; only real groups may store anything. */
@@ -829,11 +841,7 @@ export class GroupDO extends DurableObject<Env> {
     }));
 
     const membersCursor = this.sql.exec(`SELECT * FROM members WHERE banned = 0`);
-    const onlineUserIds = new Set(
-      this.ctx
-        .getWebSockets()
-        .map((ws) => (ws.deserializeAttachment() as WsSessionAttachment)?.userId),
-    );
+    const connections = this.otherSessions().map((o) => o.session);
 
     const members: GroupMember[] = ([...membersCursor] as unknown as SqlMemberRow[]).map((r) => ({
       userId: r.user_id,
@@ -842,7 +850,7 @@ export class GroupDO extends DurableObject<Env> {
       role: r.role,
       joinedAt: r.joined_at,
       banned: Boolean(r.banned),
-      status: onlineUserIds.has(r.user_id) ? 'online' : 'offline',
+      ...presenceIn(connections, r.user_id),
       nameStyle: parseNameStyle(r.name_style),
     }));
 
@@ -856,6 +864,7 @@ export class GroupDO extends DurableObject<Env> {
       channels,
       members,
       inviteCode,
+      runningPolls: this.messages.polls.running(now),
     };
   }
 
@@ -975,6 +984,9 @@ export class GroupDO extends DurableObject<Env> {
       case WsClientEvents.MEMBER_STYLE:
         this.handleMemberStyle(session, envelope);
         break;
+      case WsClientEvents.PRESENCE_UPDATE:
+        this.handlePresence(ws, session, envelope);
+        break;
       case WsClientEvents.POLL_VOTE:
         this.handlePollVote(ws, session, envelope);
         break;
@@ -1038,7 +1050,7 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    const { userId, pubkey, ts, sig, deviceId, voiceChannelId } = parseRes.data;
+    const { userId, pubkey, ts, sig, deviceId, voiceChannelId, presence } = parseRes.data;
 
     // Time window check: ±60 seconds
     const now = Date.now();
@@ -1083,6 +1095,7 @@ export class GroupDO extends DurableObject<Env> {
     session.role = member.role;
     session.authenticated = true;
     session.deviceId = deviceId;
+    session.presence = presence;
     this.takeOverVoicePlace(ws, session, voiceChannelId);
     ws.serializeAttachment(session);
 
@@ -1094,8 +1107,24 @@ export class GroupDO extends DurableObject<Env> {
     // Send active voice participants across all voice channels
     this.sendAllVoiceParticipants(ws);
 
-    // Broadcast presence changed to online
-    this.broadcast(WsServerEvents.PRESENCE_CHANGED, { userId, status: 'online' });
+    this.broadcastPresence(userId);
+  }
+
+  private broadcastPresence(userId: string, closing?: WebSocket): void {
+    const connections = this.otherSessions(closing).map((o) => o.session);
+    this.broadcast(WsServerEvents.PRESENCE_CHANGED, {
+      userId,
+      ...presenceIn(connections, userId),
+    });
+  }
+
+  /** Kept with the connection only, so changing it writes nothing to the database. */
+  private handlePresence(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
+    if (!this.presenceLimiter.allows(session.userId, Date.now())) return;
+    const parsed = ClientPresencePayloadSchema.safeParse(envelope.d);
+    if (!parsed.success) return;
+    ws.serializeAttachment({ ...session, presence: parsed.data.mode });
+    this.broadcastPresence(session.userId);
   }
 
   /** Everybody's connection state, except that of one connection. */
@@ -2070,11 +2099,9 @@ export class GroupDO extends DurableObject<Env> {
         return att?.userId === session.userId && s !== ws;
       });
 
-      if (remainingSockets.length === 0) {
-        this.broadcast(WsServerEvents.PRESENCE_CHANGED, {
-          userId: session.userId,
-          status: 'offline',
-        });
+      // Another device may have chosen a different state.
+      if (remainingSockets.length === 0 || session.presence) {
+        this.broadcastPresence(session.userId, ws);
       }
 
       // The rooms may not be in memory: closing a connection can be what woke the server.
