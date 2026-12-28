@@ -1,9 +1,11 @@
 import React from 'react';
-import { Inbox, Plus, X } from 'lucide-react';
+import { Inbox, Plus } from 'lucide-react';
 import { useHostWindow } from '../hooks/useHostWindow';
-import { groupItems } from '../services/menus/conversationMenus';
+import { directMessageItems, groupItems } from '../services/menus/conversationMenus';
+import { openDirectMessages } from '../services/menus/userMenu';
 import { selectGroup, showInbox } from '../services/views';
 import { useChatStore } from '../stores/useChatStore';
+import { useDmStore } from '../stores/useDmStore';
 import { openDialog } from '../stores/useDialogStore';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
 import { openMenu } from '../stores/useMenuStore';
@@ -11,8 +13,18 @@ import { useOverlayStore } from '../stores/useOverlayStore';
 import { useIsPanelDetached } from '../stores/usePanelWindowStore';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
+import { EchoMark } from './ui/EchoMark';
 
 const SQUARE = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-colors';
+
+/** People with unread messages that are shown beside the groups; the inbox has them all. */
+const MAX_UNREAD_PEOPLE = 5;
+
+const UnreadCount: React.FC<{ count: number }> = ({ count }) => (
+  <span className="absolute -bottom-1 -right-1 z-10 min-w-[20px] rounded-full border-2 border-panel bg-rose-500 px-1 text-center text-[11px] font-bold leading-4 text-white">
+    {count > 99 ? '99+' : count}
+  </span>
+);
 
 export const Sidebar: React.FC = () => {
   const hostWindow = useHostWindow();
@@ -24,11 +36,15 @@ export const Sidebar: React.FC = () => {
   const photos = useGroupPhotoStore((s) => s.photos);
   const isInboxShown = !useIsPanelDetached('inbox') && activeGroupId === null;
 
+  const threads = useDmStore((s) => s.threads);
+  const unreadThreads = threads.filter((t) => t.unreadCount > 0);
+  const unreadMessages = unreadThreads.reduce((sum, t) => sum + t.unreadCount, 0);
+
   const inbox = (
     <button
       type="button"
       onClick={showInbox}
-      className={`${SQUARE} ${
+      className={`relative ${SQUARE} ${
         isInboxShown
           ? 'bg-accent text-white'
           : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
@@ -36,11 +52,28 @@ export const Sidebar: React.FC = () => {
       title="Gelen kutusu (3)"
     >
       <Inbox className="h-6 w-6" />
+      {unreadMessages > 0 && <UnreadCount count={unreadMessages} />}
     </button>
   );
 
   const groupButtons = (
     <>
+      {unreadThreads
+        .slice(0, MAX_UNREAD_PEOPLE)
+        .map(({ peerId, peerName, peerColor, unreadCount }) => (
+          <button
+            key={peerId}
+            type="button"
+            onClick={() => openDirectMessages({ peerId, peerName, peerColor })}
+            onContextMenu={(e) => openMenu(e, peerName, directMessageItems(peerId, peerName))}
+            className="relative shrink-0 rounded-full transition-transform hover:scale-105"
+            title={peerName}
+            aria-label={`${peerName}, ${unreadCount} okunmamış özel mesaj`}
+          >
+            <Avatar id={peerId} name={peerName} color={peerColor} size={48} />
+            <UnreadCount count={unreadCount} />
+          </button>
+        ))}
       {groups.map((group) => (
         <button
           key={group.id}
@@ -97,11 +130,12 @@ export const Sidebar: React.FC = () => {
       </div>
       <button
         type="button"
-        className="icon-button"
+        className={`${SQUARE} bg-card hover:bg-raised`}
+        aria-label="Echo'yu kapat"
         title={`Kapat (${hotkey})`}
         onClick={() => void window.echoApi.overlay.close()}
       >
-        <X className="h-[18px] w-[18px]" />
+        <EchoMark className="w-10" />
       </button>
     </div>
   );

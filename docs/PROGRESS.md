@@ -1351,3 +1351,10 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Denendi: birim testleri; sohbet `polls`, `styles`, `quotes`, `oldquote`, `emojis`, `timeline`, `messages`, `direct`, `image`, `alerts`, `background`; ses `basic`, `effects`, `joinsound`.
 - **Denenmedi:** mobil, gerçek iki bilgisayar, efektler gerçek MP3 dosyalarıyla.
 - **Yayınlanmadı.** Yayında önce sunucu deploy edilmeli (yeni olaylar ve tablolar), sonra `pnpm release`.
+
+## Echo: Okunmamış Özel Mesaj, Echo Simgesi
+
+- **Hata 1:** Panel açıkken gelen özel mesajın soldaki çubukta işareti yoktu. Artık gelen kutusunda sayı, altında yazan kişilerin resimleri var (en fazla 5), tıklayınca sohbet açılır.
+- **Hata 2:** Sohbet seçiliyken paneller kapalı olsa da sunucuya "okundu" gidiyordu, yeniden bağlanınca okunmamış sayısı kayboluyordu. Artık yalnızca ekrandayken gider. "Okundu say" da sunucuya işlenir.
+- Kapatma düğmesinde X yerine temanın renkleriyle çizilen Echo simgesi (`ui/EchoMark.tsx`).
+- Denendi: `dmunread` (eski derlemede hatayı gösterdi, yenisinde geçti), `direct`, `messages`, `alerts`; simge altı temada görüntüyle. Yayınlanmadı.

@@ -20,6 +20,7 @@ import { openDialog } from '../../stores/useDialogStore';
 import { useDmStore } from '../../stores/useDmStore';
 import { showToast } from '../../stores/useMenuStore';
 import { isMuted, useMuteStore } from '../../stores/useMuteStore';
+import { dmWebSocketService } from '../dmWebsocket';
 import { getInviteCode, renewInviteCode } from '../invite';
 import { copyText, targetMenuItems } from './editMenus';
 import { channelManagementItems } from './voiceMenus';
@@ -50,13 +51,13 @@ export function textChannelItems(channel: Channel, canManage: boolean): MenuItem
 }
 
 export function directMessageItems(peerId: string, peerName: string): MenuItems {
-  const { threads, clearUnread } = useDmStore.getState();
+  const { threads } = useDmStore.getState();
   return [
     {
       label: 'Okundu say',
       icon: CheckCheck,
       isDisabled: !threads.find((t) => t.peerId === peerId)?.unreadCount,
-      onSelect: () => clearUnread(peerId),
+      onSelect: () => dmWebSocketService.dismissUnread(peerId),
     },
     ...muteItem(peerId),
     { type: 'separator' },

@@ -9,6 +9,7 @@ import { openDirectMessages } from '../services/menus/userMenu';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
+import { dmWebSocketService } from '../services/dmWebsocket';
 import { quoteText } from '../services/messageText';
 
 const RECENT_LIMIT = 6;
@@ -21,7 +22,6 @@ function formatWhen(timestamp: number): string {
 }
 
 const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
-  const clearUnread = useDmStore((s) => s.clearUnread);
   const isUnread = thread.unreadCount > 0;
 
   return (
@@ -63,7 +63,7 @@ const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
           type="button"
           title="Okundu say"
           aria-label={`${thread.peerName} mesajlarını okundu say`}
-          onClick={() => clearUnread(thread.peerId)}
+          onClick={() => dmWebSocketService.dismissUnread(thread.peerId)}
           className="mr-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-fg-soft transition-colors hover:text-white"
         >
           <X className="h-4 w-4" />
@@ -75,7 +75,7 @@ const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
 
 export const DirectMessagesView: React.FC = () => {
   const { identity } = useAuthStore();
-  const { threads, clearUnread } = useDmStore();
+  const { threads } = useDmStore();
 
   const unread = threads.filter((t) => t.unreadCount > 0);
   const recent = threads.filter((t) => t.unreadCount === 0).slice(0, RECENT_LIMIT);
@@ -89,7 +89,7 @@ export const DirectMessagesView: React.FC = () => {
           <button
             type="button"
             className="pill-quiet"
-            onClick={() => unread.forEach((t) => clearUnread(t.peerId))}
+            onClick={() => unread.forEach((t) => dmWebSocketService.dismissUnread(t.peerId))}
           >
             Tümünü temizle
           </button>

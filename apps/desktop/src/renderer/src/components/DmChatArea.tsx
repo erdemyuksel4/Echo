@@ -10,6 +10,7 @@ import { UserName } from './ui/UserName';
 import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
+import { useOverlayStore } from '../stores/useOverlayStore';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 import {
   DayLine,
@@ -51,13 +52,14 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
     dmWebSocketService.fetchHistory(peer.peerId);
   }, [peer.peerId]);
 
-  // Mark read
+  // Mark read, but not while the panels are closed: nobody has seen it then
+  const isOnScreen = useOverlayStore((s) => s.mode === 'open') || isDetached;
   useEffect(() => {
-    if (peerMessages.length > 0) {
+    if (isOnScreen && peerMessages.length > 0) {
       const lastMsg = peerMessages[peerMessages.length - 1]!;
       dmWebSocketService.markRead(peer.peerId, lastMsg.id);
     }
-  }, [peer.peerId, peerMessages.length]);
+  }, [peer.peerId, peerMessages.length, isOnScreen]);
 
   const timeline = useConversationTimeline({
     conversationId: peer.peerId,

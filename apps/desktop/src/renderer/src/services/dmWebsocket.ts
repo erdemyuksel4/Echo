@@ -241,6 +241,13 @@ class DmWebSocketService {
     this.connect();
   }
 
+  /** Marks a conversation as read without opening it, also for the next start. */
+  dismissUnread(peerId: string): void {
+    const { messages, clearUnread } = useDmStore.getState();
+    clearUnread(peerId);
+    this.markRead(peerId, messages[peerId]?.at(-1)?.id ?? '');
+  }
+
   markRead(peerId: string, lastReadId: string): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 

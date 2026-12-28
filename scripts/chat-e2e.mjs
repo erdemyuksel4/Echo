@@ -659,6 +659,64 @@ const scenarios = {
     check('dm offline: A gets what it missed', await sees(a, 'sen yokken yazdım', 20_000));
   },
 
+  // A direct message shows up beside the groups, and stays unread until it was on screen.
+  async dmunread(a, b) {
+    await inOneGroup(a, b);
+    await b.eval('window.echoApi.overlay.open()');
+    await b.until(`!!document.querySelector('[title="Ayarlar"]')?.offsetParent`, 'panels open');
+    await openMenu(a, 'Test B');
+    await choose(a, 'Mesaj gönder');
+    await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
+    await say(a, 'panel açıkken');
+    const mark = `[...document.querySelectorAll('button')].find((e) => e.ariaLabel?.startsWith('Test A, '))`;
+    const isMarked = (timeout) =>
+      b.until(`!!${mark}`, 'mark', timeout).then(
+        () => true,
+        () => false,
+      );
+    check('dmunread: shown beside the groups', await isMarked(5000));
+    await savePage(b);
+    const isInboxMarked = `document.querySelector('[title="Gelen kutusu (3)"]').innerText.trim() === '1'`;
+    check('dmunread: counted on the inbox', await b.eval(isInboxMarked));
+    await b.eval(`${mark}?.click()`);
+    await b.click('Gelen kutusu (3)');
+    await sees(b, 'panel açıkken');
+    await b.eval(
+      `[...document.querySelectorAll('button')].filter((e) => e.textContent.includes('Test A')).at(-1).click()`,
+    );
+    await b.until(`__messageBox()?.placeholder.includes('Test A')`, 'conversation');
+    check('dmunread: gone once it is open', !(await b.eval(`!!${mark}`)));
+
+    await b.eval('window.echoApi.overlay.close()');
+    await b.until(`!document.querySelector('[title="Ayarlar"]').offsetParent`, 'panels closed');
+    await say(a, 'panel kapalıyken');
+    await sleep(1500);
+    await b.cdp('Page.reload');
+    await b.until(`!!document.querySelector('[title="Gelen kutusu (3)"]')`, 'started again');
+    const isCounted = `!!document.querySelector('[aria-label="1 okunmamış mesaj"]')`;
+    check(
+      'dmunread: still unread after a restart',
+      await b
+        .until(`!!document.querySelector('[aria-label="1 okunmamış mesaj"]')`, 'widget count', 6000)
+        .then(
+          () => true,
+          () => false,
+        ),
+    );
+    await b.eval('window.echoApi.overlay.open()');
+    await b.click('Gelen kutusu (3)');
+    await b.until(`!!document.querySelector('[title="Okundu say"]')`, 'unread card');
+    await b.click('Okundu say');
+    await sleep(800);
+    await b.cdp('Page.reload');
+    await b.until(`!!document.querySelector('[title="Gelen kutusu (3)"]')`, 'started again');
+    await sleep(2500);
+    check(
+      'dmunread: stays read when marked so',
+      !(await b.eval(isCounted)) && !(await b.eval(`!!${mark}`)),
+    );
+  },
+
   // Only what every version can do. Run it with ECHO_E2E_OUT_B set to an older build.
   async versions(a, b) {
     await inOneGroup(a, b);
