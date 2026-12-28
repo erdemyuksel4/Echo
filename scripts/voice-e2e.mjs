@@ -68,6 +68,29 @@ const scenarios = {
     }
   },
 
+  // The connection dies without a word (router change, sleep): the server drops B from the channel
+  // while B's app still sees an open socket. It has to notice by itself and come back.
+  async deadsocket(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+    await b.eval(`(() => {
+      const socket = __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1);
+      socket.onclose = null;
+      socket.onmessage = null;
+      socket.send = () => {};
+      WebSocket.prototype.close.call(socket);
+      Object.defineProperty(socket, 'readyState', { value: WebSocket.OPEN });
+    })()`);
+    await sleep(3000);
+    const silent = await a.peak();
+    check('dead socket: the server dropped B', silent < SILENT, silent.toFixed(5));
+    await checkBothHear(a, b, 'after B notices', 50_000);
+    const badge = await a.eval('__voiceButton().textContent');
+    check('dead socket: A sees B again', badge.includes('2/10'), badge);
+  },
+
   // The first connection attempt cannot succeed; once the network allows it, voice must start.
   async netloss(a, b) {
     await Promise.all([a, b].map((c) => c.eval('window.__blockIce = true')));

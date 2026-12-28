@@ -1270,3 +1270,10 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Bilinen:** v0.1.80 kullanan biri 16 MB üstü dosya gönderemez, güncellemesi gerekir. `zod` uyarısı duruyor: düzeltmesi 4.x'te, girdi boyutu sınırlandığı için ertelendi. `EchoUpdater.exe` pakete giriyor ama uygulama kullanmıyor.
 - **Denenmedi:** gerçek iki bilgisayar ve ev ağları arası, gerçek ekran yakalama, bilgisayarı gerçekten kapatma.
 - **Yapılmadı:** Faz 6 (Flutter onarımı). Patron telefon için başka bir yol seçti, bkz. `docs/plans/faz-mobil-ekran.md`.
+
+## Echo: Seste Sessizce Kopan Bağlantı (düzeltme)
+
+- **Sorun:** Sunucu bağlantısı haber vermeden ölünce (modem, Wi-Fi, uyku) uygulama bunu fark etmiyordu. Sunucu kişiyi odadan düşürüyor, ses iki yönde kesiliyor, kişinin kendisi hâlâ odada sanıyordu.
+- **Çözüm:** Uygulama 15 saniyede bir gönderdiği ping'e 10 saniyede cevap gelmezse bağlantıyı yeniler ve odaya geri girer (`services/heartbeat.ts`). Özel mesaj bağlantısında da aynı. Sunucu değişmedi.
+- Denendi: `deadsocket` ses senaryosu (iki istemci, konuşma sesi); düzeltmeden önce ses geri gelmiyordu, şimdi geliyor. Ses senaryoları `ECHO_E2E_WAV` ile konuşma dosyası ister, yoksa gürültü engelleme test sesini keser.
+- **Denenmedi:** gerçek iki bilgisayar arasında ağ kopması. Mobil uygulamada bu koruma yok.

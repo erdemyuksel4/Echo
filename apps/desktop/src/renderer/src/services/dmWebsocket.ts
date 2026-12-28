@@ -6,6 +6,7 @@ import { useDmStore } from '../stores/useDmStore';
 import { SERVER_HTTP_URL, SERVER_WS_URL } from '../config';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 import { showToast } from '../stores/useMenuStore';
+import { Heartbeat } from './heartbeat';
 import { Outbox } from './outbox';
 import { signingTime, syncServerClock } from './serverClock';
 import { getSignedAuthHeaders } from './signedFetch';
@@ -13,7 +14,12 @@ import { getSignedAuthHeaders } from './signedFetch';
 class DmWebSocketService {
   private ws: WebSocket | null = null;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
-  private pingInterval: ReturnType<typeof setInterval> | null = null;
+  private readonly heartbeat = new Heartbeat(
+    () => {
+      if (this.ws?.readyState === WebSocket.OPEN) this.ws.send('ping');
+    },
+    () => this.replaceDeadSocket(),
+  );
   private reconnectAttempt = 0;
   private isIntentionallyClosed = false;
 
@@ -84,16 +90,12 @@ class DmWebSocketService {
         this.refreshOpenConversations();
         this.outbox.resume(null);
 
-        // 15s ping for hibernation
-        this.pingInterval = setInterval(() => {
-          if (this.ws?.readyState === WebSocket.OPEN) {
-            this.ws.send('ping');
-          }
-        }, 15_000);
+        this.heartbeat.start();
       };
 
       socket.onmessage = (event) => {
         if (this.ws !== socket) return;
+        this.heartbeat.heard();
         if (event.data === 'pong') return;
 
         try {
@@ -267,11 +269,15 @@ class DmWebSocketService {
   }
 
   private cleanupSocket(): void {
-    if (this.pingInterval) {
-      clearInterval(this.pingInterval);
-      this.pingInterval = null;
-    }
+    this.heartbeat.stop();
     this.ws = null;
+  }
+
+  /** Closing a dead socket can take minutes to be reported, so it is not waited for. */
+  private replaceDeadSocket(): void {
+    console.warn('DM WebSocket stopped answering, connecting again.');
+    this.outbox.pause(null);
+    this.reconnect();
   }
 
   disconnect(): void {

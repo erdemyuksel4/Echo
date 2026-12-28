@@ -39,6 +39,7 @@ import { announceProfiles, handleProfileSignal, syncOwnName } from './profiles';
 import { screenShareTransport } from './screenShare/transport';
 import { botManager } from './bots/BotManager';
 import { announceMessage } from './messageAlerts';
+import { Heartbeat } from './heartbeat';
 import { Outbox } from './outbox';
 import { signingTime, syncServerClock } from './serverClock';
 
@@ -47,7 +48,7 @@ type ClientVoiceStatePayloadState = Omit<ClientVoiceStatePayload, 'channelId'>;
 interface ManagedSocket {
   groupId: string;
   ws: WebSocket;
-  pingInterval: ReturnType<typeof setInterval> | null;
+  heartbeat: Heartbeat;
   reconnectTimeout: ReturnType<typeof setTimeout> | null;
   reconnectAttempt: number;
   isIntentionallyClosed: boolean;
@@ -168,7 +169,12 @@ class EchoWebSocketService {
     const managed: ManagedSocket = {
       groupId,
       ws: socket,
-      pingInterval: null,
+      heartbeat: new Heartbeat(
+        () => {
+          if (socket.readyState === WebSocket.OPEN) socket.send('ping');
+        },
+        () => this.replaceDeadSocket(managed),
+      ),
       reconnectTimeout: null,
       reconnectAttempt: prev ? prev.reconnectAttempt : 0,
       isIntentionallyClosed: false,
@@ -202,12 +208,7 @@ class EchoWebSocketService {
         };
         socket.send(JSON.stringify(authPayload));
 
-        // Setup 15s ping for aggressive keepalive against edge proxy drops
-        managed.pingInterval = setInterval(() => {
-          if (managed.ws?.readyState === WebSocket.OPEN) {
-            managed.ws.send('ping');
-          }
-        }, 15_000);
+        if (this.sockets.get(groupId) === managed) managed.heartbeat.start();
       } catch (err) {
         console.error(`Failed to sign auth for WebSocket (${groupId}):`, err);
         socket.close(4001, 'Auth sign failed');
@@ -216,6 +217,7 @@ class EchoWebSocketService {
 
     socket.onmessage = (event) => {
       if (this.sockets.get(groupId) !== managed) return;
+      managed.heartbeat.heard();
       if (event.data === 'pong') return; // Pong reply from DO hibernation auto-response
 
       try {
@@ -255,6 +257,15 @@ class EchoWebSocketService {
     };
 
     return managed;
+  }
+
+  /** Closing a dead socket can take minutes to be reported, so it is not waited for. */
+  private replaceDeadSocket(managed: ManagedSocket): void {
+    const { groupId } = managed;
+    if (this.sockets.get(groupId) !== managed) return;
+    console.warn(`WebSocket (${groupId}) stopped answering, connecting again.`);
+    this.outbox.pause(groupId);
+    this.initSocket(groupId);
   }
 
   private forgetGroup(groupId: string, reason?: string): void {
@@ -972,10 +983,7 @@ class EchoWebSocketService {
   }
 
   private cleanupSocketTimers(managed: ManagedSocket): void {
-    if (managed.pingInterval) {
-      clearInterval(managed.pingInterval);
-      managed.pingInterval = null;
-    }
+    managed.heartbeat.stop();
     if (managed.reconnectTimeout) {
       clearTimeout(managed.reconnectTimeout);
       managed.reconnectTimeout = null;
