@@ -6,9 +6,11 @@
 //
 // ECHO_E2E_GIF is a moving GIF for the gifphoto scenario.
 // ECHO_E2E_SERVER picks another local server than http://localhost:8787.
-/* global window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
-import { readFileSync, writeFileSync } from 'node:fs';
-import { check, runScenarios, sleep } from './e2e-client.mjs';
+/* global btoa, crypto, fetch, TextEncoder, window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client, check, runScenarios, sleep } from './e2e-client.mjs';
 
 // Helpers inside the page. They only use what a person could see and click.
 function chatHooks() {
@@ -42,6 +44,8 @@ function chatHooks() {
     const options = { bubbles: true, cancelable: true, clientX: 200, clientY: 200 };
     el.dispatchEvent(new MouseEvent('contextmenu', options));
   };
+  window.__row = (text) =>
+    [...document.querySelectorAll('[data-message-id]')].find((r) => r.innerText.includes(text));
   window.__count = (text) =>
     [...document.querySelectorAll('span')].filter((e) => e.textContent === text).length;
   // A drawn picture instead of the real screen, so nothing private is captured.
@@ -162,6 +166,120 @@ const fakeHistory = (client, total) =>
       };
       answer(undefined, 100);
     })()`);
+
+/**
+ * Encrypts what the page sends, as a later version of Echo will do by itself: this version can
+ * only read. Pictures are uploaded as encrypted files.
+ */
+function sealingHooks(serverUrl) {
+  const plainSend = WebSocket.prototype.send;
+  const base64 = (bytes) => {
+    let text = '';
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return btoa(text);
+  };
+  async function upload(groupId, attachment) {
+    const data = await (await fetch(attachment.url)).arrayBuffer();
+    const key = crypto.getRandomValues(new Uint8Array(32));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const aes = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
+    const additionalData = new TextEncoder().encode('echo-file|');
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData },
+      aes,
+      data,
+    );
+    const sealed = new Uint8Array([...iv, ...new Uint8Array(encrypted)]);
+    const ts = Date.now();
+    const signed = await window.echoApi.signAuth(`attachment:${groupId.toLowerCase()}`, ts);
+    const response = await fetch(`${serverUrl}/api/groups/${groupId}/attachments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Echo-User-Id': signed.userId,
+        'X-Echo-Pubkey': signed.pubkey,
+        'X-Echo-Ts': String(ts),
+        'X-Echo-Sig': signed.sig,
+      },
+      body: JSON.stringify({
+        filename: 'dosya',
+        mimeType: 'application/octet-stream',
+        sizeBytes: sealed.length,
+        totalChunks: 1,
+        chunks: [{ index: 0, dataBase64: base64(sealed) }],
+      }),
+    });
+    const { attachment: shell } = await response.json();
+    const hex = [...key].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return { shell, inner: { ...attachment, id: shell.id, url: `${shell.url}#key=${hex}` } };
+  }
+  async function seal(socket, event) {
+    const { d } = event;
+    const { identity } = await window.echoApi.getIdentityState();
+    const groupId = socket.url.split('/ws/group/')[1];
+    const files = [];
+    for (const file of d.attachments ?? []) files.push(await upload(groupId, file));
+    const quoted = document.querySelector('[data-reply-bar]')?.innerText;
+    const place = groupId
+      ? { kind: 'group', groupId, channelId: d.channelId, authorId: identity.userId }
+      : { kind: 'dm', fromUserId: identity.userId, toUserId: d.toUserId };
+    const body = {
+      text: d.poll ? '' : d.content,
+      attachments: files.map((f) => f.inner),
+      ...(d.poll && { poll: { question: d.poll.question, answers: d.poll.answers } }),
+      ...((d.replyTo || quoted) && { quote: window.__quote }),
+    };
+    d.content = await window.echoApi.e2ee.seal({ place, body, peerPubkey: window.__peerPubkey });
+    if (groupId && d.attachments) d.attachments = files.map((f) => f.shell);
+    if (d.poll) {
+      const answers = d.poll.answers.map((_, i) => String(i + 1));
+      d.poll = { ...d.poll, question: 'Anket', answers };
+    }
+    plainSend.call(socket, JSON.stringify(event));
+  }
+  WebSocket.prototype.send = function (data) {
+    const event = String(data).startsWith('{') ? JSON.parse(data) : null;
+    const isWritten = ['msg.send', 'msg.edit', 'dm.send'].includes(event?.t);
+    if (isWritten && window.__sealing) void seal(this, event);
+    else plainSend.call(this, data);
+  };
+  window.__sealing = true;
+}
+
+/** The newest key a client would write with, or null while it has none. */
+const newestKey = (client) =>
+  client.eval(`(async () => {
+    const { identity } = await window.echoApi.getIdentityState();
+    const groupId = localStorage.getItem('echo_active_group_id');
+    const place = { kind: 'group', groupId, channelId: 'c', authorId: identity.userId };
+    const sealed = await window.echoApi.e2ee.seal({ place, body: { text: 'x' } });
+    return sealed && sealed.split(':')[2];
+  })()`);
+
+/** Waits until all of them would write with the same key, another one than `before`. */
+async function shareOneKey(clients, before = null) {
+  const end = Date.now() + 15_000;
+  while (Date.now() < end) {
+    const keys = await Promise.all(clients.map(newestKey));
+    if (keys[0] && keys[0] !== before && new Set(keys).size === 1) return keys[0];
+    await sleep(200);
+  }
+  return null;
+}
+
+/** Whether a text is anywhere in the files of the local server, where a message would be stored. */
+function isStored(text) {
+  const root = join(
+    dirname(fileURLToPath(import.meta.url)),
+    '../apps/server/.wrangler/state/v3/do',
+  );
+  return readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter(
+      (entry) => entry.isFile() && statSync(join(entry.parentPath, entry.name)).mtimeMs > START,
+    )
+    .some((entry) => readFileSync(join(entry.parentPath, entry.name)).includes(text));
+}
+const START = Date.now() - 60_000;
 
 const scenarios = {
   async messages(a, b) {
@@ -1140,6 +1258,124 @@ const scenarios = {
         () => false,
       ),
     );
+  },
+  // Encrypted messages: keys reach everybody, and the server never sees what was written.
+  async encrypted(a, b) {
+    const code = await inOneGroup(a, b);
+    const secret = `kedi${Date.now()}`;
+    const mark = `acik${Date.now()}`;
+    const first = await shareOneKey([a, b]);
+    check('encrypted: both have the same key', first !== null);
+    await say(a, mark);
+    await sees(b, mark);
+    const startSealing = (c) =>
+      c.eval(`(${sealingHooks})(${q(process.env.ECHO_E2E_SERVER ?? 'http://localhost:8787')})`);
+    await startSealing(a);
+    await a.eval('window.echoApi.overlay.open()');
+    await b.eval('window.echoApi.overlay.open()');
+
+    await say(a, `${secret} metin`);
+    check('encrypted: B reads it', await sees(b, `${secret} metin`));
+    check('encrypted: A reads it too', await sees(a, `${secret} metin`));
+    check(
+      'encrypted: it cannot be edited as plain text',
+      await a.eval(`!__row(${q(`${secret} metin`)}).querySelector('[title="Düzenle"]')`),
+    );
+
+    await dropPicture(a);
+    await a.until(`!!document.querySelector('img[alt^="resim"]')`, 'staged picture');
+    await a.eval('__messageBox().form.requestSubmit()');
+    const picture = `document.querySelector('[data-message-id] img[alt^="resim"]')`;
+    check(
+      'encrypted: B sees the picture',
+      await b.until(`${picture}?.naturalWidth > 0 && ${picture}.src.startsWith('blob:')`, 'x').then(
+        () => true,
+        () => false,
+      ),
+    );
+
+    await a.eval(`window.__quote = ${q(`${secret} metin`)}`);
+    await a.eval(`__row(${q(`${secret} metin`)}).querySelector('[title="Yanıtla"]').click()`);
+    await sleep(200);
+    await say(a, `${secret} yanıt`);
+    await sees(b, `${secret} yanıt`);
+    check(
+      'encrypted: the quote is readable',
+      await b.eval(`document.querySelector('[data-quote]').innerText.includes(${q(secret)})`),
+    );
+
+    await a.click('Anket oluştur');
+    await a.until(`!!document.querySelector('[role=dialog]')`, 'dialog');
+    const texts = [`${secret} soru`, `${secret} bir`, `${secret} iki`];
+    for (const [n, text] of texts.entries()) {
+      const field = `document.querySelectorAll('[role=dialog] input:not([type=checkbox])')[${n}]`;
+      await a.eval(`__fill(${field}, ${q(text)})`);
+      await sleep(50);
+    }
+    await choose(a, 'Paylaş');
+    const card = `document.querySelector('[data-message-id] [aria-label="Anket: ${secret} soru"]')`;
+    await b.until(`!!${card}`, 'poll');
+    await b.eval(`${card}.querySelector('[data-answer="1"]').click()`);
+    await sleep(100);
+    await choose(b, 'Oy ver');
+    await a.until(`${card}.innerText.includes('1 kişi')`, 'vote at A');
+    check(
+      'encrypted: the poll keeps its text after a vote',
+      await a.eval(`${card}.innerText.includes(${q(`${secret} iki`)})`),
+    );
+    await savePage(b);
+
+    await b.cdp('Page.reload');
+    await b.until('!!window.__voiceButton?.()', 'started again');
+    await prepare(b);
+    check('encrypted: readable after a restart', await sees(b, `${secret} metin`));
+    check(
+      'encrypted: the pinned poll too',
+      await b
+        .until(`!!document.querySelector('[aria-label="Sabit anket: ${secret} soru"]')`, 'pinned')
+        .then(
+          () => true,
+          () => false,
+        ),
+    );
+
+    const c = new Client('C', 9790);
+    try {
+      await c.start();
+      await prepare(c);
+      await c.joinGroup(code);
+      check('encrypted: a new member reads what came before', await sees(c, `${secret} metin`));
+      check('encrypted: and has the same key', (await shareOneKey([a, b, c])) === first);
+
+      await openMenu(c, 'E2E');
+      await choose(c, 'Gruptan ayrıl');
+      await sleep(300);
+      await c.eval(
+        `[...document.querySelectorAll('[role=dialog] button, .fixed button')].findLast((b) => /ayrıl/i.test(b.textContent)).click()`,
+      );
+      const second = await shareOneKey([a, b], first);
+      check('encrypted: a new key once somebody has left', second !== null && second !== first);
+      await say(a, `${secret} sonra`);
+      check('encrypted: messages with the new key', await sees(b, `${secret} sonra`));
+    } finally {
+      c.stop();
+    }
+
+    const { pubkey } = await b.eval(
+      `window.echoApi.getIdentityState().then((s) => ({ pubkey: s.identity.publicKeyHex }))`,
+    );
+    await a.eval(`window.__peerPubkey = ${q(pubkey)}`);
+    await openMenu(a, 'Test B');
+    await choose(a, 'Mesaj gönder');
+    await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
+    await say(a, `${secret} özel`);
+    check('encrypted: A reads the direct message', await sees(a, `${secret} özel`));
+    await b.click('Gelen kutusu (3)');
+    check('encrypted: B sees its preview', await sees(b, `${secret} özel`));
+
+    await sleep(1500);
+    check('encrypted: a plain text is found on the server', isStored(mark));
+    check('encrypted: the encrypted ones are not', !isStored(secret));
   },
 };
 

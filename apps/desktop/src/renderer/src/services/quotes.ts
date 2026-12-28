@@ -2,14 +2,15 @@ import {
   extractMediaUrls,
   hideSpoilers,
   isSpoilerFile,
+  splitFileKey,
   type Attachment,
   type Message,
 } from '@echo/shared';
-import { SERVER_HTTP_URL } from '../config';
 
 export interface QuotePreview {
   text: string;
-  picture: { url: string; isSpoiler: boolean } | null;
+  /** An encrypted picture keeps its key in the address; its type is needed to open it. */
+  picture: { url: string; isSpoiler: boolean; mimeType?: string } | null;
 }
 
 const isPicture = (attachment: Attachment): boolean =>
@@ -25,8 +26,9 @@ export function quotePreview(
   const linked = extractMediaUrls(text)[0];
   const picture = attached
     ? {
-        url: attached.url.startsWith('/') ? `${SERVER_HTTP_URL}${attached.url}` : attached.url,
+        url: attached.url,
         isSpoiler: isSpoilerFile(attached.name),
+        ...(splitFileKey(attached.url).key && { mimeType: attached.mimeType }),
       }
     : linked
       ? { url: linked.embedUrl, isSpoiler: linked.isSpoiler ?? false }

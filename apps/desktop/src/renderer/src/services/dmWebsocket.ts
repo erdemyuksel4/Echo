@@ -1,4 +1,4 @@
-import { HISTORY_PAGE_SIZE, WsClientEvents, WsServerEvents } from '@echo/shared';
+import { HISTORY_PAGE_SIZE, SEALED_PREFIX, WsClientEvents, WsServerEvents } from '@echo/shared';
 import type { WsEnvelope, DmDeleteThreadPayload, DmMessage, DmThread } from '@echo/shared';
 import { forgetConversation } from './forgetConversation';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -7,6 +7,8 @@ import { SERVER_HTTP_URL, SERVER_WS_URL } from '../config';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 import { showToast } from '../stores/useMenuStore';
 import { Heartbeat } from './heartbeat';
+import { Inbox } from './inbox';
+import { openDirectMessages, openPreviews } from './sealedMessages';
 import { Outbox } from './outbox';
 import { signingTime, syncServerClock } from './serverClock';
 import { getSignedAuthHeaders } from './signedFetch';
@@ -22,6 +24,7 @@ class DmWebSocketService {
     () => this.replaceDeadSocket(),
   );
   private reconnectAttempt = 0;
+  private readonly inbox = new Inbox<WsEnvelope>((envelope) => this.handleEvent(envelope));
   private isIntentionallyClosed = false;
   private hasConnectedBefore = false;
 
@@ -104,7 +107,8 @@ class DmWebSocketService {
 
         try {
           const envelope: WsEnvelope = JSON.parse(event.data);
-          this.handleEvent(envelope);
+          const isEncrypted = event.data.includes(SEALED_PREFIX);
+          this.inbox.push(envelope, isEncrypted ? () => this.open(envelope) : null);
         } catch (err) {
           console.warn('Failed to parse incoming DM WS message:', err);
         }
@@ -129,6 +133,16 @@ class DmWebSocketService {
       console.error('Failed to init DM socket:', err);
       this.scheduleReconnect();
     }
+  }
+
+  private async open(envelope: WsEnvelope): Promise<WsEnvelope> {
+    if (envelope.t === WsServerEvents.DM_NEW) {
+      const [message] = await openDirectMessages([envelope.d as DmMessage]);
+      return { ...envelope, d: message };
+    }
+    if (envelope.t !== WsServerEvents.HISTORY_DATA) return envelope;
+    const data = envelope.d as { messages: DmMessage[] };
+    return { ...envelope, d: { ...data, messages: await openDirectMessages(data.messages) } };
   }
 
   private handleEvent(envelope: WsEnvelope): void {
@@ -192,7 +206,7 @@ class DmWebSocketService {
       });
       if (res.ok) {
         const threads = (await res.json()) as DmThread[];
-        useDmStore.getState().setThreads(threads);
+        useDmStore.getState().setThreads(await openPreviews(threads));
       }
     } catch (err) {
       console.warn('Failed to fetch DM threads:', err);

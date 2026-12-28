@@ -10,6 +10,14 @@ import type {
   ShortcutAction,
   OverlayWidgetSize,
   PanelId,
+  ClientKeysPublishPayload,
+  ClientKeysSharePayload,
+  CreateKeyRequest,
+  OpenRequest,
+  SealRequest,
+  SealedBody,
+  ShareKeysRequest,
+  TakeKeysRequest,
 } from '@echo/shared';
 export interface AppInfo {
   appName: string;
@@ -43,6 +51,16 @@ export interface EchoApi {
   renameIdentity: (displayName: string) => Promise<StoredIdentityProfile | null>;
   signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
   signPayload: (payload: string) => Promise<SignedAuthResult | null>;
+  /** Encrypted messages. The keys never leave the main process. */
+  e2ee: {
+    takeKeys: (request: TakeKeysRequest) => Promise<{ broken: string[]; hasNew: boolean }>;
+    createKey: (request: CreateKeyRequest) => Promise<ClientKeysPublishPayload | null>;
+    shareKeys: (request: ShareKeysRequest) => Promise<ClientKeysSharePayload | null>;
+    /** Null in place of every message that cannot be read. */
+    open: (requests: OpenRequest) => Promise<(SealedBody | null)[]>;
+    /** Not used for writing yet: first every installed version has to be able to read. */
+    seal: (request: SealRequest) => Promise<string | null>;
+  };
   showNotification: (options: {
     title: string;
     body: string;

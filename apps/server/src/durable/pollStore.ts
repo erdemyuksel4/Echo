@@ -1,4 +1,4 @@
-import { isValidVote, type Poll, type PollDraft, type RunningPoll } from '@echo/shared';
+import { isSealed, isValidVote, type Poll, type PollDraft, type RunningPoll } from '@echo/shared';
 import type { Sql } from './sql';
 
 const HOUR_MS = 60 * 60_000;
@@ -68,7 +68,7 @@ export class PollStore {
   running(now: number): RunningPoll[] {
     const rows = [
       ...this.sql.exec(
-        `SELECT m.id, m.channel_id, m.author_id FROM polls p JOIN messages m ON m.id = p.message_id
+        `SELECT m.id, m.channel_id, m.author_id, m.content FROM polls p JOIN messages m ON m.id = p.message_id
          WHERE p.ends_at > ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT ${MAX_RUNNING}`,
         now,
       ),
@@ -78,7 +78,10 @@ export class PollStore {
       const messageId = String(row.id);
       const poll = polls[messageId];
       const channelId = String(row.channel_id);
-      return poll ? [{ channelId, messageId, authorId: String(row.author_id), poll }] : [];
+      if (!poll) return [];
+      const content = String(row.content);
+      const running = { channelId, messageId, authorId: String(row.author_id), poll };
+      return [isSealed(content) ? { ...running, content } : running];
     });
   }
 

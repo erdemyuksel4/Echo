@@ -91,6 +91,9 @@ export const App: React.FC = () => {
     if (!userId) return;
 
     void (async () => {
+      // Chosen before the list is loaded, so that nobody is moved away from where they went since.
+      const { groups: known, activeGroupId, setActiveGroup } = useChatStore.getState();
+      if (!activeGroupId && known[0]) setActiveGroup(known[0].id);
       try {
         const { getSignedAuthHeaders } = await import('./services/signedFetch');
         const headers = await getSignedAuthHeaders('user-groups');
@@ -112,6 +115,7 @@ export const App: React.FC = () => {
           useChatStore.getState().setGroups(merged);
 
           const currentActive = useChatStore.getState().activeGroupId;
+          if (known.length > 0 && !currentActive) return;
           const targetId =
             currentActive && merged.some((g) => g.id === currentActive)
               ? currentActive

@@ -1,7 +1,9 @@
 import { create } from 'zustand';
 import { isConversationVisible } from './useChatWindowStore';
 import {
-  byId,
+  byId as byMessageId,
+  isSealed,
+  keepPollText,
   mergeHistory,
   type Channel,
   type GroupMember,
@@ -87,6 +89,8 @@ interface ChatState {
     threadLastReplyAt?: number | null,
   ) => void;
   deleteMessage: (channelId: string, messageId: string) => void;
+  /** Puts opened messages in the place of the same ones that could not be read before. */
+  replaceLocked: (opened: Message[]) => void;
   updatePoll: (channelId: string, messageId: string, poll: Poll) => void;
   updateReactions: (
     channelId: string,
@@ -477,17 +481,41 @@ export const useChatStore = create<ChatState>((set) => ({
       };
     }),
 
+  replaceLocked: (opened) =>
+    set((state) => {
+      const byId = new Map(opened.map((m) => [m.id, m]));
+      const open = (message: Message): Message => {
+        const known = isSealed(message.content) ? byId.get(message.id) : undefined;
+        if (!known) return message;
+        const { content, attachments, replyToContent, poll } = known;
+        const changed = { ...message, content, attachments, replyToContent, isSealed: true };
+        return poll && message.poll
+          ? { ...changed, poll: keepPollText(poll, message.poll) }
+          : changed;
+      };
+      const openLists = (lists: Record<string, Message[]>): Record<string, Message[]> =>
+        Object.fromEntries(Object.entries(lists).map(([id, list]) => [id, list.map(open)]));
+      return {
+        messages: openLists(state.messages),
+        threadMessages: openLists(state.threadMessages),
+        activeThreadMessage: state.activeThreadMessage && open(state.activeThreadMessage),
+      };
+    }),
+
   updatePoll: (channelId, messageId, poll) =>
     set((state) => ({
       messages: {
         ...state.messages,
         [channelId]: (state.messages[channelId] ?? []).map((m) =>
-          m.id === messageId ? { ...m, poll } : m,
+          m.id === messageId ? { ...m, poll: keepPollText(m.poll, poll) } : m,
         ),
       },
       activeThreadMessage:
         state.activeThreadMessage?.id === messageId
-          ? { ...state.activeThreadMessage, poll }
+          ? {
+              ...state.activeThreadMessage,
+              poll: keepPollText(state.activeThreadMessage.poll, poll),
+            }
           : state.activeThreadMessage,
     })),
 
@@ -521,7 +549,7 @@ export const useChatStore = create<ChatState>((set) => ({
   setHistory: (channelId, messages, hasMore) =>
     set((state) => {
       const known = state.messages[channelId] ?? [];
-      const { messages: merged, hasOlder } = mergeHistory(known, messages, hasMore, byId);
+      const { messages: merged, hasOlder } = mergeHistory(known, messages, hasMore, byMessageId);
       return {
         historyVersions: {
           ...state.historyVersions,

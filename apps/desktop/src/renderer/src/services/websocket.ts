@@ -21,8 +21,10 @@ import {
   type PresenceMode,
   type PublicPresence,
   type PollDraft,
+  isSealed,
   pollText,
   HISTORY_PAGE_SIZE,
+  SEALED_PREFIX,
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -54,6 +56,10 @@ import { screenShareTransport } from './screenShare/transport';
 import { botManager } from './bots/BotManager';
 import { announceMessage } from './messageAlerts';
 import { Heartbeat } from './heartbeat';
+import { forgetKeyTask, receiveGroupKeys, requestGroupKeys } from './groupKeys';
+import { Inbox } from './inbox';
+import { openLockedMessages } from './lockedMessages';
+import { openEdit, openMessages, openRunningPolls } from './sealedMessages';
 import { Outbox } from './outbox';
 import { signingTime, syncServerClock } from './serverClock';
 
@@ -68,6 +74,7 @@ interface ManagedSocket {
   isIntentionallyClosed: boolean;
   isAuthenticated: boolean;
   pendingQueue: WsEnvelope[];
+  inbox: Inbox<WsEnvelope>;
 }
 
 const MAX_RECONNECT_DELAY_MS = 30_000;
@@ -195,6 +202,9 @@ class EchoWebSocketService {
       isIntentionallyClosed: false,
       isAuthenticated: false,
       pendingQueue: [],
+      inbox: new Inbox((envelope) => {
+        if (this.sockets.get(groupId) === managed) this.handleEvent(groupId, envelope);
+      }),
     };
     this.sockets.set(groupId, managed);
 
@@ -238,7 +248,9 @@ class EchoWebSocketService {
 
       try {
         const envelope: WsEnvelope = JSON.parse(event.data);
-        this.handleEvent(groupId, envelope);
+        const isEncrypted =
+          envelope.t === WsServerEvents.KEYS_STATE || event.data.includes(SEALED_PREFIX);
+        managed.inbox.push(envelope, isEncrypted ? () => this.open(groupId, envelope) : null);
       } catch (err) {
         console.warn(`Failed to parse incoming WS message (${groupId}):`, err);
       }
@@ -298,6 +310,45 @@ class EchoWebSocketService {
     const { currentGroupId, currentChannelId } = useVoiceStore.getState();
     const isHere = currentGroupId === groupId && webrtcService.isInChannel();
     return (isHere && currentChannelId) || undefined;
+  }
+
+  /** Decrypts what an event carries. Null when nothing is left to do with it. */
+  private async open(groupId: string, envelope: WsEnvelope): Promise<WsEnvelope | null> {
+    switch (envelope.t) {
+      case WsServerEvents.KEYS_STATE: {
+        const send = (type: string, data: unknown): void => {
+          this.sendToGroup(groupId, type, data);
+        };
+        const hasNew = await receiveGroupKeys(groupId, envelope.d, send);
+        if (hasNew) await openLockedMessages(groupId);
+        return null;
+      }
+      case WsServerEvents.MSG_NEW: {
+        const [message] = await openMessages(groupId, [envelope.d as Message]);
+        return { ...envelope, d: message };
+      }
+      case WsServerEvents.MSG_UPDATED: {
+        const edit = envelope.d as { channelId: string; authorId?: string; content?: string };
+        return { ...envelope, d: { ...edit, content: await openEdit(groupId, edit) } };
+      }
+      case WsServerEvents.HISTORY_DATA:
+      case WsServerEvents.THREAD_DATA: {
+        const data = envelope.d as { messages: Message[] };
+        const messages = await openMessages(groupId, data.messages);
+        return { ...envelope, d: { ...data, messages } };
+      }
+      case WsServerEvents.SNAPSHOT: {
+        const snapshot = envelope.d as GroupSnapshot;
+        const runningPolls = await openRunningPolls(groupId, snapshot.runningPolls ?? []);
+        return { ...envelope, d: { ...snapshot, runningPolls } };
+      }
+      default:
+        return envelope;
+    }
+  }
+
+  private requestKeys(groupId: string): void {
+    requestGroupKeys((type, data) => this.sendToGroup(groupId, type, data));
   }
 
   private handleEvent(groupId: string, envelope: WsEnvelope): void {
@@ -375,6 +426,8 @@ class EchoWebSocketService {
         syncOwnName(groupId, snapshot.members);
         syncNameStyles(groupId, snapshot.members);
         announceProfiles(groupId, snapshot.members);
+        // Before the history, so that its messages can be read when they arrive.
+        this.requestKeys(groupId);
 
         if (isActive) {
           // Fetch history for first active channel
@@ -394,8 +447,9 @@ class EchoWebSocketService {
         const message = envelope.d as Message;
         chatStore.addMessage(message.channelId, message);
         if (message.poll) {
-          const { id: messageId, channelId, authorId, poll } = message;
-          addRunningPoll({ channelId, messageId, authorId, poll });
+          const { id: messageId, channelId, authorId, poll, content } = message;
+          const locked = isSealed(content) ? { content } : {};
+          addRunningPoll({ channelId, messageId, authorId, poll, ...locked });
         }
 
         // Only the device that sent a command runs it, otherwise it would run several times
@@ -411,6 +465,11 @@ class EchoWebSocketService {
         if (message.authorId !== useAuthStore.getState().identity?.userId) {
           void announceMessage(groupId, message);
         }
+        break;
+      }
+
+      case WsServerEvents.KEYS_CHANGED: {
+        this.requestKeys(groupId);
         break;
       }
 
@@ -520,6 +579,7 @@ class EchoWebSocketService {
       case WsServerEvents.MEMBER_JOINED: {
         const member = envelope.d as GroupMember;
         chatStore.addMember(groupId, member);
+        this.requestKeys(groupId);
         break;
       }
 
@@ -534,6 +594,7 @@ class EchoWebSocketService {
       case WsServerEvents.MEMBER_LEFT: {
         const data = envelope.d as { groupId: string; userId: string };
         chatStore.removeMember(groupId, data.userId);
+        this.requestKeys(groupId);
         break;
       }
 
@@ -1058,6 +1119,7 @@ class EchoWebSocketService {
     const managed = this.sockets.get(groupId);
     if (!managed) return;
     managed.isIntentionallyClosed = true;
+    forgetKeyTask(groupId);
     this.cleanupSocketTimers(managed);
     if (
       managed.ws.readyState === WebSocket.OPEN ||

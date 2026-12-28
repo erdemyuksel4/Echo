@@ -1,6 +1,7 @@
 import { encodeTime } from 'ulidx';
 import {
   isE2EEMessage,
+  isSealed,
   type Attachment,
   type Message,
   type Poll,
@@ -77,9 +78,9 @@ export class MessageStore {
     const quoted = message.replyTo ? this.find(message.replyTo, message.channelId) : null;
     const quotedText = quoted ? String(quoted.content) : '';
     const replyToAuthorName = quoted ? String(quoted.author_name) : null;
-    // The start of a text that an older version encrypted cannot be decrypted.
-    const replyToContent =
-      quoted && !isE2EEMessage(quotedText) ? quotedText.slice(0, QUOTE_LENGTH) : null;
+    // The start of an encrypted text cannot be decrypted; its reply carries the quote itself.
+    const isReadable = !isE2EEMessage(quotedText) && !isSealed(quotedText);
+    const replyToContent = quoted && isReadable ? quotedText.slice(0, QUOTE_LENGTH) : null;
 
     this.sql.exec(
       `INSERT INTO messages (id, channel_id, author_id, author_name, content, reply_to, reply_to_author_name, reply_to_content, attachments_json, created_at, deleted, thread_id, client_id)

@@ -1,4 +1,4 @@
-import type { DmMessage, DmThread } from '@echo/shared';
+import { isSealed, type DmMessage, type DmThread } from '@echo/shared';
 import { timeSortedId } from './randomId';
 import { firstRow, type Sql } from './sql';
 
@@ -6,7 +6,11 @@ import { firstRow, type Sql } from './sql';
 const RESEND_WINDOW_MS = 15 * 60_000;
 const DEFAULT_COLOR = '#6366f1';
 
-const preview = (content: string): string => content.slice(0, 100);
+/** Only a whole encrypted message can be opened, so a long one leaves no preview. */
+const preview = (content: string): string => {
+  if (!isSealed(content)) return content.slice(0, 100);
+  return content.length <= 2000 ? content : '';
+};
 
 export interface DmPeer {
   name?: string;

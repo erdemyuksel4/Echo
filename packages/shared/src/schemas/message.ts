@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { PollSchema } from '../poll';
+import { isContentLengthValid } from '../sealedFormat';
 
-export const MAX_MESSAGE_LENGTH = 4000;
+/** Text, or a longer encrypted message; see `sealedFormat`. */
+export const ContentSchema = z.string().refine(isContentLengthValid, 'Mesaj çok uzun');
 
 export const AttachmentTypeSchema = z.enum(['image', 'gif', 'file']);
 export type AttachmentType = z.infer<typeof AttachmentTypeSchema>;
@@ -31,7 +33,7 @@ export const MessageSchema = z.object({
   channelId: z.string(),
   authorId: z.string(),
   authorName: z.string(),
-  content: z.string().max(MAX_MESSAGE_LENGTH).default(''),
+  content: ContentSchema.default(''),
   attachments: z.array(AttachmentSchema).default([]),
   replyTo: z.string().nullable().default(null),
   replyToAuthorName: z.string().nullable().default(null),
@@ -46,6 +48,8 @@ export const MessageSchema = z.object({
   threadCount: z.number().int().nonnegative().default(0),
   threadLastReplyAt: z.number().int().positive().nullable().default(null),
   poll: PollSchema.optional(),
+  /** Set by the app that decrypted the message; the server never sends it. */
+  isSealed: z.boolean().optional(),
 });
 
 export type Message = z.infer<typeof MessageSchema>;
@@ -74,7 +78,7 @@ export const DmMessageSchema = z.object({
   toUserId: z.string(),
   fromName: z.string(),
   fromColor: z.string(),
-  content: z.string().max(MAX_MESSAGE_LENGTH).default(''),
+  content: ContentSchema.default(''),
   attachments: z.array(AttachmentSchema).default([]),
   createdAt: z.number().int().positive(),
   deleted: z.boolean().default(false),

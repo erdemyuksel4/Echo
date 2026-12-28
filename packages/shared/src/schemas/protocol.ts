@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AuthPayloadSchema } from './auth';
 import { GroupSnapshotSchema, ChannelSchema, GroupMemberSchema } from './group';
-import { MessageSchema, AttachmentSchema, DmMessageSchema } from './message';
+import { AttachmentSchema, ContentSchema, DmMessageSchema, MessageSchema } from './message';
 import { DmThreadSchema } from './dm';
 import { NameStyleSchema } from '../nameStyle';
 import { PollDraftSchema } from '../poll';
@@ -69,6 +69,9 @@ export const WsClientEvents = {
   MEMBER_STYLE: 'member.style',
   POLL_VOTE: 'poll.vote',
   POLL_END: 'poll.end',
+  KEYS_FETCH: 'keys.fetch',
+  KEYS_PUBLISH: 'keys.publish',
+  KEYS_SHARE: 'keys.share',
 } as const;
 
 // Server to Client Events
@@ -122,6 +125,8 @@ export const WsServerEvents = {
   GROUP_PHOTO: 'group.photo',
   GROUP_PHOTO_REQUEST: 'group.photo_request',
   APP_UPDATE_AVAILABLE: 'app.update_available',
+  KEYS_STATE: 'keys.state',
+  KEYS_CHANGED: 'keys.changed',
 } as const;
 
 export const ServerAppUpdateAvailablePayloadSchema = z.object({
@@ -134,7 +139,7 @@ export type ServerAppUpdateAvailablePayload = z.infer<typeof ServerAppUpdateAvai
 export const ClientMsgSendPayloadSchema = z
   .object({
     channelId: z.string(),
-    content: z.string().max(4000).default(''),
+    content: ContentSchema.default(''),
     attachments: z.array(AttachmentSchema).max(20).default([]),
     replyTo: z.string().nullable().optional(),
     threadId: z.string().nullable().optional(),
@@ -147,7 +152,7 @@ export const ClientMsgSendPayloadSchema = z
 export const ClientMsgEditPayloadSchema = z.object({
   messageId: z.string(),
   channelId: z.string(),
-  content: z.string().min(1).max(4000),
+  content: ContentSchema.refine((content) => content.length > 0),
 });
 
 export const ClientMsgDeletePayloadSchema = z.object({
@@ -277,7 +282,7 @@ export const ServerFileSignalPayloadSchema = z.object({
 export const ClientDmSendPayloadSchema = z
   .object({
     toUserId: z.string(),
-    content: z.string().max(4000).default(''),
+    content: ContentSchema.default(''),
     /** How the sender's app shows the other person; only names the sender's own conversation. */
     peerName: z.string().trim().min(1).max(32).optional().catch(undefined),
     peerColor: z

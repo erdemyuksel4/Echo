@@ -2,6 +2,7 @@ import React from 'react';
 import { CornerUpLeft } from 'lucide-react';
 import type { Message } from '@echo/shared';
 import { quoteText, useMessageText } from '../services/messageText';
+import { useAttachmentUrl } from '../services/sealedFiles';
 import { quotePreview } from '../services/quotes';
 import { useChatStore } from '../stores/useChatStore';
 import { UserName } from './ui/UserName';
@@ -12,12 +13,13 @@ export const QuoteContent: React.FC<{ text: string; original?: Message }> = ({
   original,
 }) => {
   const preview = quotePreview(text, original);
+  const { url } = useAttachmentUrl(preview.picture ?? undefined);
   return (
     <>
-      {preview.picture && (
+      {preview.picture && url && (
         <span className="h-10 w-10 shrink-0 overflow-hidden rounded-lg bg-ink">
           <img
-            src={preview.picture.url}
+            src={url}
             alt=""
             data-quote-picture
             className={`h-full w-full object-cover ${preview.picture.isSpoiler ? 'blur-md' : ''}`}

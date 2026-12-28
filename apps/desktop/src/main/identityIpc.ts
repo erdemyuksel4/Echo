@@ -1,6 +1,7 @@
 import { SealedIdentitySchema, UserProfileSchema } from '@echo/shared';
 import { IdentityManager } from './identity';
 import { appIpc } from './appIpc';
+import { registerConversationKeysIpc } from './conversationKeys';
 import { isAuthTarget, isSignable } from './signable';
 
 const X25519_KEY = /^[0-9a-f]{64}$/i;
@@ -8,6 +9,7 @@ const NewIdentitySchema = UserProfileSchema.pick({ displayName: true, avatarColo
 
 export function registerIdentityIpc(): void {
   const identities = new IdentityManager();
+  registerConversationKeysIpc(() => identities.ownKeys());
 
   appIpc.handle('identity:getState', () => identities.getState());
   appIpc.handle('identity:create', (_, input: unknown) => {

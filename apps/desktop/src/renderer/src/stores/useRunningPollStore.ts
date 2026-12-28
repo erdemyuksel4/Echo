@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Poll, RunningPoll } from '@echo/shared';
+import { keepPollText, type Poll, type RunningPoll } from '@echo/shared';
 
 /** Polls of all groups that were still running when they were last heard of, newest first. */
 export const useRunningPollStore = create<{ polls: RunningPoll[] }>(() => ({ polls: [] }));
@@ -17,7 +17,14 @@ export function addRunningPoll(added: RunningPoll): void {
 }
 
 export function updateRunningPoll(messageId: string, poll: Poll): void {
-  change((polls) => polls.map((p) => (p.messageId === messageId ? { ...p, poll } : p)));
+  change((polls) =>
+    polls.map((p) => (p.messageId === messageId ? { ...p, poll: keepPollText(p.poll, poll) } : p)),
+  );
+}
+
+export function replaceRunningPolls(opened: RunningPoll[]): void {
+  if (opened.length === 0) return;
+  change((polls) => polls.map((p) => opened.find((o) => o.messageId === p.messageId) ?? p));
 }
 
 export function removeRunningPoll(messageId: string): void {

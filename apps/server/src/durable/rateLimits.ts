@@ -23,6 +23,7 @@ const LIMITS: Record<string, { events: string[]; perWindow: number }> = {
     ],
     perWindow: 40,
   },
+  keys: { events: [E.KEYS_FETCH, E.KEYS_PUBLISH, E.KEYS_SHARE], perWindow: 40 },
   read: { events: [E.HISTORY_FETCH, E.THREAD_FETCH, E.VOICE_SYNC], perWindow: 120 },
   voice: {
     events: [E.VOICE_JOIN, E.VOICE_LEAVE, E.VOICE_STATE, E.SHARE_START, E.SHARE_STOP, E.TYPING],

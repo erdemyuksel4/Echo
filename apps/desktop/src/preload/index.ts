@@ -11,6 +11,14 @@ import type {
   ShortcutAction,
   OverlayWidgetSize,
   PanelId,
+  ClientKeysPublishPayload,
+  ClientKeysSharePayload,
+  CreateKeyRequest,
+  OpenRequest,
+  SealRequest,
+  SealedBody,
+  ShareKeysRequest,
+  TakeKeysRequest,
 } from '@echo/shared';
 
 export interface AppInfo {
@@ -48,6 +56,16 @@ export interface EchoApi {
   renameIdentity: (displayName: string) => Promise<StoredIdentityProfile | null>;
   signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
   signPayload: (payload: string) => Promise<SignedAuthResult | null>;
+  /** Encrypted messages. The keys never leave the main process. */
+  e2ee: {
+    takeKeys: (request: TakeKeysRequest) => Promise<{ broken: string[]; hasNew: boolean }>;
+    createKey: (request: CreateKeyRequest) => Promise<ClientKeysPublishPayload | null>;
+    shareKeys: (request: ShareKeysRequest) => Promise<ClientKeysSharePayload | null>;
+    /** Null in place of every message that cannot be read. */
+    open: (requests: OpenRequest) => Promise<(SealedBody | null)[]>;
+    /** Not used for writing yet: first every installed version has to be able to read. */
+    seal: (request: SealRequest) => Promise<string | null>;
+  };
   showNotification: (options: {
     title: string;
     body: string;
@@ -161,6 +179,13 @@ const echoApi: EchoApi = {
   },
   signPayload: (payload: string): Promise<SignedAuthResult | null> => {
     return ipcRenderer.invoke('identity:signPayload', { payload });
+  },
+  e2ee: {
+    takeKeys: (request) => ipcRenderer.invoke('e2ee:takeKeys', request),
+    createKey: (request) => ipcRenderer.invoke('e2ee:createKey', request),
+    shareKeys: (request) => ipcRenderer.invoke('e2ee:shareKeys', request),
+    open: (requests) => ipcRenderer.invoke('e2ee:open', requests),
+    seal: (request) => ipcRenderer.invoke('e2ee:seal', request),
   },
   showNotification: (options: {
     title: string;

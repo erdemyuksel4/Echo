@@ -27,11 +27,16 @@ import {
   ClientMemberRenamePayloadSchema,
   ClientPollEndPayloadSchema,
   ClientPresencePayloadSchema,
+  ClientKeysFetchPayloadSchema,
+  ClientKeysPublishPayloadSchema,
+  ClientKeysSharePayloadSchema,
+  type KeyHolder,
   publicPresence,
   type PresenceMode,
   type PublicPresence,
   ClientPollVotePayloadSchema,
   NameStyleSchema,
+  isSealed,
   pollText,
   AttachmentUploadRequestSchema,
   ClientShareStartPayloadSchema,
@@ -56,6 +61,7 @@ import {
 import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
+import { KeyStore } from './keyStore';
 import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from './groupPhoto';
 import {
   countInviteUse,
@@ -131,6 +137,7 @@ export class GroupDO extends DurableObject<Env> {
   private readonly presenceLimiter = new EventLimiter(20, 60_000);
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
   private readonly messages: MessageStore;
+  private readonly keys: KeyStore;
   /** An object starts for any address somebody makes up; only real groups may store anything. */
   private exists = false;
 
@@ -138,6 +145,7 @@ export class GroupDO extends DurableObject<Env> {
     super(ctx, env);
     this.sql = this.ctx.storage.sql;
     this.messages = new MessageStore(this.sql);
+    this.keys = new KeyStore(this.sql);
     this.exists = this.hasGroup();
     if (this.exists) {
       this.initDatabase();
@@ -420,6 +428,7 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     this.messages.prepare();
+    this.keys.prepare();
 
     try {
       this.ctx.storage.transactionSync(() => {
@@ -468,6 +477,7 @@ export class GroupDO extends DurableObject<Env> {
       ninetyDaysAgo,
     );
     this.sql.exec(`DELETE FROM attachments WHERE created_at < ?`, ninetyDaysAgo);
+    this.keys.removeUnused(ninetyDaysAgo);
     await this.ctx.storage.setAlarm(Date.now() + 24 * 60 * 60 * 1000);
   }
 
@@ -794,6 +804,7 @@ export class GroupDO extends DurableObject<Env> {
     const channelId = this.userVoiceChannel.get(userId);
     if (channelId) this.leaveVoiceRoom(userId, channelId);
     this.sql.exec(`DELETE FROM members WHERE user_id = ?`, userId);
+    this.keys.memberLeft(userId);
 
     this.sendToUser(userId, WsServerEvents.GROUP_DELETED, { groupId, reason });
     for (const { socket, session } of this.otherSessions()) {
@@ -987,6 +998,15 @@ export class GroupDO extends DurableObject<Env> {
       case WsClientEvents.PRESENCE_UPDATE:
         this.handlePresence(ws, session, envelope);
         break;
+      case WsClientEvents.KEYS_FETCH:
+        this.handleKeysFetch(ws, session, envelope.d);
+        break;
+      case WsClientEvents.KEYS_PUBLISH:
+        this.handleKeysPublish(session, envelope.d);
+        break;
+      case WsClientEvents.KEYS_SHARE:
+        this.handleKeysShare(session, envelope.d);
+        break;
       case WsClientEvents.POLL_VOTE:
         this.handlePollVote(ws, session, envelope);
         break;
@@ -1127,6 +1147,40 @@ export class GroupDO extends DurableObject<Env> {
     this.broadcastPresence(session.userId);
   }
 
+  private holderOf(userId: string): KeyHolder {
+    const row = firstRow(this.sql.exec(`SELECT pubkey FROM members WHERE user_id = ?`, userId));
+    return { userId, pubkey: String(row?.pubkey ?? '') };
+  }
+
+  private handleKeysFetch(ws: WebSocket, session: WsSessionAttachment, d: unknown): void {
+    const parsed = ClientKeysFetchPayloadSchema.safeParse(d ?? {});
+    if (!parsed.success) return;
+    const { broken } = parsed.data;
+    if (broken.length > 0) {
+      this.keys.forgetBroken(session.userId, broken);
+      this.broadcast(WsServerEvents.KEYS_CHANGED, {});
+    }
+    this.send(ws, WsServerEvents.KEYS_STATE, this.keys.stateFor(session.userId));
+  }
+
+  private handleKeysPublish(session: WsSessionAttachment, d: unknown): void {
+    const parsed = ClientKeysPublishPayloadSchema.safeParse(d);
+    if (!parsed.success) return;
+    const author = this.holderOf(session.userId);
+    const isStored = this.ctx.storage.transactionSync(() =>
+      this.keys.publish(author, parsed.data, Date.now()),
+    );
+    if (isStored) this.broadcast(WsServerEvents.KEYS_CHANGED, {});
+  }
+
+  private handleKeysShare(session: WsSessionAttachment, d: unknown): void {
+    const parsed = ClientKeysSharePayloadSchema.safeParse(d);
+    if (!parsed.success) return;
+    const author = this.holderOf(session.userId);
+    const receivers = this.ctx.storage.transactionSync(() => this.keys.share(author, parsed.data));
+    for (const userId of receivers) this.sendToUser(userId, WsServerEvents.KEYS_CHANGED, {});
+  }
+
   /** Everybody's connection state, except that of one connection. */
   private otherSessions(ws?: WebSocket): { socket: WebSocket; session: WsSessionAttachment }[] {
     return this.ctx.getWebSockets().flatMap((socket) => {
@@ -1256,7 +1310,9 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     const { channelId, attachments, poll } = parse.data;
-    const content = poll ? pollText(poll) : parse.data.content;
+    // An encrypted poll carries its real text in the content, and only placeholders in the poll.
+    const isPlainPoll = poll && !isSealed(parse.data.content);
+    const content = isPlainPoll ? pollText(poll) : parse.data.content;
     const { id: clientId } = envelope;
     const chanRows = this.sql.exec(`SELECT id FROM channels WHERE id = ?`, channelId);
     if (!firstRow(chanRows)) {
@@ -1337,6 +1393,7 @@ export class GroupDO extends DurableObject<Env> {
     this.broadcast(WsServerEvents.MSG_UPDATED, {
       channelId,
       messageId,
+      authorId: session.userId,
       content,
       editedAt: now,
     });

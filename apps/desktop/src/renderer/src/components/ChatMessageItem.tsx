@@ -14,8 +14,8 @@ import {
 import {
   extractMediaUrls,
   isMentioned,
+  isSealed,
   isSpoilerFile,
-  withoutSpoiler,
   type Attachment,
   type Message,
 } from '@echo/shared';
@@ -27,6 +27,7 @@ import { serverNow } from '../services/serverClock';
 import { p2pFileTransferService, type P2PTransferProgress } from '../services/p2pFileTransfer';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
+import { AttachmentPicture } from './AttachmentPicture';
 import { QuotedMessage } from './QuotedMessage';
 import { PollCard } from './PollCard';
 import { SpoilerCover } from './SpoilerCover';
@@ -34,7 +35,6 @@ import { colorFor } from './ui/colors';
 import { isTooLong, LengthCounter } from './ConversationParts';
 import { RichText } from './RichText';
 import { ImageViewerModal } from './ImageViewerModal';
-import { SERVER_HTTP_URL } from '../config';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { openMenu } from '../stores/useMenuStore';
@@ -211,6 +211,8 @@ export const ChatMessageItem: React.FC<Props> = ({
   const text = useMessageText(message.channelId, message.content);
 
   const isAuthor = identity?.userId === message.authorId;
+  // Edits are still sent as plain text, which must never replace an encrypted one.
+  const canEdit = isAuthor && !message.poll && !message.isSealed && !isSealed(message.content);
   const canDelete = isAuthor || currentUserRole === 'owner' || currentUserRole === 'admin';
 
   const mediaEmbeds = useMemo(() => extractMediaUrls(text), [text]);
@@ -334,7 +336,7 @@ export const ChatMessageItem: React.FC<Props> = ({
             onReply: () => setReplyingTo(message),
             onOpenThread:
               !isInThreadPanel && onOpenThread ? () => onOpenThread(message) : undefined,
-            onEdit: isAuthor && !message.poll ? startEditing : undefined,
+            onEdit: canEdit ? startEditing : undefined,
             onDelete: canDelete ? () => wsService.deleteMessage(channelId, message.id) : undefined,
           }),
         );
@@ -401,7 +403,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         </button>
 
         {/* Edit Button (Author only) */}
-        {isAuthor && !message.poll && (
+        {canEdit && (
           <button
             onClick={startEditing}
             className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
@@ -561,31 +563,9 @@ export const ChatMessageItem: React.FC<Props> = ({
           <div className="mt-2 flex flex-col gap-2">
             {message.attachments.map((att) => {
               if (att.type === 'image' || att.type === 'gif') {
-                const imageUrl = att.url.startsWith('/') ? `${SERVER_HTTP_URL}${att.url}` : att.url;
                 return (
                   <SpoilerCover key={att.id} isHidden={isSpoilerFile(att.name)}>
-                    <button
-                      className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group"
-                      onClick={() =>
-                        setViewerImage({ url: imageUrl, name: withoutSpoiler(att.name) })
-                      }
-                      title="Büyütmek için tıkla"
-                      data-image-url={imageUrl}
-                      data-image-name={withoutSpoiler(att.name)}
-                    >
-                      {att.type === 'gif' && (
-                        <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                          GIF
-                        </span>
-                      )}
-                      <img
-                        src={imageUrl}
-                        alt={withoutSpoiler(att.name)}
-                        loading="lazy"
-                        className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
-                        style={{ maxWidth: '100%' }}
-                      />
-                    </button>
+                    <AttachmentPicture attachment={att} onOpen={setViewerImage} />
                   </SpoilerCover>
                 );
               }

@@ -34,12 +34,18 @@ export const RunningPollSchema = z.object({
   messageId: z.string(),
   authorId: z.string(),
   poll: PollSchema,
+  /** The encrypted message, when the poll itself holds no text. */
+  content: z.string().optional(),
 });
 export type RunningPoll = z.infer<typeof RunningPollSchema>;
 
 /** The poll as text, for apps that do not know polls and for quotes and notifications. */
 export const pollText = ({ question, answers }: Pick<Poll, 'question' | 'answers'>): string =>
   [`📊 ${question}`, ...answers.map((answer, index) => `${index + 1}. ${answer}`)].join('\n');
+
+/** The text never changes, and of an encrypted poll the server does not know it. */
+export const keepPollText = (known: Poll | undefined, changed: Poll): Poll =>
+  known ? { ...changed, question: known.question, answers: known.answers } : changed;
 
 export const votersOf = (poll: Poll): Set<string> => new Set(poll.votes.flat());
 

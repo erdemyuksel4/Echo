@@ -12,6 +12,7 @@ import {
   TransferredIdentitySchema,
   UserProfileSchema,
   type IdentityState,
+  type OwnKeys,
   type SealedIdentity,
   type TransferredIdentity,
   type X25519KeyPair,
@@ -115,6 +116,13 @@ export class IdentityManager {
     if (this.getState().status !== 'ready' || !this.current) return null;
     const { privateKeyHex, publicKeyHex, userId } = this.current.identity;
     return { sig: signMessage(payload, privateKeyHex), pubkey: publicKeyHex, userId };
+  }
+
+  /** For encrypting messages, which happens in this process as well. */
+  ownKeys(): OwnKeys | null {
+    if (this.getState().status !== 'ready' || !this.current) return null;
+    const { userId, publicKeyHex, privateKeyHex } = this.current.identity;
+    return { userId, publicKeyHex, privateKeyHex };
   }
 
   private store(identity: TransferredIdentity): PublicIdentity {

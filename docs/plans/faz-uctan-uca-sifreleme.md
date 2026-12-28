@@ -1,6 +1,6 @@
 # Uçtan uca şifreleme planı
 
-Durum: patronun onayını bekliyor (AGENTS.md §2.3 ve §3: mimari kararı değişiyor).
+Durum: patron 28.12.2026'da onayladı. Sürüm A yazıldı (yayınlanmadı), sürüm B bekliyor.
 
 ## Hedef
 
@@ -36,3 +36,25 @@ Mesaj metni, dosyalar, anketler ve alıntılar yalnızca konuşmadaki cihazlarda
 
 - En büyük risk: anahtar ulaşmayınca mesajların okunamaması. Çevrimdışı üye, yeni üye, çıkarılan üye, iki cihaz ve yeniden kurulum ayrı ayrı test edilir.
 - Test: birim testleri (değiştirilmiş, taşınmış, yanlış anahtarlı mesaj açılmamalı), iki ve üç istemcili senaryolar, sunucu veritabanında düz metin arama.
+
+## Sürüm A'da kesinleşenler
+
+- **Biçim:** `e2ee:v2:<anahtar>:<IV + şifreli gövde>` (`packages/shared/src/sealedFormat.ts`). Gövdede metin, dosya bilgileri, anket metni ve alıntı var (`schemas/sealed.ts`).
+- **Grup anahtarının kimliği** anahtarın özetidir, sunucu başka anahtar veremez. Paketler (`KeyStore`, `keys.*` olayları) her üyeye ayrı şifrelenir.
+- **Dosyalar** kendi anahtarıyla şifrelenip yüklenir, anahtar adresin `#key=` kısmında ve yalnızca şifreli gövdededir.
+- **DM** mesajı iki tarafın açık anahtarını taşır, ikisi de kullanıcı kimliğiyle doğrulanır.
+
+## Sürüm B'de yapılacaklar
+
+- Gönderme, düzenleme, anket ve alıntıyı `e2ee.seal` ile yazmak. Anahtar yoksa göndermemek ve nedenini yazmak.
+- Görseller şu an mesajın içine gömülü gidiyor. Şifreli dosya olarak yüklenmeli (gövde sınırı 64 KB).
+- Hiç ortak grupta görülmemiş kişinin açık anahtarını DM için bulmak.
+- En yüksek anahtar numarasını cihazda hatırlamak: sunucu, ayrılan birinin bildiği eski anahtara döndürememeli.
+- Şifreli gelmesi gereken yerde düz mesajı işaretlemek; `isSealed` yalnızca kendi çözdüğümüz mesajda geçerli olmalı.
+
+## Bilinen sınırlar
+
+- Üye listesini sunucu tutar. Ele geçirilmiş bir sunucu sahte üye ekleyip anahtar isteyebilir; bu kişi üye listesinde görünür. Kapatmak için güvenlik kodu karşılaştırma gerekir.
+- Grup anahtarını bilen bir üye, sunucuyla birlikte başka üyenin adına mesaj uydurabilir (mesajlar ayrıca imzalanmıyor).
+- Geçmişe dönük gizlilik yok: hesabın özel anahtarı çalınırsa eski mesajlar da açılabilir.
+- Sunucu aynı şifreli mesajı aynı kanalda tekrar gösterebilir.

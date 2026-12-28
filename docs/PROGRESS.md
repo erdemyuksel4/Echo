@@ -1370,4 +1370,12 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Sunucu değişti:** Yayından önce deploy gerekir.
 - Bekleyen planlar: `docs/plans/faz-uctan-uca-sifreleme.md`, `docs/plans/faz-hesap-baglama.md`.
 - Denendi: `layout`, `presence`, `polls`, `stream` ve önceki mesaj senaryoları. Yayınlanmadı.
-- Bilinen: Açılışta gruplar yüklenmeden gelen kutusuna basılırsa ekran son gruba dönebiliyor (`dmunread` bir kez bu yüzden takıldı, iki tekrarda geçti).
+
+## Echo: Uçtan Uca Şifreleme, Sürüm A (okuma)
+
+- Grup anahtarları oluşturulur, paylaşılır, biri ayrılınca yenilenir. Şifreli mesaj, görsel, anket, alıntı ve DM okunur. **Mesajlar hâlâ düz yazılır**, yazma sürüm B'de açılacak.
+- Anahtarlar yalnızca ana süreçte ve bellekte (`main/conversationKeys.ts`). Mesajlar arayüze açılmış girer (`services/sealedMessages.ts`), sıra `Inbox` ile korunur.
+- Yük: yeni anahtar başına 1 + üye sayısı satır, yeni üye başına anahtar sayısı kadar satır.
+- Düzeltildi: Açılışta grup listesi gelmeden gelen kutusuna basınca ekran ilk gruba dönüyordu.
+- Denendi: `encrypted` (üç istemci, sunucu dosyalarında düz metin araması dahil), v0.1.84 ile `messages` ve `polls`. Mobil uygulama şifreli mesajı okuyamaz.
+- **Sunucu değişti:** Yayından önce deploy gerekir.

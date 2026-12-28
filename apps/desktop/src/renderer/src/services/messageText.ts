@@ -4,8 +4,10 @@ import {
   deriveKeyFromSecret,
   hideSpoilers,
   isE2EEMessage,
+  isSealed,
   parseE2EEMessage,
 } from '@echo/shared';
+import { LOCKED_TEXT } from './sealedMessages';
 
 /**
  * Versions up to 0.1.80 scrambled channel messages with a key that everybody can compute from the
@@ -23,6 +25,7 @@ function keyOf(channelId: string): Promise<CryptoKey> {
 
 /** The text without waiting, or null when it has to be read first. */
 function readyText(content: string): string | null {
+  if (isSealed(content)) return LOCKED_TEXT;
   return isE2EEMessage(content) ? (readTexts.get(content) ?? null) : content;
 }
 
