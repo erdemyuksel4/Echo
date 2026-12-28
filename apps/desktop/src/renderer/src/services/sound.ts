@@ -1,9 +1,7 @@
 /** Short interface sounds, generated so that no audio files have to be shipped. */
 import { useSoundLevelStore, type SoundCategory } from '../stores/useSoundLevelStore';
+import { findAlertSound, useAlertSoundStore, type Tone } from './alertSounds';
 import { playLocally } from './voiceSounds';
-
-/** Frequency (Hz), start and length (seconds). */
-type Tone = [frequency: number, start: number, length: number];
 
 interface Sound {
   category: SoundCategory;
@@ -20,17 +18,6 @@ const SOUNDS = {
     tones: [
       [587, 0, 0.15],
       [880, 0.08, 0.27],
-    ],
-  },
-  /** For messages nobody is looking at: has to get through the noise of a game. */
-  alert: {
-    category: 'alerts',
-    volume: 0.35,
-    wave: 'triangle',
-    tones: [
-      [784, 0, 0.14],
-      [1175, 0.09, 0.2],
-      [1175, 0.25, 0.25],
     ],
   },
   join: {
@@ -103,7 +90,12 @@ const SOUNDS = {
   },
 } satisfies Record<string, Sound>;
 
-export type SoundName = keyof typeof SOUNDS;
+export type SoundName = keyof typeof SOUNDS | 'alert';
+
+const soundFor = (name: SoundName): Sound =>
+  name === 'alert'
+    ? { category: 'alerts', ...findAlertSound(useAlertSoundStore.getState().id) }
+    : SOUNDS[name];
 
 const VOLUME = 0.08;
 /** The same sound is not repeated within this time, e.g. when several people join together. */
@@ -148,7 +140,7 @@ class SoundService {
 
   /** `as` plays it at the level of another kind, to try that level out. */
   play(name: SoundName, as?: SoundCategory): void {
-    const { category, tones, volume = VOLUME, wave = 'sine' }: Sound = SOUNDS[name];
+    const { category, tones, volume = VOLUME, wave = 'sine' } = soundFor(name);
     const level = useSoundLevelStore.getState()[as ?? category];
     if (!this.isOn || level === 0) return;
     const now = performance.now();
@@ -164,9 +156,15 @@ class SoundService {
     }
   }
 
+  /** Plays the chosen notification at once, however fast somebody tries them out. */
+  previewAlert(): void {
+    this.lastPlayed.delete('alert');
+    this.play('alert');
+  }
+
   private playTone(
     ctx: AudioContext,
-    [frequency, start, length]: Tone,
+    [frequency, start, length, slideTo]: Tone,
     volume: number,
     wave: OscillatorType,
   ): void {
@@ -174,7 +172,8 @@ class SoundService {
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
     oscillator.type = wave;
-    oscillator.frequency.value = frequency;
+    oscillator.frequency.setValueAtTime(frequency, begin);
+    if (slideTo) oscillator.frequency.exponentialRampToValueAtTime(slideTo, begin + length);
     gain.gain.setValueAtTime(0, begin);
     gain.gain.linearRampToValueAtTime(volume, begin + 0.008);
     gain.gain.exponentialRampToValueAtTime(0.0001, begin + length);

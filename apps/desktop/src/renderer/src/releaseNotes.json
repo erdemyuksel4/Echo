@@ -3,6 +3,7 @@
     "version": "next",
     "notes": [
       "Ses yöneticisi: Echo'nun her sesini ve odadaki herkesi ayrı ayrı kısıp açabilirsin.",
+      "Mesaj bildirimi için yedi ses arasından seçim yapabilirsin.",
       "Art arda yazılan mesajlar tek kutuda birleşir.",
       "Widget, odaya biri girip çıkınca yerinden oynamaz.",
       "Mesajlarda tarih de yazar. Yukarı çıktıkça eski mesajlar 100'er gelir.",

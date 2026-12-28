@@ -1332,3 +1332,8 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Ayrılan pencere:** Taşıma her harekette sayfayı bekliyordu; meşgul sayfada gecikme 20-60 ms ölçüldü. Windows'ta artık pencereyi sistem taşır. Linux eski yolu kullanır.
 - Denendi: birim testleri; sohbet `messages`, `direct`, `alerts`, `background`, `timeline`, `gifphoto`; ses `basic`, `joinsound`. Pencere çubuğu (taşıma alanı, sağ tık, çift tık) Windows mesajlarıyla denendi.
 - **Denenmedi:** pencereyi gerçek fareyle sürüklemek, widget'ı iki ekranda, mobil. Eski mesajlar testte yapay geçmişle denendi.
+
+## Echo: Bildirim Sesi Seçimi
+
+- Ses yöneticisinin altında yedi mesaj bildirimi sesi var (`services/alertSounds.ts`), seçince çalar ve bu cihazda hatırlanır. Varsayılan eski ses (Klasik). Gürlükleri kulağa göre hesapla eşitlendi.
+- Denendi: birim testleri, `alerts` senaryosu; yedi sesin de uygulamada hoparlöre gittiği ölçüldü. Oyun sırasında dinlenmedi. Yayınlanmadı.

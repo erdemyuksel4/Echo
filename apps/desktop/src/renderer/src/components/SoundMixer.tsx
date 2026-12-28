@@ -23,6 +23,7 @@ import {
   type SoundCategory,
 } from '../stores/useSoundLevelStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { AlertSoundPicker } from './AlertSoundPicker';
 import { Avatar } from './ui/Avatar';
 
 const KINDS: Record<SoundCategory, { icon: LucideIcon; sample: SoundName }> = {
@@ -174,6 +175,7 @@ export const SoundMixer: React.FC = () => {
           </div>
         )}
       </section>
+      {isOn && <AlertSoundPicker />}
     </div>
   );
 };
