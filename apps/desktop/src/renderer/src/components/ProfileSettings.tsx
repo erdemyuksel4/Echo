@@ -162,8 +162,7 @@ export const ProfileSettings: React.FC = () => {
           />
         ))}
         <p className="text-xs text-fg-mute">
-          Profilin sunucuda saklanmaz. Gruplarındaki kişilerin ve özel mesajlaştıklarının cihazına
-          gönderilir.
+          Profilin sunucuda saklanmaz. Gruplarındaki kişilerin cihazına gönderilir.
         </p>
         <div className="flex items-center gap-3">
           <button
