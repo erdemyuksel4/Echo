@@ -1,16 +1,6 @@
 /** Short interface sounds, generated so that no audio files have to be shipped. */
-import { useSoundLevelStore } from '../stores/useSoundLevelStore';
+import { useSoundLevelStore, type SoundCategory } from '../stores/useSoundLevelStore';
 import { playLocally } from './voiceSounds';
-
-export type SoundCategory = 'messages' | 'voice' | 'streams' | 'music' | 'ownMic';
-
-export const SOUND_CATEGORIES: { id: SoundCategory; label: string }[] = [
-  { id: 'messages', label: 'Yeni mesaj' },
-  { id: 'voice', label: 'Odaya giriş ve çıkış' },
-  { id: 'streams', label: 'Yayın ve kamera' },
-  { id: 'music', label: 'Müzik botu' },
-  { id: 'ownMic', label: 'Kendi mikrofonun' },
-];
 
 /** Frequency (Hz), start and length (seconds). */
 type Tone = [frequency: number, start: number, length: number];
@@ -34,7 +24,7 @@ const SOUNDS = {
   },
   /** For messages nobody is looking at: has to get through the noise of a game. */
   alert: {
-    category: 'messages',
+    category: 'alerts',
     volume: 0.35,
     wave: 'triangle',
     tones: [
@@ -119,7 +109,6 @@ const VOLUME = 0.08;
 /** The same sound is not repeated within this time, e.g. when several people join together. */
 const REPEAT_GAP_MS = 500;
 const ENABLED_KEY = 'echo_sound_enabled';
-const DISABLED_CATEGORIES_KEY = 'echo_sound_disabled_categories';
 
 function read(key: string): string | null {
   try {
@@ -140,7 +129,6 @@ function write(key: string, value: string): void {
 class SoundService {
   private ctx: AudioContext | null = null;
   private isOn = read(ENABLED_KEY) !== 'false';
-  private disabled = new Set((read(DISABLED_CATEGORIES_KEY) ?? '').split(','));
   private lastPlayed = new Map<SoundName, number>();
 
   isEnabled(): boolean {
@@ -152,31 +140,20 @@ class SoundService {
     write(ENABLED_KEY, String(enabled));
   }
 
-  isCategoryEnabled(category: SoundCategory): boolean {
-    return !this.disabled.has(category);
-  }
-
-  /** A person's own join or leave sound, under the same switch as the default ones. */
+  /** A person's own join or leave sound. */
   playVoiceSound(samples: Float32Array<ArrayBuffer>): void {
-    if (!this.isOn || !this.isCategoryEnabled('voice')) return;
-    playLocally(samples, useSoundLevelStore.getState().joinLeave);
+    const level = useSoundLevelStore.getState().personal;
+    if (this.isOn && level > 0) playLocally(samples, level);
   }
 
-  setCategoryEnabled(category: SoundCategory, enabled: boolean): void {
-    if (enabled) this.disabled.delete(category);
-    else this.disabled.add(category);
-    write(DISABLED_CATEGORIES_KEY, [...this.disabled].filter(Boolean).join(','));
-  }
-
-  play(name: SoundName): void {
+  /** `as` plays it at the level of another kind, to try that level out. */
+  play(name: SoundName, as?: SoundCategory): void {
     const { category, tones, volume = VOLUME, wave = 'sine' }: Sound = SOUNDS[name];
-    if (!this.isOn || !this.isCategoryEnabled(category)) return;
+    const level = useSoundLevelStore.getState()[as ?? category];
+    if (!this.isOn || level === 0) return;
     const now = performance.now();
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < REPEAT_GAP_MS) return;
     this.lastPlayed.set(name, now);
-    const levels = useSoundLevelStore.getState();
-    const level = category === 'voice' ? levels.joinLeave : levels.notifications;
-    if (level === 0) return;
 
     try {
       this.ctx ??= new AudioContext();

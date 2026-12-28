@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
+import { cropToAnimatedWebp } from './animatedPhoto';
 import { cropToWebp } from './imageCrop';
 import { serverNow } from './serverClock';
 import { selectGroup } from './views';
@@ -23,8 +24,10 @@ const toBase64 = (bytes: Uint8Array): string =>
 
 const MAX_PHOTO_BYTES = (GROUP_PHOTO_MAX_LENGTH / 4) * 3 - 2;
 
-/** Crops the middle of a picture to a small square WebP. */
+/** Crops the middle of a picture to a small square WebP, which moves when the picture does. */
 export async function preparePhoto(file: Blob): Promise<string> {
+  const animated = await cropToAnimatedWebp(file, MAX_PHOTO_BYTES);
+  if (animated) return toBase64(animated);
   const photo = await cropToWebp(file, GROUP_PHOTO_SIZE, GROUP_PHOTO_SIZE, MAX_PHOTO_BYTES);
   return toBase64(new Uint8Array(await photo.arrayBuffer()));
 }

@@ -60,9 +60,7 @@ export const WidgetPlacementEditor: React.FC = () => {
         }}
         onPointerUp={() => {
           if (!drag) return;
-          save(
-            placementFromDrop({ x: drag.x + size.width / 2, y: drag.y + size.height / 2 }, area),
-          );
+          save(placementFromDrop({ ...drag, width: size.width }, area));
           setDrag(null);
         }}
         onPointerCancel={() => setDrag(null)}

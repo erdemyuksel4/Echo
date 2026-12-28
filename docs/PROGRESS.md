@@ -1320,3 +1320,15 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Sorun:** Sesler yalnızca tepe değerine göre ayarlanıyordu, sıkıştırılmış müzik konuşmadan çok daha gür çıkıyordu. Ayarlayan kişi de sesi yarı düzeyde duyuyordu.
 - Ses artık en gür anının ortalamasına göre konuşma düzeyine çekilir (`atVoiceLevel`), daha önce kaydedilenler de. Ayarlayan kişi %10-150 arası seçer, herkes o düzeyde duyar.
 - Denendi: birim testleri ve `joinsound` ses senaryosu. Aynı gür dosya karşı tarafa eskiden 0,62, şimdi 0,10 düzeyinde ulaştı (konuşma ortalaması 0,12). Gerçek mikrofon ve kulaklıkla denenmedi.
+
+## Echo: Ses Yöneticisi, Birleşen Mesajlar, Tarih, GIF Fotoğraf, Akıcı Sürükleme
+
+- Plan: `docs/plans/faz-ses-yoneticisi.md`. Hepsi yayınlanmadı, sıradaki sürümle gidecek.
+- **Ses yöneticisi:** Yedi ses türü, odadaki kişiler ve izlenen yayın ayrı ayrı ayarlanır (`SoundMixer.tsx`; Ayarlar > Bildirimler ve ses odasındaki düğme). Eski düzeyler ve kapalı türler taşınır.
+- **Birleşen mesajlar:** Aynı kişinin 5 dakikadan kısa aralıkla yazdıkları tek kutuda (`messageGroups.ts`); kanal, konu ve özel mesaj.
+- **Tarih ve geçmiş:** Günler arasında tarih satırı, eski mesajda saatin yanında tarih. Sohbet son 2 günle açılır, yukarı çıktıkça en fazla 100'er mesaj gelir.
+- **Widget:** İçerik değişince yeri kayıyordu, çünkü konum ortasına göre saklanıyordu. Artık üst kenarı sabit. Ekran takılıp çıkarılınca konum 1 saniye sonra yeniden uygulanır.
+- **Grup fotoğrafı:** GIF, 64 KB'a sığan hareketli WebP'ye çevrilir (en fazla ilk 4 saniye, 128 piksel). Sunucu ve protokol değişmedi.
+- **Ayrılan pencere:** Taşıma her harekette sayfayı bekliyordu; meşgul sayfada gecikme 20-60 ms ölçüldü. Windows'ta artık pencereyi sistem taşır. Linux eski yolu kullanır.
+- Denendi: birim testleri; sohbet `messages`, `direct`, `alerts`, `background`, `timeline`, `gifphoto`; ses `basic`, `joinsound`. Pencere çubuğu (taşıma alanı, sağ tık, çift tık) Windows mesajlarıyla denendi.
+- **Denenmedi:** pencereyi gerçek fareyle sürüklemek, widget'ı iki ekranda, mobil. Eski mesajlar testte yapay geçmişle denendi.

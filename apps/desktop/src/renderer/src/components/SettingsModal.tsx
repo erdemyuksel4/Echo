@@ -41,7 +41,7 @@ import type { SettingsTab } from '../stores/useOverlayStore';
 import appIconUrl from '../../../../resources/icon.svg';
 import { VoiceSoundSettings } from './VoiceSoundSettings';
 import { ThemeSettings } from './ThemeSettings';
-import { SoundSettings } from './SoundSettings';
+import { SoundMixer } from './SoundMixer';
 import { useKeyRecorder } from '../hooks/useKeyRecorder';
 import { ProfileSettings } from './ProfileSettings';
 import { ShortcutSettings } from './overlay/ShortcutSettings';
@@ -973,7 +973,11 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                   </button>
                 </div>
 
-                {soundEnabled && <SoundSettings />}
+                {soundEnabled && (
+                  <div className="rounded-xl border border-line bg-card/50 p-3">
+                    <SoundMixer />
+                  </div>
+                )}
 
                 {/* Desktop Notification Toggle */}
                 <div className="flex items-center justify-between rounded-xl border border-line bg-card p-4">

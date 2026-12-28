@@ -97,7 +97,7 @@ export function voiceRoomItems(): MenuItems {
       : { label: 'Yayın aç', icon: Monitor, onSelect: () => openDialog({ type: 'shareScreen' }) },
     { label: 'Müzik aç', icon: Music, onSelect: openMusic },
     {
-      label: 'Ses düzeyleri',
+      label: 'Ses yöneticisi',
       icon: SlidersHorizontal,
       onSelect: () => openDialog({ type: 'volumes' }),
     },

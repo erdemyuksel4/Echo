@@ -2,6 +2,12 @@
   {
     "version": "next",
     "notes": [
+      "Ses yöneticisi: Echo'nun her sesini ve odadaki herkesi ayrı ayrı kısıp açabilirsin.",
+      "Art arda yazılan mesajlar tek kutuda birleşir.",
+      "Widget, odaya biri girip çıkınca yerinden oynamaz.",
+      "Mesajlarda tarih de yazar. Yukarı çıktıkça eski mesajlar 100'er gelir.",
+      "Grup fotoğrafı hareketli GIF olabilir.",
+      "Ayrılan pencereler takılmadan sürüklenir.",
       "Kendi giriş ve çıkış sesinin düzeyini ayarlayabilirsin, herkes o düzeyde duyar.",
       "Giriş ve çıkış sesleri artık kulak ağrıtmaz, konuşma sesine yakın çalar.",
       "GIF araması artık Echo'nun kendi sunucusu üzerinden çalışır."

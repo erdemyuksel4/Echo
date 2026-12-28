@@ -27,6 +27,8 @@ import { SERVER_HTTP_URL } from '../config';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { openMenu } from '../stores/useMenuStore';
+import type { MessageJoins } from '../services/messageGroups';
+import { formatClock, formatFullDate, formatMessageTime } from '../services/messageDates';
 
 function formatRelativeTime(timestamp: number): string {
   const diffMs = serverNow() - timestamp;
@@ -173,6 +175,7 @@ interface Props {
   currentUserRole?: 'owner' | 'admin' | 'member';
   onOpenThread?: (message: Message) => void;
   isInThreadPanel?: boolean;
+  joins?: MessageJoins;
 }
 
 export const ChatMessageItem: React.FC<Props> = ({
@@ -181,6 +184,7 @@ export const ChatMessageItem: React.FC<Props> = ({
   currentUserRole = 'member',
   onOpenThread,
   isInThreadPanel = false,
+  joins,
 }) => {
   const { identity } = useAuthStore();
   const { setReplyingTo } = useChatStore();
@@ -215,10 +219,8 @@ export const ChatMessageItem: React.FC<Props> = ({
     setIsEditing(true);
   };
 
-  const formatTime = (timestamp: number) => {
-    const d = new Date(timestamp);
-    return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-  };
+  const sentAt = formatMessageTime(message.createdAt, serverNow());
+  const sentAtFull = formatFullDate(message.createdAt);
 
   const handleSaveEdit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -267,7 +269,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-baseline gap-2">
             <span className="text-xs font-semibold text-fg-faint">{message.authorName}</span>
-            <span className="text-[11px] text-fg-faint">{formatTime(message.createdAt)}</span>
+            <span className="text-[11px] text-fg-faint">{sentAt}</span>
           </div>
           <p className="mt-0.5 text-xs text-fg-faint italic">[Bu mesaj silindi]</p>
         </div>
@@ -286,12 +288,17 @@ export const ChatMessageItem: React.FC<Props> = ({
         <div className="flex-1 font-medium leading-relaxed text-fg">
           <RichText text={message.content.replace(/^🎉\s*/u, '')} />
         </div>
-        <span className="text-[11px] text-fg-soft">{formatTime(message.createdAt)}</span>
+        <span className="text-[11px] text-fg-soft">{sentAt}</span>
       </div>
     );
   }
 
   const isAddressed = isMentioned(text, identity?.displayName);
+  const editedTag = (
+    <span className="text-[11px] text-fg-faint italic select-none" title="Düzenlendi">
+      (düzenlendi)
+    </span>
+  );
 
   return (
     <div
@@ -314,7 +321,10 @@ export const ChatMessageItem: React.FC<Props> = ({
           }),
         );
       }}
-      className={`group relative flex items-start gap-3 rounded-2xl px-3.5 py-3 transition-colors ${
+      data-joined={joins?.toPrevious || undefined}
+      className={`group relative flex items-start gap-3 rounded-2xl px-3.5 transition-colors ${
+        joins?.toPrevious ? '!mt-0 rounded-t-none pt-0.5' : 'pt-3'
+      } ${joins?.toNext ? 'rounded-b-none pb-0.5' : 'pb-3'} ${
         isAddressed ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi' : 'bg-card'
       }`}
     >
@@ -389,20 +399,26 @@ export const ChatMessageItem: React.FC<Props> = ({
         )}
       </div>
 
-      {/* Author Avatar */}
-      <div
-        onClick={(e) => openProfile(e, author)}
-        onContextMenu={handleOpenUserMenu}
-        className="cursor-pointer transition-opacity hover:opacity-90"
-      >
-        <Avatar
-          id={message.authorId}
-          name={message.authorName}
-          color={avatarColor}
-          size={38}
-          isBot={message.authorId.startsWith('bot-')}
-        />
-      </div>
+      {/* Author Avatar, or the time where it would be */}
+      {joins?.toPrevious ? (
+        <span className="w-[38px] shrink-0 select-none pt-1 text-center text-[10px] text-fg-faint opacity-0 group-hover:opacity-100">
+          {formatClock(message.createdAt)}
+        </span>
+      ) : (
+        <div
+          onClick={(e) => openProfile(e, author)}
+          onContextMenu={handleOpenUserMenu}
+          className="cursor-pointer transition-opacity hover:opacity-90"
+        >
+          <Avatar
+            id={message.authorId}
+            name={message.authorName}
+            color={avatarColor}
+            size={38}
+            isBot={message.authorId.startsWith('bot-')}
+          />
+        </div>
+      )}
 
       {/* Message Body */}
       <div className="flex-1 min-w-0">
@@ -418,28 +434,26 @@ export const ChatMessageItem: React.FC<Props> = ({
         )}
 
         {/* Header (Author, Time, Edited tag) */}
-        <div className="flex items-baseline gap-2">
-          <span
-            onClick={(e) => openProfile(e, author)}
-            onContextMenu={handleOpenUserMenu}
-            className="cursor-pointer select-none text-sm font-semibold text-white hover:underline"
-          >
-            {message.authorName}
-          </span>
-          {message.authorId.startsWith('bot-') && (
-            <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm shadow-accent/50 select-none">
-              BOT
+        {!joins?.toPrevious && (
+          <div className="flex items-baseline gap-2">
+            <span
+              onClick={(e) => openProfile(e, author)}
+              onContextMenu={handleOpenUserMenu}
+              className="cursor-pointer select-none text-sm font-semibold text-white hover:underline"
+            >
+              {message.authorName}
             </span>
-          )}
-          <span className="text-[11px] text-fg-faint select-none">
-            {formatTime(message.createdAt)}
-          </span>
-          {message.editedAt && (
-            <span className="text-[11px] text-fg-faint italic select-none" title="Düzenlendi">
-              (düzenlendi)
+            {message.authorId.startsWith('bot-') && (
+              <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm shadow-accent/50 select-none">
+                BOT
+              </span>
+            )}
+            <span className="text-[11px] text-fg-faint select-none" title={sentAtFull}>
+              {sentAt}
             </span>
-          )}
-        </div>
+            {message.editedAt && editedTag}
+          </div>
+        )}
 
         {/* Content or Edit Form */}
         {isEditing ? (
@@ -483,6 +497,7 @@ export const ChatMessageItem: React.FC<Props> = ({
                 <RichText text={text} />
               </div>
             )}
+            {joins?.toPrevious && message.editedAt && editedTag}
 
             {/* Media Link Embeds (GIPHY / Tenor / Images) */}
             {mediaEmbeds.length > 0 && (

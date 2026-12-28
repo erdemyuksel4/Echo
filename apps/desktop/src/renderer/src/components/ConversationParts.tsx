@@ -1,5 +1,17 @@
 import React from 'react';
 import { MAX_MESSAGE_LENGTH } from '@echo/shared';
+import { formatDay } from '../services/messageDates';
+import { serverNow } from '../services/serverClock';
+
+export const DayLine: React.FC<{ time: number }> = ({ time }) => (
+  <div role="separator" className="flex items-center gap-3 py-1" data-day>
+    <span className="h-px flex-1 bg-line" />
+    <span className="select-none text-[11px] font-semibold text-fg-mute">
+      {formatDay(time, serverNow())}
+    </span>
+    <span className="h-px flex-1 bg-line" />
+  </div>
+);
 
 export const NewMessagesLine: React.FC = () => (
   <div role="separator" className="flex items-center gap-2 py-1" data-new-messages>

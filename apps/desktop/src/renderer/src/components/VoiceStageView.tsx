@@ -289,8 +289,8 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
           <button
             type="button"
             className="icon-button"
-            title="Ses düzeyleri"
-            aria-label="Ses düzeyleri"
+            title="Ses yöneticisi"
+            aria-label="Ses yöneticisi"
             onClick={() => openDialog({ type: 'volumes' })}
           >
             <SlidersHorizontal className="h-[18px] w-[18px]" />

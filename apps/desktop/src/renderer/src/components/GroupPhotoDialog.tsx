@@ -84,7 +84,7 @@ export const GroupPhotoDialog: React.FC<Props> = ({ groupId, groupName, onClose 
             className="pill-quiet"
             onClick={() => inputRef.current?.click()}
           >
-            Görsel seç
+            Görsel veya GIF seç
           </button>
           {image && (
             <button type="button" className="pill-quiet" onClick={() => setImage('')}>

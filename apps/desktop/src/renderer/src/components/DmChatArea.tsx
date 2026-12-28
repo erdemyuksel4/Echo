@@ -10,8 +10,17 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
-import { isTooLong, LengthCounter, NewMessagesLine, OlderMessages } from './ConversationParts';
+import {
+  DayLine,
+  isTooLong,
+  LengthCounter,
+  NewMessagesLine,
+  OlderMessages,
+} from './ConversationParts';
+import { formatMessageTime, startsNewDay } from '../services/messageDates';
+import { serverNow } from '../services/serverClock';
 import { PendingMessages } from './PendingMessages';
+import { messageJoins } from '../services/messageGroups';
 import { RichText } from './RichText';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { PanelDockStrip } from './panels/PanelDockStrip';
@@ -134,19 +143,29 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
               </p>
             </div>
           ) : (
-            timeline.visibleMessages.map((msg) => {
+            timeline.visibleMessages.map((msg, index) => {
+              const joins = messageJoins(
+                timeline.visibleMessages,
+                index,
+                timeline.newMessagesFromId,
+              );
               const isMe = msg.fromUserId === identity?.userId;
-              const timeStr = new Date(msg.createdAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              });
+              const timeStr = formatMessageTime(msg.createdAt, serverNow());
 
               return (
                 <React.Fragment key={msg.id}>
+                  {startsNewDay(msg.createdAt, timeline.visibleMessages[index - 1]?.createdAt) && (
+                    <DayLine time={msg.createdAt} />
+                  )}
                   {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
-                  <div className={`flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
+                  <div
+                    data-joined={joins.toPrevious || undefined}
+                    className={`flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'} ${
+                      joins.toPrevious ? '!mt-1' : ''
+                    }`}
+                  >
                     <div
-                      className="h-fit cursor-pointer"
+                      className={joins.toPrevious ? 'invisible h-0' : 'h-fit cursor-pointer'}
                       onClick={(e) =>
                         openProfile(e, {
                           userId: msg.fromUserId,
@@ -164,14 +183,16 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                     </div>
 
                     <div className={`max-w-[75%] ${isMe ? 'items-end' : 'items-start'}`}>
-                      <div
-                        className={`flex items-center gap-2 mb-1 ${isMe ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <span className="font-semibold text-xs text-white">
-                          {isMe ? 'Sen' : msg.fromName}
-                        </span>
-                        <span className="text-[11px] text-fg-faint">{timeStr}</span>
-                      </div>
+                      {!joins.toPrevious && (
+                        <div
+                          className={`flex items-center gap-2 mb-1 ${isMe ? 'justify-end' : 'justify-start'}`}
+                        >
+                          <span className="font-semibold text-xs text-white">
+                            {isMe ? 'Sen' : msg.fromName}
+                          </span>
+                          <span className="text-[11px] text-fg-faint">{timeStr}</span>
+                        </div>
+                      )}
 
                       <div
                         onContextMenu={(e) =>
@@ -181,7 +202,10 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                             directMessageTextItems(e.target as Element, peer.peerId, msg.content),
                           )
                         }
-                        className={`select-text break-words rounded-2xl px-4 py-2.5 text-sm text-fg ${
+                        title={joins.toPrevious ? timeStr : undefined}
+                        className={`w-fit select-text break-words rounded-2xl px-4 py-2.5 text-sm text-fg ${
+                          isMe ? 'ml-auto' : ''
+                        } ${
                           isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'
                         }`}
                       >

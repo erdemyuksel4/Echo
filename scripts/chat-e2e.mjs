@@ -4,9 +4,10 @@
 //   pnpm test:chat                           (builds, then runs every scenario)
 //   node scripts/chat-e2e.mjs messages       (one scenario, no build)
 //
+// ECHO_E2E_GIF is a moving GIF for the gifphoto scenario.
 // ECHO_E2E_SERVER picks another local server than http://localhost:8787.
 /* global window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { check, runScenarios, sleep } from './e2e-client.mjs';
 
 // Helpers inside the page. They only use what a person could see and click.
@@ -170,6 +171,129 @@ const scenarios = {
     await openMenu(a, 'yanıtım');
     await choose(a, 'Mesajı sil');
     check('delete: B sees that it is gone', await sees(b, '[Bu mesaj silindi]'));
+  },
+
+  // Merged messages, dates and history in steps. Old messages cannot be sent, so the page gets
+  // made up history on its own connection, in the pages it asks for.
+  async timeline(a, b) {
+    await inOneGroup(a, b);
+    for (const text of ['ilk satır', 'ikinci satır', 'üçüncü satır']) await say(a, text);
+    await sees(b, 'üçüncü satır');
+    await say(b, 'araya giren');
+    await sees(a, 'araya giren');
+    const joined = `document.querySelectorAll('[data-joined]').length`;
+    check('timeline: messages in a row are merged', (await b.eval(joined)) === 2);
+    check('timeline: the day is named', await sees(b, 'Bugün'));
+    await savePage(a);
+
+    const total = 330;
+    await a.eval(`(() => {
+      const sent = __sent.map((m) => JSON.parse(m)).find((m) => m.t === 'msg.send');
+      const { channelId } = sent.d;
+      const day = 86400000;
+      const history = Array.from({ length: ${total} }, (_, i) => ({
+        id: '0' + String(i).padStart(6, '0'), channelId, authorId: 'u' + (i % 3), authorName: 'Eski ' + (i % 3),
+        content: 'eski ' + i, attachments: [], replyTo: null, editedAt: null, deleted: false, reactions: {},
+        createdAt: Date.now() - (i < 280 ? 6 * day - i * 1000 : day - i * 1000),
+      }));
+      const socket = __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1);
+      const answer = (before, limit) => {
+        const end = before ? history.findIndex((m) => m.id === before) : history.length;
+        const start = Math.max(0, end - limit);
+        const d = { channelId, messages: history.slice(start, end), hasMore: start > 0 };
+        socket.onmessage({ data: JSON.stringify({ v: 1, t: 'history.data', d }) });
+      };
+      window.__asked = [];
+      const send = socket.send.bind(socket);
+      socket.send = (data) => {
+        const { t, d } = JSON.parse(data);
+        if (t !== 'history.fetch') return send(data);
+        __asked.push(d.limit);
+        setTimeout(() => answer(d.before, d.limit), 50);
+      };
+      answer(undefined, 100);
+    })()`);
+    await sleep(500);
+    const shown = () => a.eval(`(document.body.innerText.match(/^eski \\d+$/gm) ?? []).length`);
+    check('timeline: opens with two days', (await shown()) === 50, `${await shown()}`);
+    const counts = [];
+    for (let step = 0; step < 4; step++) {
+      const older = `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Daha eski mesajları göster')`;
+      await a.eval(`${older}?.click()`);
+      await sleep(700);
+      counts.push(await shown());
+    }
+    check('timeline: older ones come in steps', counts.at(-1) === total, counts.join());
+    const steps = counts.map((count, i) => count - (counts[i - 1] ?? 50));
+    check('timeline: never more than 100 at once', Math.max(...steps) <= 100, steps.join());
+    const asked = await a.eval('__asked');
+    check(
+      'timeline: asks for 100',
+      asked.length > 0 && asked.every((n) => n === 100),
+      asked.join(),
+    );
+    check(
+      'timeline: a line for each day',
+      (await a.eval(`document.querySelectorAll('[data-day]').length`)) >= 3,
+    );
+  },
+
+  // A GIF as group photo moves for the owner and arrives moving at the other member.
+  async gifphoto(a, b) {
+    if (!process.env.ECHO_E2E_GIF) return console.log('SKIP gifphoto: set ECHO_E2E_GIF to a GIF');
+    await inOneGroup(a, b);
+    const gif = readFileSync(process.env.ECHO_E2E_GIF).toString('base64');
+    await a.eval('window.echoApi.overlay.open()');
+    await a.eval(`(() => {
+      const el = document.querySelector('button.h-12.ring-white');
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+    })()`);
+    await choose(a, 'Fotoğrafı değiştir');
+    await a.until(`!!document.querySelector('[aria-label="Grup fotoğrafı"] input')`, 'dialog');
+    await a.eval(`(async () => {
+      const bytes = Uint8Array.from(atob(${q(gif)}), (c) => c.charCodeAt(0));
+      const files = new DataTransfer();
+      files.items.add(new File([bytes], 'x.gif', { type: 'image/gif' }));
+      const input = document.querySelector('[aria-label="Grup fotoğrafı"] input');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const started = Date.now();
+    await a.until(
+      `!__button('Kaydet').disabled || !!document.querySelector('[role=dialog] [role=alert]')`,
+      'picture',
+      20000,
+    );
+    check('gifphoto: ready quickly', Date.now() - started < 5000, `${Date.now() - started} ms`);
+    await choose(a, 'Kaydet');
+    const picture = `[...document.querySelectorAll('img')].find((i) => i.src.startsWith('data:image/webp'))`;
+    await b.until(`!!${picture}`, 'picture at B');
+    const info = await b.eval(`(async () => {
+      const img = ${picture};
+      await img.decode();
+      const data = await (await fetch(img.src)).arrayBuffer();
+      const decoder = new ImageDecoder({ data, type: 'image/webp' });
+      await Promise.all([decoder.tracks.ready, decoder.completed]);
+      const { frameCount, repetitionCount } = decoder.tracks.selectedTrack;
+      const colours = [];
+      let length = 0;
+      for (let frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+        const { image } = await decoder.decode({ frameIndex });
+        length += image.duration / 1000;
+        const canvas = new OffscreenCanvas(1, 1).getContext('2d');
+        canvas.drawImage(image, 0, 0, 1, 1);
+        colours.push([...canvas.getImageData(0, 0, 1, 1).data].join('/'));
+      }
+      return { frameCount, forever: repetitionCount === Infinity, width: img.naturalWidth, bytes: data.byteLength, length, colours: new Set(colours).size };
+    })()`);
+    check(
+      'gifphoto: moves at B',
+      info.frameCount > 10 && info.colours > 5 && info.forever,
+      JSON.stringify(info),
+    );
+    check('gifphoto: small enough', info.bytes <= 65536);
+    await b.eval('window.echoApi.overlay.open()');
+    await savePage(b);
   },
 
   // Whatever is written without a connection arrives once, in order, when it is back.

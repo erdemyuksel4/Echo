@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { firstUnreadId, recentMessages, type TimelineMessage } from '@echo/shared';
+import {
+  firstUnreadId,
+  HISTORY_PAGE_SIZE,
+  visibleHistory,
+  type TimelineMessage,
+} from '@echo/shared';
 import { getLastSeen, markSeen } from '../services/lastSeen';
 import { serverNow } from '../services/serverClock';
 import { useOverlayStore } from '../stores/useOverlayStore';
@@ -59,7 +64,7 @@ export function useConversationTimeline<T extends TimelineMessage>({
     isLineSet: false,
     startVersion: 0,
     openedAt: 0,
-    showsOlder: false,
+    olderCount: 0,
   });
   if (visit.key !== visitKey) {
     const isSameConversation = visit.conversationId === conversationId;
@@ -72,7 +77,7 @@ export function useConversationTimeline<T extends TimelineMessage>({
       // Messages kept arriving for the open conversation, so there is no answer to wait for
       startVersion: isSameConversation && historyVersion > 0 ? -1 : historyVersion,
       openedAt: serverNow(),
-      showsOlder: false,
+      olderCount: 0,
     });
   }
 
@@ -86,8 +91,8 @@ export function useConversationTimeline<T extends TimelineMessage>({
   const hasAnswered = lineIndex >= 0 && messages.slice(lineIndex).some(isOwn);
 
   const visibleMessages = useMemo(
-    () => (visit.showsOlder ? messages : recentMessages(messages, visit.openedAt)),
-    [messages, visit.showsOlder, visit.openedAt],
+    () => visibleHistory(messages, visit.openedAt, visit.olderCount),
+    [messages, visit.openedAt, visit.olderCount],
   );
 
   const scrollToBottom = useCallback(() => {
@@ -155,7 +160,7 @@ export function useConversationTimeline<T extends TimelineMessage>({
     const list = listRef.current;
     distanceFromEndRef.current = list ? list.scrollHeight - list.scrollTop : null;
     isAtBottomRef.current = false;
-    setVisit((current) => ({ ...current, showsOlder: true }));
+    setVisit((current) => ({ ...current, olderCount: current.olderCount + HISTORY_PAGE_SIZE }));
     if (hiddenCount === 0 && oldestId) {
       setIsLoadingOlder(true);
       fetchOlder(oldestId);

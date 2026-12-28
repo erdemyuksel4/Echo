@@ -1819,7 +1819,7 @@ class WebRTCVoiceService {
     const isPlayingSound = Object.values(store.channelParticipants).some((list) =>
       list.some((p) => p.userId === peerId && p.playingSound),
     );
-    const soundLevel = isPlayingSound ? useSoundLevelStore.getState().joinLeave : 1;
+    const soundLevel = isPlayingSound ? useSoundLevelStore.getState().personal : 1;
 
     const targetGain =
       isDeafened || isPeerMuted

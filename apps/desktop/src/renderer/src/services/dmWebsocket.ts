@@ -1,4 +1,4 @@
-import { WsClientEvents, WsServerEvents } from '@echo/shared';
+import { HISTORY_PAGE_SIZE, WsClientEvents, WsServerEvents } from '@echo/shared';
 import type { WsEnvelope, DmDeleteThreadPayload, DmMessage, DmThread } from '@echo/shared';
 import { forgetConversation } from './forgetConversation';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -218,13 +218,13 @@ class DmWebSocketService {
     for (const peerId of peerIds) if (peerId) this.fetchHistory(peerId);
   }
 
-  fetchHistory(peerId: string, before?: string, limit = 50): void {
+  fetchHistory(peerId: string, before?: string): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
 
     this.send(WsClientEvents.DM_HISTORY_FETCH, {
       peerId,
       before,
-      limit,
+      limit: HISTORY_PAGE_SIZE,
     });
   }
 

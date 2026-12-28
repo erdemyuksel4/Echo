@@ -6,9 +6,22 @@ export interface TimelineMessage {
   createdAt: number;
 }
 
+/** How many older messages each step further up adds; also the most the server sends at once. */
+export const HISTORY_PAGE_SIZE = 100;
+
 export function recentMessages<T extends TimelineMessage>(messages: T[], now: number): T[] {
   const oldest = now - RECENT_HISTORY_MS;
   return messages.filter((m) => m.createdAt >= oldest);
+}
+
+/** The recent messages and the newest `olderCount` of those before them. */
+export function visibleHistory<T extends TimelineMessage>(
+  messages: T[],
+  now: number,
+  olderCount: number,
+): T[] {
+  const recentCount = recentMessages(messages, now).length;
+  return messages.slice(Math.max(0, messages.length - recentCount - olderCount));
 }
 
 /**

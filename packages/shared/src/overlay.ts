@@ -20,6 +20,8 @@ export type Rect = z.infer<typeof RectSchema>;
 
 export const DEFAULT_OVERLAY_HOTKEY = 'Alt+E';
 export const OVERLAY_WIDGET_MARGIN = 12;
+/** Height of the widget with three people, whose middle is the saved position. */
+const TYPICAL_WIDGET_HEIGHT = 128;
 export const OVERLAY_WIDGET_MAX_WIDTH = 360;
 export const OVERLAY_WIDGET_MAX_HEIGHT = 900;
 
@@ -201,6 +203,10 @@ export interface OverlayState {
 }
 
 /** Places the widget on a screen, always fully inside it. */
+/**
+ * The first row stays where it was put and the widget grows downwards, however many people and
+ * messages it shows. Only at the bottom of the screen does it have to move up.
+ */
 export function computeWidgetBounds(
   placement: OverlayPlacement,
   size: OverlayWidgetSize,
@@ -212,7 +218,7 @@ export function computeWidgetBounds(
   const marginY = Math.min(OVERLAY_WIDGET_MARGIN, (area.height - height) / 2);
   const x = placement.edge === 'left' ? marginX : area.width - width - marginX;
   const y = Math.min(
-    Math.max(placement.y * area.height - height / 2, marginY),
+    Math.max(placement.y * area.height - TYPICAL_WIDGET_HEIGHT / 2, marginY),
     area.height - height - marginY,
   );
   return { x: Math.round(area.x + x), y: Math.round(area.y + y), width, height };
@@ -220,11 +226,11 @@ export function computeWidgetBounds(
 
 /** Snaps a dropped widget to the nearest side edge. */
 export function placementFromDrop(
-  centre: { x: number; y: number },
+  dropped: { x: number; y: number; width: number },
   area: { width: number; height: number },
 ): OverlayPlacement {
   return {
-    edge: centre.x < area.width / 2 ? 'left' : 'right',
-    y: Math.min(1, Math.max(0, centre.y / area.height)),
+    edge: dropped.x + dropped.width / 2 < area.width / 2 ? 'left' : 'right',
+    y: Math.min(1, Math.max(0, (dropped.y + TYPICAL_WIDGET_HEIGHT / 2) / area.height)),
   };
 }

@@ -8,6 +8,7 @@ import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
 import { isTooLong, LengthCounter } from './ConversationParts';
 import { PendingMessages } from './PendingMessages';
+import { messageJoins } from '../services/messageGroups';
 
 interface ThreadPanelProps {
   channelId: string;
@@ -129,13 +130,14 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
             </p>
           </div>
         ) : (
-          messages.map((msg) => (
+          messages.map((msg, index) => (
             <ChatMessageItem
               key={msg.id}
               message={msg}
               channelId={channelId}
               currentUserRole={currentUserRole}
               isInThreadPanel={true}
+              joins={messageJoins(messages, index)}
             />
           ))
         )}

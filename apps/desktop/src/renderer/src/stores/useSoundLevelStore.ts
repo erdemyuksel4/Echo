@@ -1,34 +1,68 @@
 import { create } from 'zustand';
 
-/** Loudness of the app's own sounds, 0 to 2, remembered on this device. */
-export interface SoundLevels {
-  notifications: number;
-  /** Join and leave sounds, both the default ones and those of other people. */
-  joinLeave: number;
-}
+/** Every kind of sound that Echo makes itself, each with its own loudness. */
+export const SOUND_CATEGORIES = [
+  { id: 'alerts', label: 'Mesaj bildirimi' },
+  { id: 'messages', label: 'Açık sohbette mesaj' },
+  { id: 'voice', label: 'Odaya giriş ve çıkış' },
+  { id: 'personal', label: 'Kişisel giriş ve çıkış' },
+  { id: 'streams', label: 'Yayın ve kamera' },
+  { id: 'music', label: 'Müzik botu geldi, gitti' },
+  { id: 'ownMic', label: 'Kendi mikrofonun' },
+] as const;
+
+export type SoundCategory = (typeof SOUND_CATEGORIES)[number]['id'];
+
+/** 0 is off and 2 is twice as loud, remembered on this device. */
+export type SoundLevels = Record<SoundCategory, number>;
 
 const STORAGE_KEY = 'echo_sound_levels';
 const MAX_LEVEL = 2;
+/** Until 0.1.83 there were two levels, and a list of the kinds that were switched off. */
+const OLD_DISABLED_KEY = 'echo_sound_disabled_categories';
+const OLD_LEVEL: Record<SoundCategory, 'notifications' | 'joinLeave'> = {
+  alerts: 'notifications',
+  messages: 'notifications',
+  voice: 'joinLeave',
+  personal: 'joinLeave',
+  streams: 'notifications',
+  music: 'notifications',
+  ownMic: 'notifications',
+};
 
 const toLevel = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(MAX_LEVEL, Math.max(0, value)) : 1;
 
+export function readSoundLevels(stored: string | null, oldDisabled: string | null): SoundLevels {
+  let saved: Record<string, unknown> = {};
+  try {
+    saved = (JSON.parse(stored ?? '{}') ?? {}) as Record<string, unknown>;
+  } catch {
+    // Unreadable levels are replaced by the normal ones
+  }
+  const disabled = new Set((oldDisabled ?? '').split(','));
+  const level = (id: SoundCategory): number => {
+    if (id in saved) return toLevel(saved[id]);
+    if (disabled.has(id === 'alerts' ? 'messages' : id)) return 0;
+    return toLevel(saved[OLD_LEVEL[id]]);
+  };
+  return Object.fromEntries(SOUND_CATEGORIES.map(({ id }) => [id, level(id)])) as SoundLevels;
+}
+
 function load(): SoundLevels {
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    const levels = (stored ?? {}) as Partial<Record<keyof SoundLevels, unknown>>;
-    return {
-      notifications: toLevel(levels.notifications),
-      joinLeave: toLevel(levels.joinLeave),
-    };
+    return readSoundLevels(
+      localStorage.getItem(STORAGE_KEY),
+      localStorage.getItem(OLD_DISABLED_KEY),
+    );
   } catch {
-    return { notifications: 1, joinLeave: 1 };
+    return readSoundLevels(null, null);
   }
 }
 
 export const useSoundLevelStore = create<SoundLevels>(load);
 
-export function setSoundLevel(kind: keyof SoundLevels, level: number): void {
+export function setSoundLevel(kind: SoundCategory, level: number): void {
   useSoundLevelStore.setState({ [kind]: toLevel(level) });
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(useSoundLevelStore.getState()));

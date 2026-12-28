@@ -174,7 +174,24 @@ describe('overlay placement', () => {
   });
 
   it('snaps a drop to the nearest edge', () => {
-    expect(placementFromDrop({ x: 1500, y: 540 }, area)).toEqual({ edge: 'right', y: 0.5 });
-    expect(placementFromDrop({ x: 10, y: -50 }, area)).toEqual({ edge: 'left', y: 0 });
+    expect(placementFromDrop({ x: 1500, y: 476, width: 200 }, area)).toEqual({
+      edge: 'right',
+      y: 0.5,
+    });
+    expect(placementFromDrop({ x: 10, y: -90, width: 200 }, area)).toEqual({ edge: 'left', y: 0 });
+  });
+
+  it('keeps its first row in place, however much it shows', () => {
+    const top = (height: number): number =>
+      computeWidgetBounds({ edge: 'left', y: 0.5 }, { width: 200, height }, area).y;
+    expect([44, 128, 380].map(top)).toEqual([476, 476, 476]);
+    expect(top(700)).toBe(1080 - 700 - 12);
+  });
+
+  it('stays exactly where it was dropped', () => {
+    for (const height of [44, 380]) {
+      const placement = placementFromDrop({ x: 12, y: 300, width: 200 }, area);
+      expect(computeWidgetBounds(placement, { width: 200, height }, area).y).toBe(300);
+    }
   });
 });

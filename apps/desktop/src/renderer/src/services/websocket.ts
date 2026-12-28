@@ -16,6 +16,7 @@ import {
   type MusicAction,
   type GroupPhoto,
   type ServerMemberUpdatedPayload,
+  HISTORY_PAGE_SIZE,
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -798,7 +799,7 @@ class EchoWebSocketService {
     this.sendToChannel(channelId, WsClientEvents.HISTORY_FETCH, {
       channelId,
       before,
-      limit: before ? 50 : 100,
+      limit: HISTORY_PAGE_SIZE,
     });
   }
 

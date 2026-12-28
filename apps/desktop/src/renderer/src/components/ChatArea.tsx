@@ -12,10 +12,18 @@ import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
 import { PanelDockStrip } from './panels/PanelDockStrip';
-import { isTooLong, LengthCounter, NewMessagesLine, OlderMessages } from './ConversationParts';
+import {
+  DayLine,
+  isTooLong,
+  LengthCounter,
+  NewMessagesLine,
+  OlderMessages,
+} from './ConversationParts';
+import { startsNewDay } from '../services/messageDates';
 import { PendingMessages } from './PendingMessages';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
+import { messageJoins } from '../services/messageGroups';
 import { GiphyPicker } from './GiphyPicker';
 import { uploadImageAttachment } from '../services/imageCompression';
 import { p2pFileTransferService } from '../services/p2pFileTransfer';
@@ -432,15 +440,24 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 </p>
               </div>
             ) : (
-              timeline.visibleMessages.map((msg) => {
+              timeline.visibleMessages.map((msg, index) => {
                 return (
                   <React.Fragment key={msg.id}>
+                    {startsNewDay(
+                      msg.createdAt,
+                      timeline.visibleMessages[index - 1]?.createdAt,
+                    ) && <DayLine time={msg.createdAt} />}
                     {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
                     <ChatMessageItem
                       message={msg}
                       channelId={activeChannel.id}
                       currentUserRole={myMember?.role ?? 'member'}
                       onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
+                      joins={messageJoins(
+                        timeline.visibleMessages,
+                        index,
+                        timeline.newMessagesFromId,
+                      )}
                     />
                   </React.Fragment>
                 );

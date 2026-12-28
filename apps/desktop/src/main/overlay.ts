@@ -41,6 +41,8 @@ const POINTER_INTERVAL_MS = 30;
 const POINTER_REPEAT_TICKS = 10;
 const RENDER_TIMEOUT_MS = 250;
 const PARKED_DISTANCE = 100;
+/** Windows itself moves windows shortly after a screen was added, removed or resized. */
+const SCREEN_SETTLE_MS = 1000;
 
 /** What a watched key can do: an action, talking while held, or opening Echo. */
 type KeyId = ShortcutAction | 'talk' | 'open';
@@ -89,7 +91,13 @@ export class OverlayController {
       if (!this.areHotkeysSuspended) this.watchKeys();
     });
 
-    const reposition = (): void => this.applyBounds();
+    let settled: NodeJS.Timeout | undefined;
+    const reposition = (): void => {
+      this.applyBounds();
+      clearTimeout(settled);
+      settled = setTimeout(() => this.applyBounds(), SCREEN_SETTLE_MS);
+    };
+    screen.on('display-added', reposition);
     screen.on('display-removed', reposition);
     screen.on('display-metrics-changed', reposition);
 
