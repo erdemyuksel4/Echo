@@ -5,6 +5,10 @@ export const AuthPayloadSchema = z.object({
   pubkey: z.string().length(64), // 32 bytes hex
   ts: z.number().int().positive(),
   sig: z.string().length(128), // 64 bytes hex
+  /** Stays the same for one installation, so a new connection is known to replace the old one. */
+  deviceId: z.string().min(1).max(64).optional(),
+  /** The voice channel this device is in right now, when only the connection is new. */
+  voiceChannelId: z.string().min(1).max(64).optional(),
 });
 
 export type AuthPayload = z.infer<typeof AuthPayloadSchema>;

@@ -1247,3 +1247,11 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Denendi (yerel sunucu, 1-3 istemci): profil gönderme, sonradan katılana aktarma, güncelleme, gruptan çıkınca ve sohbet silince temizlik, çıkış sesi, tema, ses düzeyi listesi. Kısayol ve bas-konuş, Windows'a gönderilen F20-F23 tuşlarıyla paneller kapalıyken ölçüldü. Eski özelliklerin testleri ve 8 ses senaryosu geçti.
 - **Denenmedi:** gerçek oyun (LoL dahil), fiziksel klavye ve fare yan tuşu, virüs programı tepkisi, eski sürümle karışık kullanım.
 - Bilinen: Yalnızca özel mesajdan tanınan, ortak grubu kalmayan kişinin profili eldeki haliyle kalır, güncellenmez. Mobil uygulama profilleri göstermez.
+
+## Echo: Ses Odasında Hayalet Katılımcı (düzeltme)
+
+- **Sorun:** Echo ses odasındayken kapatılıp yeniden açılınca kişi, odaya girmeden orada görünüyordu. Sunucu uykudayken kapanan bağlantı odadan düşürülmüyor, kişi yeniden bağlanınca eski kayıt geçerli sayılıyordu. Yeniden açılan uygulama odaya bağlanmıyor ve mikrofonu açmıyordu.
+- **Çözüm:** Odadaki yer kişiye değil, odaya giren bağlantıya ait (`durable/voicePlaces.ts`). Uygulama her kuruluma rastgele bir ad verir (`services/deviceId.ts`); aynı cihaz yeniden bağlanınca eski bağlantının yeri ya devralınır (hâlâ odadaysa) ya silinir.
+- **Güvenlik:** Sunucu, grup olaylarını kimliği doğrulanmamış bağlantılara da yayınlıyordu; artık yalnızca doğrulanmış üyeler alır.
+- Denendi: `apps/server/test/live-voice.spec.ts` (açık bir yerel sunucu ister, yoksa atlanır), iki istemciyle kapatıp açma, 8 ses senaryosu.
+- **Denenmedi:** bilgisayarı gerçekten kapatıp açma. Eski sürümde ani kapanmadan sonra hayalet, sunucu eski bağlantının koptuğunu anlayana kadar kalabilir.

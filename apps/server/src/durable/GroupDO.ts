@@ -52,6 +52,7 @@ import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
 import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from './groupPhoto';
+import { findReplaced, isPlaceHeld } from './voicePlaces';
 import { loadMusicStates, pickMusicHost, routeVoiceSignal, saveMusicState } from './musicBot';
 
 interface WsSessionAttachment {
@@ -61,6 +62,9 @@ interface WsSessionAttachment {
   authenticated: boolean;
   lastMessageTime: number;
   messageCountWindow: number;
+  deviceId?: string;
+  /** Set while this connection holds a place in a voice channel. */
+  voiceChannelId?: string;
 }
 
 interface SqlChannelRow {
@@ -650,6 +654,7 @@ export class GroupDO extends DurableObject<Env> {
       this.sql.exec(`DELETE FROM members WHERE user_id = ?`, userId);
 
       // Leave any active voice channel
+      this.ensureVoiceRoomsLoaded();
       const currentChannelId = this.userVoiceChannel.get(userId);
       if (currentChannelId) {
         this.leaveVoiceRoom(userId, currentChannelId);
@@ -1026,7 +1031,7 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    const { userId, pubkey, ts, sig } = parseRes.data;
+    const { userId, pubkey, ts, sig, deviceId, voiceChannelId } = parseRes.data;
 
     // Time window check: ±60 seconds
     const now = Date.now();
@@ -1072,6 +1077,8 @@ export class GroupDO extends DurableObject<Env> {
     session.displayName = member.display_name;
     session.role = member.role;
     session.authenticated = true;
+    session.deviceId = deviceId;
+    this.takeOverVoicePlace(ws, session, voiceChannelId);
     ws.serializeAttachment(session);
 
     // Send auth.ok and initial snapshot
@@ -1084,6 +1091,56 @@ export class GroupDO extends DurableObject<Env> {
 
     // Broadcast presence changed to online
     this.broadcast(WsServerEvents.PRESENCE_CHANGED, { userId, status: 'online' });
+  }
+
+  /** Everybody's connection state, except that of one connection. */
+  private otherSessions(ws?: WebSocket): { socket: WebSocket; session: WsSessionAttachment }[] {
+    return this.ctx.getWebSockets().flatMap((socket) => {
+      const session = socket.deserializeAttachment() as WsSessionAttachment | null;
+      return socket !== ws && session ? [{ socket, session }] : [];
+    });
+  }
+
+  /**
+   * The previous connection of a device can look open long after the app or the computer was shut
+   * down. Its place in a voice channel moves here when the app is still in the channel, and is
+   * given up when it is not.
+   */
+  private takeOverVoicePlace(
+    ws: WebSocket,
+    session: WsSessionAttachment,
+    voiceChannelId: string | undefined,
+  ): void {
+    const others = this.otherSessions(ws);
+    const replaced = findReplaced(
+      others.map((o) => o.session),
+      session,
+    );
+    for (const old of replaced) {
+      const channelId = old.voiceChannelId;
+      if (!channelId) continue;
+      if (channelId === voiceChannelId) {
+        session.voiceChannelId = channelId;
+        const socket = others.find((o) => o.session === old)?.socket;
+        socket?.serializeAttachment({ ...old, voiceChannelId: undefined });
+      } else {
+        this.leaveVoiceRoom(old.userId, channelId);
+      }
+    }
+  }
+
+  /** Remembers which connection holds a person's place; null when they left the channel. */
+  private setVoiceHolder(userId: string, holder: WebSocket | null, channelId: string): void {
+    for (const { socket, session } of this.otherSessions()) {
+      if (session.userId !== userId) continue;
+      const isHolder = socket === holder;
+      if (isHolder || session.voiceChannelId === channelId) {
+        socket.serializeAttachment({
+          ...session,
+          voiceChannelId: isHolder ? channelId : undefined,
+        });
+      }
+    }
   }
 
   private ensureVoiceRoomsLoaded(): void {
@@ -1105,27 +1162,12 @@ export class GroupDO extends DurableObject<Env> {
         is_bot: number;
       }[];
 
-      // Sockets currently connected to this DO instance
-      const activeSockets = this.ctx.getWebSockets();
-      const connectedUserIds = new Set<string>();
-      for (const s of activeSockets) {
-        const att = s.deserializeAttachment() as WsSessionAttachment | null;
-        if (att?.authenticated && att.userId) {
-          connectedUserIds.add(att.userId);
-        }
-      }
+      const connections = this.otherSessions().map((o) => o.session);
+      const gone: typeof rows = [];
 
       for (const row of rows) {
         const isBot = Boolean(row.is_bot) || row.user_id.startsWith('bot-');
-        // If human user is not connected via WebSocket, remove stale participant from SQLite
-        if (!isBot && !connectedUserIds.has(row.user_id)) {
-          this.sql.exec(
-            `DELETE FROM voice_participants WHERE channel_id = ? AND user_id = ?`,
-            row.channel_id,
-            row.user_id,
-          );
-          continue;
-        }
+        if (!isBot && !isPlaceHeld(connections, row.user_id, row.channel_id)) gone.push(row);
 
         let room = this.voiceRooms.get(row.channel_id);
         if (!room) {
@@ -1145,6 +1187,9 @@ export class GroupDO extends DurableObject<Env> {
         room.set(row.user_id, participant);
         this.userVoiceChannel.set(row.user_id, row.channel_id);
       }
+
+      // Leaves like everybody else, so the others hear of it and a lonely music bot stops.
+      for (const row of gone) this.leaveVoiceRoom(row.user_id, row.channel_id);
     } catch (err) {
       console.warn('Failed to load voice rooms from SQLite:', err);
     }
@@ -1809,6 +1854,7 @@ export class GroupDO extends DurableObject<Env> {
 
     room.set(session.userId, participant);
     this.userVoiceChannel.set(session.userId, channelId);
+    this.setVoiceHolder(session.userId, ws, channelId);
 
     // Persist to SQLite
     this.sql.exec(
@@ -1921,6 +1967,7 @@ export class GroupDO extends DurableObject<Env> {
     if (this.userVoiceChannel.get(userId) === channelId) {
       this.userVoiceChannel.delete(userId);
     }
+    this.setVoiceHolder(userId, null, channelId);
 
     // Stop active screen share if this user was sharing
     const shares = this.screenShares.get(channelId);
@@ -2223,12 +2270,13 @@ export class GroupDO extends DurableObject<Env> {
           userId: session.userId,
           status: 'offline',
         });
+      }
 
-        // Also leave any voice room if currently connected
-        const currentChannelId = this.userVoiceChannel.get(session.userId);
-        if (currentChannelId) {
-          this.leaveVoiceRoom(session.userId, currentChannelId);
-        }
+      // The rooms may not be in memory: closing a connection can be what woke the server.
+      const { userId, voiceChannelId } = session;
+      const others = this.otherSessions(ws).map((o) => o.session);
+      if (voiceChannelId && !isPlaceHeld(others, userId, voiceChannelId)) {
+        this.leaveVoiceRoom(userId, voiceChannelId);
       }
     }
   }
@@ -2505,7 +2553,9 @@ export class GroupDO extends DurableObject<Env> {
     const payload = JSON.stringify({ v: 1, t: type, id, d: data });
     for (const ws of this.ctx.getWebSockets()) {
       const att = ws.deserializeAttachment() as WsSessionAttachment | null;
-      if (skipUserId && att?.userId === skipUserId) continue;
+      // Anybody can open a connection; only members who proved who they are may listen.
+      if (!att?.authenticated) continue;
+      if (skipUserId && att.userId === skipUserId) continue;
       try {
         ws.send(payload);
       } catch {

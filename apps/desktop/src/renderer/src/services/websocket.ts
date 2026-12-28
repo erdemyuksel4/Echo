@@ -35,6 +35,7 @@ import {
 import { SERVER_WS_URL } from '../config';
 import { webrtcService } from './webrtc';
 import { p2pFileTransferService } from './p2pFileTransfer';
+import { getDeviceId } from './deviceId';
 import { announceProfiles, handleProfileSignal, syncOwnName } from './profiles';
 import { screenShareTransport } from './screenShare/transport';
 import { botManager } from './bots/BotManager';
@@ -151,6 +152,8 @@ class EchoWebSocketService {
             pubkey: signed.pubkey,
             ts: timestamp,
             sig: signed.sig,
+            deviceId: getDeviceId(),
+            voiceChannelId: this.voiceChannelIn(groupId),
           },
         };
         socket.send(JSON.stringify(authPayload));
@@ -203,6 +206,13 @@ class EchoWebSocketService {
     };
 
     return managed;
+  }
+
+  /** The voice channel of this group we are really in, with a microphone and connections. */
+  private voiceChannelIn(groupId: string): string | undefined {
+    const { currentGroupId, currentChannelId } = useVoiceStore.getState();
+    const isHere = currentGroupId === groupId && webrtcService.isInChannel();
+    return (isHere && currentChannelId) || undefined;
   }
 
   private handleEvent(groupId: string, envelope: WsEnvelope): void {
