@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Attachment } from '@echo/shared';
+import type { Attachment, PollDraft } from '@echo/shared';
 
 /** A written message that the server has not confirmed yet. */
 export interface OutgoingMessage {
@@ -13,6 +13,7 @@ export interface OutgoingMessage {
   content: string;
   replyTo: string | null;
   attachments: Attachment[];
+  poll?: PollDraft;
   createdAt: number;
   status: 'sending' | 'failed';
   note?: string;

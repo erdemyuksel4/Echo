@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { parseMarkdownTokens, renderSafeHtml, sanitizeUrl, extractMediaUrls } from '../markdown';
+import {
+  extractMediaUrls,
+  hideSpoilers,
+  parseMarkdownTokens,
+  renderSafeHtml,
+  sanitizeUrl,
+  toggleSpoilerFile,
+} from '../markdown';
 
 describe('Markdown Sanitizer and Parser', () => {
   it('prevents XSS with raw script tags', () => {
@@ -124,5 +131,67 @@ describe('code blocks and underline', () => {
       { type: 'text', content: ' ' },
       { type: 'italic', content: 'yatık' },
     ]);
+  });
+});
+
+describe('formatting inside formatting', () => {
+  it('formats inside bold, spoilers and both at once', () => {
+    expect(renderSafeHtml('**a *b* c**')).toBe('<strong>a <em>b</em> c</strong>');
+    expect(renderSafeHtml('***ab***')).toBe('<strong><em>ab</em></strong>');
+    expect(renderSafeHtml('*a **b** c*')).toBe('<em>a <strong>b</strong> c</em>');
+    const [spoiler] = parseMarkdownTokens('||bak **şuna** @ada||');
+    expect(spoiler).toMatchObject({
+      type: 'spoiler',
+      children: [{ type: 'text' }, { type: 'bold' }, { type: 'text' }, { type: 'mention' }],
+    });
+  });
+
+  it('never lets HTML through, however deep', () => {
+    expect(renderSafeHtml('# ||**<img src=x>**||')).not.toContain('<img');
+    expect(renderSafeHtml('> [<b>](https://a.b)')).not.toContain('<b>');
+  });
+
+  it('stays quick with a long message made of marks', () => {
+    const start = performance.now();
+    for (const mark of ['*', '**a', '_', '__a', '||', '~~', '`', '```', '[', '# ', '*a**', '> *']) {
+      parseMarkdownTokens(mark.repeat(Math.ceil(4000 / mark.length)).slice(0, 4000));
+    }
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe('formats of a whole line', () => {
+  it('finds headings, small text, quotes and list entries at the start of a line only', () => {
+    const text = '# Büyük\nnormal # değil\n-# küçük\n> **alıntı**\n- madde';
+    expect(parseMarkdownTokens(text).map((t) => t.type)).toEqual([
+      'heading',
+      'text',
+      'small',
+      'quote',
+      'bullet',
+    ]);
+    expect(parseMarkdownTokens('#etiket -5 >_<').map((t) => t.type)).toEqual(['text']);
+  });
+
+  it('leaves code blocks alone', () => {
+    expect(parseMarkdownTokens('```\n# yorum\n- x\n```').map((t) => t.type)).toEqual(['codeblock']);
+  });
+});
+
+describe('spoilers', () => {
+  it('are hidden where they cannot be opened', () => {
+    expect(hideSpoilers('katil ||uşak|| imiş')).toBe('katil ▒▒▒▒ imiş');
+    expect(hideSpoilers('a || b')).toBe('a || b');
+  });
+
+  it('cover pictures that are linked inside', () => {
+    const [hidden, open] = extractMediaUrls('||https://a.b/x.gif|| https://a.b/y.gif');
+    expect(hidden).toMatchObject({ originalUrl: 'https://a.b/x.gif', isSpoiler: true });
+    expect(open?.isSpoiler).toBeUndefined();
+  });
+
+  it('mark a file through its name', () => {
+    expect(toggleSpoilerFile('a.png')).toBe('SPOILER_a.png');
+    expect(toggleSpoilerFile('SPOILER_a.png')).toBe('a.png');
   });
 });

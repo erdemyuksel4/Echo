@@ -25,6 +25,10 @@ import {
   ClientVoiceStatePayloadSchema,
   ClientFileSignalPayloadSchema,
   ClientMemberRenamePayloadSchema,
+  ClientPollEndPayloadSchema,
+  ClientPollVotePayloadSchema,
+  NameStyleSchema,
+  pollText,
   AttachmentUploadRequestSchema,
   ClientShareStartPayloadSchema,
   ClientShareStopPayloadSchema,
@@ -39,6 +43,7 @@ import {
   type ScreenShareState,
   type GroupSnapshot,
   type Channel,
+  type NameStyle,
   type GroupMember,
   type Attachment,
   MusicActionSchema,
@@ -96,6 +101,11 @@ interface SqlMemberRow {
   role: 'owner' | 'admin' | 'member';
   joined_at: number;
   banned: number;
+  name_style: string | null;
+}
+
+function parseNameStyle(stored: unknown): NameStyle | undefined {
+  return typeof stored === 'string' ? NameStyleSchema.parse(JSON.parse(stored)) : undefined;
 }
 
 export class GroupDO extends DurableObject<Env> {
@@ -106,6 +116,7 @@ export class GroupDO extends DurableObject<Env> {
   private readonly rates = new EventRates();
   private readonly photoLimiter = new EventLimiter(30, 60_000);
   private readonly renameLimiter = new EventLimiter(10, 60_000);
+  private readonly styleLimiter = new EventLimiter(20, 60_000);
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
   private readonly messages: MessageStore;
   /** An object starts for any address somebody makes up; only real groups may store anything. */
@@ -390,6 +401,12 @@ export class GroupDO extends DurableObject<Env> {
       console.error('[Discord Cleanup] Failed:', err);
     }
 
+    try {
+      this.sql.exec(`ALTER TABLE members ADD COLUMN name_style TEXT`);
+    } catch {
+      // Column already exists
+    }
+
     this.messages.prepare();
 
     try {
@@ -433,6 +450,7 @@ export class GroupDO extends DurableObject<Env> {
     const ninetyDaysAgo = Date.now() - 90 * 24 * 60 * 60 * 1000;
     this.sql.exec(`DELETE FROM messages WHERE created_at < ?`, ninetyDaysAgo);
     this.sql.exec(`DELETE FROM reactions WHERE message_id NOT IN (SELECT id FROM messages)`);
+    this.messages.polls.eraseOrphans();
     this.sql.exec(
       `DELETE FROM attachment_chunks WHERE attachment_id IN (SELECT id FROM attachments WHERE created_at < ?)`,
       ninetyDaysAgo,
@@ -825,6 +843,7 @@ export class GroupDO extends DurableObject<Env> {
       joinedAt: r.joined_at,
       banned: Boolean(r.banned),
       status: onlineUserIds.has(r.user_id) ? 'online' : 'offline',
+      nameStyle: parseNameStyle(r.name_style),
     }));
 
     const now = Date.now();
@@ -952,6 +971,15 @@ export class GroupDO extends DurableObject<Env> {
         break;
       case WsClientEvents.FILE_SIGNAL:
         this.handleFileSignal(session, envelope);
+        break;
+      case WsClientEvents.MEMBER_STYLE:
+        this.handleMemberStyle(session, envelope);
+        break;
+      case WsClientEvents.POLL_VOTE:
+        this.handlePollVote(ws, session, envelope);
+        break;
+      case WsClientEvents.POLL_END:
+        this.handlePollEnd(ws, session, envelope);
         break;
       case WsClientEvents.MEMBER_RENAME:
         this.handleMemberRename(ws, session, envelope);
@@ -1198,7 +1226,8 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    const { channelId, content, attachments } = parse.data;
+    const { channelId, attachments, poll } = parse.data;
+    const content = poll ? pollText(poll) : parse.data.content;
     const { id: clientId } = envelope;
     const chanRows = this.sql.exec(`SELECT id FROM channels WHERE id = ?`, channelId);
     if (!firstRow(chanRows)) {
@@ -1231,6 +1260,7 @@ export class GroupDO extends DurableObject<Env> {
       replyTo: parse.data.replyTo || null,
       threadId,
       createdAt: now,
+      poll,
     });
     this.broadcast(WsServerEvents.MSG_NEW, message, clientId);
 
@@ -1265,6 +1295,10 @@ export class GroupDO extends DurableObject<Env> {
     }
     if (msg.author_id !== session.userId) {
       this.sendError(ws, 'FORBIDDEN', 'Yalnızca kendi mesajınızı düzenleyebilirsiniz', envelope.id);
+      return;
+    }
+    if (this.messages.polls.of([messageId])[messageId]) {
+      this.sendError(ws, 'FORBIDDEN', 'Anketler düzenlenemez', envelope.id);
       return;
     }
 
@@ -1313,6 +1347,40 @@ export class GroupDO extends DurableObject<Env> {
         threadCount: this.messages.countReply(threadId, -1),
       });
     }
+  }
+
+  private handlePollVote(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
+    const parse = ClientPollVotePayloadSchema.safeParse(envelope.d);
+    if (!parse.success) {
+      this.sendError(ws, 'INVALID_PAYLOAD', 'Oy geçersiz');
+      return;
+    }
+    const { channelId, messageId, answers } = parse.data;
+    const isCounted =
+      this.messages.find(messageId, channelId) !== null &&
+      this.messages.polls.vote(messageId, session.userId, answers, Date.now());
+    if (isCounted) this.broadcastPoll(channelId, messageId);
+    else this.sendError(ws, 'POLL_CLOSED', 'Bu ankete oy verilemiyor');
+  }
+
+  private handlePollEnd(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
+    const parse = ClientPollEndPayloadSchema.safeParse(envelope.d);
+    if (!parse.success) {
+      this.sendError(ws, 'INVALID_PAYLOAD', 'Anket bulunamadı');
+      return;
+    }
+    const { channelId, messageId } = parse.data;
+    if (this.messages.find(messageId, channelId)?.author_id !== session.userId) {
+      this.sendError(ws, 'FORBIDDEN', 'Yalnızca kendi anketinizi bitirebilirsiniz');
+      return;
+    }
+    this.messages.polls.end(messageId, Date.now());
+    this.broadcastPoll(channelId, messageId);
+  }
+
+  private broadcastPoll(channelId: string, messageId: string): void {
+    const poll = this.messages.polls.of([messageId])[messageId];
+    if (poll) this.broadcast(WsServerEvents.POLL_UPDATED, { channelId, messageId, poll });
   }
 
   private handleReactAdd(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -1814,6 +1882,24 @@ export class GroupDO extends DurableObject<Env> {
       );
     }
     this.broadcast(WsServerEvents.MEMBER_UPDATED, { userId, displayName });
+  }
+
+  private handleMemberStyle(session: WsSessionAttachment, envelope: WsEnvelope): void {
+    const now = Date.now();
+    if (!this.styleLimiter.allows(session.userId, now)) return;
+    const parsed = NameStyleSchema.safeParse(envelope.d);
+    // A date in the future would lock out every later choice.
+    if (!parsed.success || parsed.data.updatedAt > now + 60_000) return;
+    const { userId, displayName } = session;
+    const row = firstRow(this.sql.exec(`SELECT name_style FROM members WHERE user_id = ?`, userId));
+    const stored = parseNameStyle(row?.name_style);
+    if (stored && stored.updatedAt >= parsed.data.updatedAt) return;
+    this.sql.exec(
+      `UPDATE members SET name_style = ? WHERE user_id = ?`,
+      JSON.stringify(parsed.data),
+      userId,
+    );
+    this.broadcast(WsServerEvents.MEMBER_UPDATED, { userId, displayName, nameStyle: parsed.data });
   }
 
   private handleGroupPhoto(session: WsSessionAttachment, envelope: WsEnvelope): void {

@@ -18,6 +18,8 @@ const LIMITS: Record<string, { events: string[]; perWindow: number }> = {
       E.CHANNEL_RENAME,
       E.CHANNEL_DELETE,
       E.MUSIC_ACTION,
+      E.POLL_VOTE,
+      E.POLL_END,
     ],
     perWindow: 40,
   },

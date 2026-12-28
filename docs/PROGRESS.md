@@ -1337,3 +1337,17 @@ Bu dosya her faz ve görev sonunda güncellenir.
 
 - Ses yöneticisinin altında yedi mesaj bildirimi sesi var (`services/alertSounds.ts`), seçince çalar ve bu cihazda hatırlanır. Varsayılan eski ses (Klasik). Gürlükleri kulağa göre hesapla eşitlendi.
 - Denendi: birim testleri, `alerts` senaryosu; yedi sesin de uygulamada hoparlöre gittiği ölçüldü. Oyun sırasında dinlenmedi. Yayınlanmadı.
+
+## Echo: Kısayollar, İsim Stili, Yazı Biçimleri, Anket, Alıntı, Emoji, Ses Efektleri
+
+- **Kısayollar:** basılı tutunca sustur, bas-konuş geçişi, son ses kanalına gir, geri ve ileri. Gerçek tuşlarla (F22-F24) denendi. Öncelikli bas-konuş ve yayıncı modu eklenmedi.
+- **İsim rengi ve yazı tipi:** 16 renk, 8 Windows yazı tipi. İlk renk kullanıcı kimliğinden rastgele çıkar, herkes aynı rengi görür. Seçim grubun sunucusunda saklanır (`member.style`).
+- **Yazı biçimleri:** spoiler, başlık, küçük yazı, alıntı, madde ve iç içe biçimler; "T" menüsü ve Ctrl+B/I/U. Görsel, adının başına `SPOILER_` eklenerek gizlenir.
+- **Anket:** yalnızca grup kanallarında. 2-10 seçenek, 1 saat - 2 hafta, tek veya çok oy. Oylar sunucuda (`pollStore.ts`). Eski sürümler ve mobil anketi düz yazı görür, oy veremez.
+- **Alıntı:** `QuotedMessage.tsx`. Tıklayınca asıl mesaja gider, gerekirse en fazla 10 sayfa eski mesaj yükler. Asıl mesaj yüklü değilse ekteki resim yerine "Görsel veya dosya" yazar.
+- **Emoji:** kanal, konu ve özel mesaj kutusunda. Arama yok; Windows çizemediği için bayraklar yok.
+- **Ses efektleri:** `soundEffects.ts`. Dosyalar yalnızca bu bilgisayarda (IndexedDB), her birinin ilk 30 saniyesi. Mikrofonun yolundan gider, susturulmuş ve sağırlaştırılmışken de duyulur. Sunucu değişmedi.
+- Ses kanalındaki "Katıl" düğmesi kalktı, kanal adına tıklamak yeterli.
+- Denendi: birim testleri; sohbet `polls`, `styles`, `quotes`, `oldquote`, `emojis`, `timeline`, `messages`, `direct`, `image`, `alerts`, `background`; ses `basic`, `effects`, `joinsound`.
+- **Denenmedi:** mobil, gerçek iki bilgisayar, efektler gerçek MP3 dosyalarıyla.
+- **Yayınlanmadı.** Yayında önce sunucu deploy edilmeli (yeni olaylar ve tablolar), sonra `pnpm release`.

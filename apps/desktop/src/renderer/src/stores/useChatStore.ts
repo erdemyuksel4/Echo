@@ -7,6 +7,7 @@ import {
   type GroupMember,
   type GroupMeta,
   type Message,
+  Poll,
 } from '@echo/shared';
 import { without } from '../services/records';
 
@@ -85,6 +86,7 @@ interface ChatState {
     threadLastReplyAt?: number | null,
   ) => void;
   deleteMessage: (channelId: string, messageId: string) => void;
+  updatePoll: (channelId: string, messageId: string, poll: Poll) => void;
   updateReactions: (
     channelId: string,
     messageId: string,
@@ -477,6 +479,20 @@ export const useChatStore = create<ChatState>((set) => ({
         replyingTo: state.replyingTo?.id === messageId ? null : state.replyingTo,
       };
     }),
+
+  updatePoll: (channelId, messageId, poll) =>
+    set((state) => ({
+      messages: {
+        ...state.messages,
+        [channelId]: (state.messages[channelId] ?? []).map((m) =>
+          m.id === messageId ? { ...m, poll } : m,
+        ),
+      },
+      activeThreadMessage:
+        state.activeThreadMessage?.id === messageId
+          ? { ...state.activeThreadMessage, poll }
+          : state.activeThreadMessage,
+    })),
 
   updateReactions: (channelId, messageId, reactions) =>
     set((state) => {

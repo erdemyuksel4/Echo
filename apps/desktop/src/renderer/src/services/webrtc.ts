@@ -114,7 +114,7 @@ class WebRTCVoiceService {
   private isJoinConfirmed = false;
   private hasPlayedJoinSound = false;
   /** Carries our own join sound while it plays, instead of the plain microphone. */
-  private joinClip: VoiceClip | null = null;
+  private clip: VoiceClip | null = null;
   /** Connections kept open only until our own leave sound has been sent. */
   private farewell: { channelId: string; end: () => void } | null = null;
   private isReacquiringMic = false;
@@ -332,8 +332,7 @@ class WebRTCVoiceService {
         wsService.leaveVoice(exitingChannelId, exitingGroupId ?? undefined);
       }
     }
-    this.joinClip?.close();
-    this.joinClip = null;
+    this.dropClip();
 
     // Stop VAD
     if (this.vadInterval) {
@@ -498,6 +497,12 @@ class WebRTCVoiceService {
     }
   }
 
+  /** The microphone changes, so what was mixed with the old one ends. */
+  private dropClip(): void {
+    this.clip?.close();
+    this.clip = null;
+  }
+
   /** Sends our own join sound once everybody in the channel can hear us. */
   private async sendJoinSound(attempt: number): Promise<void> {
     const samples = getVoiceSound('join');
@@ -512,15 +517,32 @@ class WebRTCVoiceService {
     }
     if (attempt !== this.joinAttempt || !this.localStream) return;
     if (!people().some((pc) => pc.connectionState === 'connected')) return;
+    await this.sendClip(samples);
+  }
 
-    const clip = new VoiceClip(samples, this.localStream.getAudioTracks()[0] ?? null);
-    this.joinClip = clip;
+  /** Sends one of our sound effects to the channel; settles when it is over. */
+  async playEffect(samples: Float32Array<ArrayBuffer>): Promise<void> {
+    if (this.localStream && this.isJoinConfirmed) await this.sendClip(samples);
+  }
+
+  stopEffect(): void {
+    this.clip?.close();
+  }
+
+  /** Mixes a sound into what we send. A new one takes the place of the one before. */
+  private async sendClip(samples: Float32Array<ArrayBuffer>): Promise<void> {
+    const people = (): RTCPeerConnection[] =>
+      [...this.peers].filter(([id]) => !id.startsWith('bot-')).map(([, pc]) => pc);
+    const previous = this.clip;
+    const clip = new VoiceClip(samples, this.localStream?.getAudioTracks()[0] ?? null);
+    this.clip = clip;
     this.sendAudioTrack(people(), clip.track);
+    previous?.close();
     this.sendOwnState();
     clip.start();
     await clip.finished;
-    if (this.joinClip !== clip) return;
-    this.joinClip = null;
+    if (this.clip !== clip) return;
+    this.clip = null;
     this.sendAudioTrack(people(), this.localStream?.getAudioTracks()[0] ?? null);
     this.sendOwnState();
     clip.close();
@@ -581,7 +603,7 @@ class WebRTCVoiceService {
       muted: isMuted,
       deafened: isDeafened,
       speaking: isSpeaking,
-      playingSound: this.joinClip !== null,
+      playingSound: this.clip !== null,
     });
   }
 
@@ -763,7 +785,7 @@ class WebRTCVoiceService {
     // The bot only sends; our microphone and camera are none of its business.
     if (peerId.startsWith('bot-')) return;
     if (this.localStream) {
-      const audioTrack = this.joinClip?.track ?? this.localStream.getAudioTracks()[0];
+      const audioTrack = this.clip?.track ?? this.localStream.getAudioTracks()[0];
       if (audioTrack) {
         const audioSender = pc.getSenders().find((s) => s.track?.kind === 'audio');
         if (!audioSender) {
@@ -1241,7 +1263,7 @@ class WebRTCVoiceService {
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
-        playingSound: this.joinClip !== null,
+        playingSound: this.clip !== null,
         muted: nextAudioState === UserAudioState.MUTED,
         deafened: false,
         speaking: false,
@@ -1269,7 +1291,7 @@ class WebRTCVoiceService {
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
-        playingSound: this.joinClip !== null,
+        playingSound: this.clip !== null,
         muted: shouldMutePeers,
         deafened: shouldMutePeers,
         speaking: false,
@@ -1397,7 +1419,7 @@ class WebRTCVoiceService {
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
-        playingSound: this.joinClip !== null,
+        playingSound: this.clip !== null,
         muted: store.isMuted,
         deafened: store.isDeafened,
         speaking,
@@ -1688,6 +1710,7 @@ class WebRTCVoiceService {
           await sender.replaceTrack(newTrack);
         }
       }
+      this.dropClip();
 
       if (this.localStream) {
         this.localStream.getAudioTracks().forEach((t) => {
@@ -1740,6 +1763,7 @@ class WebRTCVoiceService {
               await sender.replaceTrack(newTrack);
             }
           }
+          this.dropClip();
           if (this.localStream) {
             this.localStream.getAudioTracks().forEach((t) => {
               try {
@@ -2168,7 +2192,7 @@ class WebRTCVoiceService {
 
         if (this.currentChannelId) {
           wsService.sendVoiceState(this.currentChannelId, {
-            playingSound: this.joinClip !== null,
+            playingSound: this.clip !== null,
             muted: voiceStore.isMuted,
             deafened: voiceStore.isDeafened,
             speaking: voiceStore.isSpeaking,
@@ -2212,7 +2236,7 @@ class WebRTCVoiceService {
 
       if (this.currentChannelId) {
         wsService.sendVoiceState(this.currentChannelId, {
-          playingSound: this.joinClip !== null,
+          playingSound: this.clip !== null,
           muted: voiceStore.isMuted,
           deafened: voiceStore.isDeafened,
           speaking: voiceStore.isSpeaking,

@@ -14,6 +14,9 @@ import { useHostWindow } from './useHostWindow';
 const BOTTOM_TOLERANCE_PX = 60;
 const LOAD_OLDER_AT_PX = 40;
 const LOAD_TIMEOUT_MS = 1500;
+/** How many pages are searched for a quoted message. */
+const MAX_SEARCH_PAGES = 10;
+const HIGHLIGHT_MS = 2500;
 
 interface Options<T> {
   conversationId: string | null;
@@ -23,6 +26,8 @@ interface Options<T> {
   hasMoreOnServer: boolean;
   isOwn: (message: T) => boolean;
   fetchOlder: (beforeId: string) => void;
+  /** A quoted message is gone or too far back. */
+  onNotFound?: () => void;
 }
 
 interface Timeline<T> {
@@ -34,6 +39,9 @@ interface Timeline<T> {
   isLoadingOlder: boolean;
   loadOlder: () => void;
   handleScroll: () => void;
+  /** Scrolls to a message, loading older ones if needed, and highlights it for a moment. */
+  showMessage: (id: string) => void;
+  highlightedId: string | null;
 }
 
 /** Scrolling, history length and the "new messages" line, shared by channels and DMs. */
@@ -44,6 +52,7 @@ export function useConversationTimeline<T extends TimelineMessage>({
   hasMoreOnServer,
   isOwn,
   fetchOlder,
+  onNotFound,
 }: Options<T>): Timeline<T> {
   const hostWindow = useHostWindow();
   const isOverlayOpen = useOverlayStore((s) => s.mode === 'open');
@@ -176,7 +185,60 @@ export function useConversationTimeline<T extends TimelineMessage>({
     if (canScroll && list.scrollTop < LOAD_OLDER_AT_PX && !isAtBottomRef.current) loadOlder();
   }, [loadOlder]);
 
+  const [target, setTarget] = useState<{ id: string; in: string | null; pages: number } | null>(
+    null,
+  );
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+
+  // Runs again after each page until the message is there. Must stay below the effect that keeps
+  // the place while older messages are added, which would undo the scrolling.
+  useLayoutEffect(() => {
+    if (!target) return;
+    if (target.in !== conversationId) {
+      setTarget(null);
+      return;
+    }
+    if (visibleMessages.some((m) => m.id === target.id)) {
+      const list = listRef.current;
+      const item = list?.querySelector(`[data-message-id="${CSS.escape(target.id)}"]`);
+      if (list && item) {
+        const box = item.getBoundingClientRect();
+        const offset = box.top - list.getBoundingClientRect().top;
+        list.scrollTop += offset - Math.max(0, (list.clientHeight - box.height) / 2);
+        const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
+        isAtBottomRef.current = fromBottom < BOTTOM_TOLERANCE_PX;
+      }
+      setHighlightedId(target.id);
+      setTarget(null);
+      return;
+    }
+    if (isLoadingOlder) return;
+    if (!hasOlder || target.pages === 0) {
+      setTarget(null);
+      onNotFound?.();
+      return;
+    }
+    setTarget({ ...target, pages: target.pages - 1 });
+    loadOlder();
+  }, [target, conversationId, visibleMessages, isLoadingOlder, hasOlder, loadOlder, onNotFound]);
+
+  useEffect(() => {
+    if (!highlightedId) return;
+    const timer = setTimeout(() => setHighlightedId(null), HIGHLIGHT_MS);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
+
+  const showMessage = useCallback(
+    (id: string) => {
+      setHighlightedId(null);
+      setTarget({ id, in: conversationId, pages: MAX_SEARCH_PAGES });
+    },
+    [conversationId],
+  );
+
   return {
+    showMessage,
+    highlightedId,
     listRef,
     contentRef,
     visibleMessages,

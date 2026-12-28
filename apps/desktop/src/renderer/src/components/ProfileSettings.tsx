@@ -3,6 +3,7 @@ import { PROFILE_ABOUT_MAX_LENGTH, type ProfileImageKind } from '@echo/shared';
 import { prepareProfileImage, saveOwnProfile } from '../services/profiles';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useProfileStore } from '../stores/useProfileStore';
+import { NameStylePicker } from './NameStylePicker';
 import { ProfileCardView } from './ProfileCard';
 
 const IMAGES: { kind: ProfileImageKind; label: string; limit: string }[] = [
@@ -162,7 +163,8 @@ export const ProfileSettings: React.FC = () => {
           />
         ))}
         <p className="text-xs text-fg-mute">
-          Profilin sunucuda saklanmaz. Gruplarındaki kişilerin cihazına gönderilir.
+          Fotoğrafların ve açıklaman sunucuda saklanmaz. Gruplarındaki kişilerin cihazına
+          gönderilir.
         </p>
         <div className="flex items-center gap-3">
           <button
@@ -180,6 +182,7 @@ export const ProfileSettings: React.FC = () => {
           </p>
         </div>
       </form>
+      <NameStylePicker userId={identity.userId} name={name.trim() || identity.displayName} />
     </div>
   );
 };

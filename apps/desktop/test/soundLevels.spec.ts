@@ -8,6 +8,7 @@ it('takes over the two levels and the switches of older versions', () => {
     messages: 0,
     voice: 1.5,
     personal: 1.5,
+    effects: 0.5,
     streams: 0.5,
     music: 0,
     ownMic: 0.5,

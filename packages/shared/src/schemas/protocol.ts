@@ -3,6 +3,8 @@ import { AuthPayloadSchema } from './auth';
 import { GroupSnapshotSchema, ChannelSchema, GroupMemberSchema } from './group';
 import { MessageSchema, AttachmentSchema, DmMessageSchema } from './message';
 import { DmThreadSchema } from './dm';
+import { NameStyleSchema } from '../nameStyle';
+import { PollDraftSchema } from '../poll';
 
 // Standard Envelope
 export const WsEnvelopeSchema = z.object({
@@ -63,6 +65,9 @@ export const WsClientEvents = {
   GROUP_PHOTO_REQUEST: 'group.photo_request',
   DM_DELETE_THREAD: 'dm.delete_thread',
   MEMBER_RENAME: 'member.rename',
+  MEMBER_STYLE: 'member.style',
+  POLL_VOTE: 'poll.vote',
+  POLL_END: 'poll.end',
 } as const;
 
 // Server to Client Events
@@ -75,6 +80,7 @@ export const WsServerEvents = {
   MSG_UPDATED: 'msg.updated',
   MSG_DELETED: 'msg.deleted',
   REACT_UPDATED: 'react.updated',
+  POLL_UPDATED: 'poll.updated',
   TYPING_USER: 'typing.user',
   CHANNEL_CREATED: 'channel.created',
   CHANNEL_UPDATED: 'channel.updated',
@@ -131,13 +137,11 @@ export const ClientMsgSendPayloadSchema = z
     attachments: z.array(AttachmentSchema).max(20).default([]),
     replyTo: z.string().nullable().optional(),
     threadId: z.string().nullable().optional(),
+    poll: PollDraftSchema.optional(),
   })
-  .refine(
-    (data) => data.content.trim().length > 0 || (data.attachments && data.attachments.length > 0),
-    {
-      message: 'Mesaj içeriği veya en az bir dosya/görsel gereklidir',
-    },
-  );
+  .refine((data) => data.content.trim().length > 0 || data.attachments.length > 0 || data.poll, {
+    message: 'Mesaj içeriği veya en az bir dosya/görsel gereklidir',
+  });
 
 export const ClientMsgEditPayloadSchema = z.object({
   messageId: z.string(),
@@ -306,6 +310,7 @@ export const ClientMemberRenamePayloadSchema = z.object({
 export const ServerMemberUpdatedPayloadSchema = z.object({
   userId: z.string(),
   displayName: z.string(),
+  nameStyle: NameStyleSchema.optional(),
 });
 export type ServerMemberUpdatedPayload = z.infer<typeof ServerMemberUpdatedPayloadSchema>;
 

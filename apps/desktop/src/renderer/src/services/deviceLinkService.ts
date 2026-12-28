@@ -90,10 +90,7 @@ export class DeviceLinkService {
   /**
    * Giriş yapılmış cihazda (Cihaz A) 6 haneli kodu girerek hedef oturumu çeker.
    */
-  async claimCode(
-    linkCode: string,
-    claimerDisplayName: string,
-  ): Promise<DeviceLinkClaimResponse> {
+  async claimCode(linkCode: string, claimerDisplayName: string): Promise<DeviceLinkClaimResponse> {
     const res = await fetch(`${SERVER_HTTP_URL}/api/auth/link/claim`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -115,10 +112,7 @@ export class DeviceLinkService {
   /**
    * Cihaz A oturuma onay verir: Mevcut kimliği E2EE şifreleyerek yükler.
    */
-  async approveSession(
-    sessionId: string,
-    targetTempPublicKeyHex: string,
-  ): Promise<void> {
+  async approveSession(sessionId: string, targetTempPublicKeyHex: string): Promise<void> {
     const sealed = await window.echoApi.sealIdentityFor(targetTempPublicKeyHex);
     if (!sealed) {
       throw new Error('Aktarılacak kimlik bulunamadı');

@@ -12,6 +12,7 @@ import {
 } from '../stores/useProfileCardStore';
 import { useProfileStore } from '../stores/useProfileStore';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
 
 const MARGIN = 8;
@@ -58,7 +59,9 @@ export const ProfileCardView: React.FC<ViewProps> = ({
             imageUrl={avatarUrl}
           />
         </div>
-        <h2 className="break-words text-lg font-semibold text-white">{user.displayName}</h2>
+        <h2 className="break-words text-lg font-semibold">
+          <UserName userId={user.userId}>{user.displayName}</UserName>
+        </h2>
         {about && (
           <p className="mt-1.5 select-text whitespace-pre-wrap break-words text-xs text-fg-soft">
             {about}

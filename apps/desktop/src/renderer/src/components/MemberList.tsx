@@ -6,6 +6,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { openDirectMessages, openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
 import { EmptyPanel } from './panels/EmptyPanel';
 import { PanelDockStrip } from './panels/PanelDockStrip';
@@ -56,17 +57,14 @@ export const MemberList: React.FC = () => {
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1">
-            <span
-              className={`truncate text-xs font-medium ${
-                isSpeakingMember
-                  ? 'text-emerald-300 font-semibold'
-                  : member.status === 'online'
-                    ? 'text-fg'
-                    : 'text-fg-faint'
+            <UserName
+              userId={member.userId}
+              className={`truncate text-xs font-semibold ${
+                member.status === 'online' ? '' : 'opacity-50'
               }`}
             >
               {member.displayName}
-            </span>
+            </UserName>
             {member.role === 'owner' && (
               <span title="Sunucu Sahibi">
                 <Crown className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />

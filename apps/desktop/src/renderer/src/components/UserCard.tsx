@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 
 export const UserCard: React.FC = () => {
   const identity = useAuthStore((s) => s.identity);
@@ -28,9 +29,9 @@ export const UserCard: React.FC = () => {
           size={38}
         />
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm font-semibold text-white">
+          <UserName userId={identity.userId} className="block truncate text-sm font-semibold">
             {identity.displayName}
-          </span>
+          </UserName>
           <span className="block text-xs text-emerald-400">Çevrimiçi</span>
         </span>
       </button>

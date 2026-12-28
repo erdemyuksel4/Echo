@@ -2,9 +2,16 @@
   {
     "version": "next",
     "notes": [
+      "Anket: Mesaj kutusundaki grafik simgesiyle soru sor, herkes oy versin.",
+      "Ses efektleri: Odadayken davul simgesinden kendi seslerini ekle, bas, herkes duysun.",
+      "Alıntılar: Yanıtlanan mesaj resmiyle birlikte görünür, tıklayınca o mesaja gider.",
+      "Mesaj kutusuna emoji düğmesi geldi.",
+      "İsim rengi ve yazı tipi: Herkese rastgele bir renk verildi. Ayarlar > Profil'den değiştirebilirsin.",
+      "Yazı biçimleri: \"T\" simgesinden spoiler, kalın, başlık ve daha fazlası. Görselleri de spoiler yapabilirsin.",
       "Ses yöneticisi: Echo'nun her sesini ve odadaki herkesi ayrı ayrı kısıp açabilirsin.",
       "Mesaj bildirimi için yedi ses arasından seçim yapabilirsin.",
       "Yeni kısayollar: basılı tutunca sustur, bas-konuş geçişi, son ses kanalına gir, geri ve ileri.",
+      "Ses kanalında Katıl düğmesi kalktı. Kanalın adına tıklaman yeterli.",
       "Art arda yazılan mesajlar tek kutuda birleşir.",
       "Widget, odaya biri girip çıkınca yerinden oynamaz.",
       "Mesajlarda tarih de yazar. Yukarı çıktıkça eski mesajlar 100'er gelir.",

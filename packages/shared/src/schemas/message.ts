@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PollSchema } from '../poll';
 
 export const MAX_MESSAGE_LENGTH = 4000;
 
@@ -44,6 +45,7 @@ export const MessageSchema = z.object({
   threadId: z.string().nullable().default(null),
   threadCount: z.number().int().nonnegative().default(0),
   threadLastReplyAt: z.number().int().positive().nullable().default(null),
+  poll: PollSchema.optional(),
 });
 
 export type Message = z.infer<typeof MessageSchema>;

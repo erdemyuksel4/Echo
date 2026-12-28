@@ -7,6 +7,7 @@ import { useDmStore } from '../stores/useDmStore';
 import { openMenu } from '../stores/useMenuStore';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 
 export const DmList: React.FC = () => {
   const { threads, activePeer } = useDmStore();
@@ -60,7 +61,9 @@ export const DmList: React.FC = () => {
                 color={thread.peerColor}
                 size={30}
               />
-              <span className="min-w-0 flex-1 truncate">{thread.peerName}</span>
+              <UserName userId={thread.peerId} className="min-w-0 flex-1 truncate">
+                {thread.peerName}
+              </UserName>
               {thread.unreadCount > 0 && <span className="count-badge">{thread.unreadCount}</span>}
             </button>
           ))

@@ -18,7 +18,9 @@ export type Dialog =
   | { type: 'renameChannel'; channel: Channel }
   | { type: 'deleteChannel'; channel: Channel }
   | { type: 'groupPhoto'; groupId: string; groupName: string }
+  | { type: 'poll'; channelId: string }
   | { type: 'volumes' }
+  | { type: 'effects' }
   | { type: 'deleteConversation'; peerId: string; peerName: string }
   | { type: 'shareScreen' };
 

@@ -9,6 +9,7 @@ import {
   MonitorOff,
   Video,
   VideoOff,
+  Drum,
   type LucideIcon,
 } from 'lucide-react';
 import { UserAudioState } from '@echo/shared';
@@ -165,7 +166,7 @@ export const VoicePanel: React.FC = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-5 gap-1.5">
         <ControlButton
           label={isCameraActive ? 'Kamerayı Kapat' : 'Kamera Aç'}
           icon={isCameraActive ? Video : VideoOff}
@@ -193,6 +194,12 @@ export const VoicePanel: React.FC = () => {
           icon={isDeafened ? VolumeX : Headphones}
           tone={isDeafened ? 'off' : 'idle'}
           onClick={() => webrtcService.toggleDeafen()}
+        />
+        <ControlButton
+          label="Ses Efektleri"
+          icon={Drum}
+          tone="idle"
+          onClick={() => openDialog({ type: 'effects' })}
         />
       </div>
     </div>

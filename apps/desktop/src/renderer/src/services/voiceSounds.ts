@@ -109,12 +109,9 @@ export async function cutVoiceSound(
   audio: AudioBuffer,
   startSeconds: number,
   lengthSeconds: number,
+  maxSeconds = VOICE_SOUND_MAX_SECONDS,
 ): Promise<Float32Array<ArrayBuffer>> {
-  const length = Math.min(
-    lengthSeconds,
-    VOICE_SOUND_MAX_SECONDS,
-    Math.max(0.05, audio.duration - startSeconds),
-  );
+  const length = Math.min(lengthSeconds, maxSeconds, Math.max(0.05, audio.duration - startSeconds));
   const context = new OfflineAudioContext(1, Math.ceil(length * SAMPLE_RATE), SAMPLE_RATE);
   const source = new AudioBufferSourceNode(context, { buffer: audio });
   source.connect(context.destination);
@@ -149,4 +146,9 @@ export function playLocally(samples: Float32Array<ArrayBuffer>, volume = 1): voi
     if (context.state !== 'closed') void context.close();
   };
   source.start();
+}
+
+export function stopLocally(): void {
+  void playing?.close();
+  playing = null;
 }

@@ -132,9 +132,12 @@ class SoundService {
     write(ENABLED_KEY, String(enabled));
   }
 
-  /** A person's own join or leave sound. */
-  playVoiceSound(samples: Float32Array<ArrayBuffer>): void {
-    const level = useSoundLevelStore.getState().personal;
+  /** A person's own join or leave sound, or one of our effects. */
+  playVoiceSound(
+    samples: Float32Array<ArrayBuffer>,
+    kind: 'personal' | 'effects' = 'personal',
+  ): void {
+    const level = useSoundLevelStore.getState()[kind];
     if (this.isOn && level > 0) playLocally(samples, level);
   }
 

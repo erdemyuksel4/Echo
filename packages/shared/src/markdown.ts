@@ -3,15 +3,20 @@
  * Strictly protects against XSS (no script, no javascript:, no onerror execution)
  */
 
+/** Formatted text; `children` is set when there is more formatting inside. */
+interface Formatted {
+  content: string;
+  children?: MarkdownToken[];
+}
+
 export type MarkdownToken =
   | { type: 'text'; content: string }
-  | { type: 'bold'; content: string }
-  | { type: 'italic'; content: string }
-  | { type: 'underline'; content: string }
-  | { type: 'strike'; content: string }
+  | ({ type: 'bold' | 'italic' | 'underline' | 'strike' | 'spoiler' } & Formatted)
+  /** These take a line of their own. */
+  | ({ type: 'small' | 'quote' | 'bullet' } & Formatted)
+  | ({ type: 'heading'; level: 1 | 2 | 3 } & Formatted)
   | { type: 'code'; content: string }
   | { type: 'codeblock'; language?: string; content: string }
-  | { type: 'spoiler'; content: string }
   | { type: 'mention'; target: string }
   | { type: 'link'; text: string; url: string };
 
@@ -47,132 +52,166 @@ export function sanitizeUrl(url: string): string | null {
   return trimmed;
 }
 
+const CODE_BLOCK = /```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/;
+const INLINE = new RegExp(
+  [
+    '`(?<code>[^`]+)`',
+    '\\*\\*(?<bold>[\\s\\S]+?)\\*\\*(?!\\*)',
+    '\\*(?<italic>(?:\\*\\*[^*]+\\*\\*|[^*])+)\\*',
+    '__(?<underline>[\\s\\S]+?)__(?!_)',
+    '_(?<slanted>[^_]+)_',
+    '~~(?<strike>[\\s\\S]+?)~~',
+    '\\|\\|(?<spoiler>[\\s\\S]+?)\\|\\|',
+    '\\[(?<label>[^\\]]+)\\]\\((?<target>https?:\\/\\/[^\\s)]+)\\)',
+    '(?<url>https?:\\/\\/[^\\s]+)',
+    '@(?<mention>[\\p{L}\\p{N}_-]+)',
+  ].join('|'),
+  'u',
+);
+const FORMATS = {
+  bold: 'bold',
+  italic: 'italic',
+  slanted: 'italic',
+  underline: 'underline',
+  strike: 'strike',
+  spoiler: 'spoiler',
+} as const;
+/** Deeper formatting stays as it was written, so nobody can make a message expensive to draw. */
+const MAX_DEPTH = 4;
+
+function formatted(content: string, depth: number): Formatted {
+  if (depth >= MAX_DEPTH) return { content };
+  const children = parseInline(content, depth + 1);
+  return children.every((child) => child.type === 'text') ? { content } : { content, children };
+}
+
+function inlineToken(match: RegExpMatchArray, depth: number): MarkdownToken {
+  const groups = match.groups ?? {};
+  if (groups.code !== undefined) return { type: 'code', content: groups.code };
+  if (groups.mention !== undefined) return { type: 'mention', target: groups.mention };
+  for (const [name, type] of Object.entries(FORMATS)) {
+    const content = groups[name];
+    if (content !== undefined) return { type, ...formatted(content, depth) };
+  }
+  const url = sanitizeUrl(groups.target ?? groups.url ?? '');
+  if (url) return { type: 'link', text: groups.label ?? match[0], url };
+  return { type: 'text', content: match[0] };
+}
+
+function parseInline(rawText: string, depth: number): MarkdownToken[] {
+  const tokens: MarkdownToken[] = [];
+  let remaining = rawText;
+  while (remaining.length > 0) {
+    const inline = remaining.match(INLINE);
+    // A code block may start anywhere; nothing inside it is formatted
+    const block = remaining.match(CODE_BLOCK);
+    const isBlock = block !== null && block.index! <= (inline?.index ?? Infinity);
+    const match = isBlock ? block : inline;
+    if (!match) {
+      tokens.push({ type: 'text', content: remaining });
+      break;
+    }
+    const start = match.index!;
+    if (start > 0) tokens.push({ type: 'text', content: remaining.slice(0, start) });
+    tokens.push(
+      isBlock
+        ? { type: 'codeblock', language: match[1] || undefined, content: match[2] ?? '' }
+        : inlineToken(match, depth),
+    );
+    remaining = remaining.slice(start + match[0].length);
+  }
+  return tokens;
+}
+
+const LINE_FORMAT = /^(#{1,3}|-#|>|-) +(\S.*)(?:\n|$)/gm;
+const LINE_TYPES = { '-#': 'small', '>': 'quote', '-': 'bullet' } as const;
+
+function lineToken(mark: string, text: string): MarkdownToken {
+  const content = formatted(text.trimEnd(), 0);
+  if (mark === '-#' || mark === '>' || mark === '-') return { type: LINE_TYPES[mark], ...content };
+  return { type: 'heading', level: mark.length as 1 | 2 | 3, ...content };
+}
+
 /**
  * Parses markdown into structured tokens for safe React rendering
  */
 export function parseMarkdownTokens(rawText: string): MarkdownToken[] {
-  if (!rawText) return [];
-
+  const codeBlocks = [...rawText.matchAll(new RegExp(CODE_BLOCK, 'g'))].map(
+    (match) => [match.index, match.index + match[0].length] as const,
+  );
   const tokens: MarkdownToken[] = [];
-  let remaining = rawText;
-
-  const codeBlockRegex = /```([a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/;
-  // Inline tokens regex (with unicode \p{L} support for mentions)
-  const inlineRegex =
-    /(`([^`]+)`)|(\*\*([^*]+)\*\*)|(\*([^*]+)\*)|(__([^_]+)__)|(_([^_]+)_)|(~~([^~]+)~~)|(\|\|([^|]+)\|\|)|(\[([^\]]+)\]\((https?:\/\/[^\s)]+)\))|((https?:\/\/[^\s]+))|(@([\p{L}\p{N}_-]+))/u;
-
-  while (remaining.length > 0) {
-    // Search for next inline pattern
-    const match = remaining.match(inlineRegex);
-
-    // A code block may start anywhere; nothing inside it is formatted
-    const cbMatch = remaining.match(codeBlockRegex);
-    if (cbMatch?.index !== undefined && cbMatch.index <= (match?.index ?? Infinity)) {
-      if (cbMatch.index > 0) {
-        tokens.push({ type: 'text', content: remaining.slice(0, cbMatch.index) });
-      }
-      tokens.push({
-        type: 'codeblock',
-        language: cbMatch[1] || undefined,
-        content: cbMatch[2] ?? '',
-      });
-      remaining = remaining.slice(cbMatch.index + cbMatch[0].length);
-      continue;
-    }
-
-    if (!match || match.index === undefined) {
-      tokens.push({ type: 'text', content: remaining });
-      break;
-    }
-
-    // Add plain text before match
-    if (match.index > 0) {
-      tokens.push({ type: 'text', content: remaining.slice(0, match.index) });
-    }
-
-    const matchedStr = match[0];
-    if (matchedStr.startsWith('`') && matchedStr.endsWith('`') && !matchedStr.startsWith('```')) {
-      tokens.push({ type: 'code', content: match[2] ?? '' });
-    } else if (matchedStr.startsWith('**') && matchedStr.endsWith('**')) {
-      tokens.push({ type: 'bold', content: match[4] ?? '' });
-    } else if (matchedStr.startsWith('__') && matchedStr.endsWith('__')) {
-      tokens.push({ type: 'underline', content: match[8] ?? '' });
-    } else if (
-      (matchedStr.startsWith('*') && matchedStr.endsWith('*')) ||
-      (matchedStr.startsWith('_') && matchedStr.endsWith('_'))
-    ) {
-      tokens.push({ type: 'italic', content: match[6] ?? match[10] ?? '' });
-    } else if (matchedStr.startsWith('~~') && matchedStr.endsWith('~~')) {
-      tokens.push({ type: 'strike', content: match[12] ?? '' });
-    } else if (matchedStr.startsWith('||') && matchedStr.endsWith('||')) {
-      tokens.push({ type: 'spoiler', content: match[14] ?? '' });
-    } else if (matchedStr.startsWith('[') && matchedStr.includes('](')) {
-      const text = match[16] ?? '';
-      const rawUrl = match[17] ?? '';
-      const safe = sanitizeUrl(rawUrl);
-      if (safe) {
-        tokens.push({ type: 'link', text, url: safe });
-      } else {
-        tokens.push({ type: 'text', content: matchedStr });
-      }
-    } else if (matchedStr.startsWith('http://') || matchedStr.startsWith('https://')) {
-      const safe = sanitizeUrl(matchedStr);
-      if (safe) {
-        tokens.push({ type: 'link', text: matchedStr, url: safe });
-      } else {
-        tokens.push({ type: 'text', content: matchedStr });
-      }
-    } else if (matchedStr.startsWith('@')) {
-      tokens.push({ type: 'mention', target: matchedStr.slice(1) });
-    } else {
-      tokens.push({ type: 'text', content: matchedStr });
-    }
-
-    remaining = remaining.slice(match.index + matchedStr.length);
+  let end = 0;
+  for (const match of rawText.matchAll(LINE_FORMAT)) {
+    const { index } = match;
+    if (codeBlocks.some(([from, to]) => index < to && index + match[0].length > from)) continue;
+    tokens.push(...parseInline(rawText.slice(end, index), 0));
+    tokens.push(lineToken(match[1]!, match[2]!));
+    end = index + match[0].length;
   }
+  return [...tokens, ...parseInline(rawText.slice(end), 0)];
+}
 
-  return tokens;
+const SPOILER = /\|\|([\s\S]+?)\|\|/g;
+
+/** The text for places where a spoiler cannot be opened, such as notifications. */
+export const hideSpoilers = (text: string): string => text.replace(SPOILER, '▒▒▒▒');
+
+const SPOILER_FILE = 'SPOILER_';
+export const isSpoilerFile = (name: string): boolean => name.startsWith(SPOILER_FILE);
+export const withoutSpoiler = (name: string): string =>
+  isSpoilerFile(name) ? name.slice(SPOILER_FILE.length) : name;
+/** A picture is hidden through its name, so the server does not have to know. */
+export const toggleSpoilerFile = (name: string): string =>
+  isSpoilerFile(name) ? withoutSpoiler(name) : `${SPOILER_FILE}${name}`.slice(0, 255);
+
+const TAGS = {
+  bold: 'strong',
+  italic: 'em',
+  underline: 'u',
+  strike: 'del',
+  small: 'small',
+  quote: 'blockquote',
+  bullet: 'li',
+} as const;
+
+const renderTokens = (tokens: MarkdownToken[]): string => tokens.map(renderToken).join('');
+
+function renderToken(token: MarkdownToken): string {
+  switch (token.type) {
+    case 'text':
+      return escapeHtml(token.content);
+    case 'code':
+      return `<code class="bg-slate-800 px-1 py-0.5 rounded text-indigo-300 font-mono text-xs">${escapeHtml(token.content)}</code>`;
+    case 'codeblock':
+      return `<pre class="bg-slate-950 p-3 rounded-lg my-1.5 overflow-x-auto text-slate-200 font-mono text-xs border border-slate-800"><code>${escapeHtml(token.content)}</code></pre>`;
+    case 'mention':
+      return `<span class="echo-mention text-indigo-400 bg-indigo-950/60 font-medium px-1 rounded">@${escapeHtml(token.target)}</span>`;
+    case 'link':
+      return `<a href="${escapeHtml(token.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300">${escapeHtml(token.text)}</a>`;
+  }
+  const inner = token.children ? renderTokens(token.children) : escapeHtml(token.content);
+  if (token.type === 'heading') return `<h${token.level}>${inner}</h${token.level}>`;
+  if (token.type === 'spoiler') {
+    return `<span class="echo-spoiler bg-slate-800 text-transparent hover:text-inherit select-none cursor-pointer rounded px-1 transition-colors" title="Spoiler'ı görmek için tıkla">${inner}</span>`;
+  }
+  const tag = TAGS[token.type];
+  return `<${tag}>${inner}</${tag}>`;
 }
 
 /**
  * Converts markdown text into sanitized, safe HTML for rendering.
  * All raw HTML in user input is escaped, scripts are completely neutralized.
  */
-export function renderSafeHtml(rawText: string): string {
-  const tokens = parseMarkdownTokens(rawText);
-  return tokens
-    .map((t) => {
-      switch (t.type) {
-        case 'text':
-          return escapeHtml(t.content);
-        case 'bold':
-          return `<strong>${escapeHtml(t.content)}</strong>`;
-        case 'italic':
-          return `<em>${escapeHtml(t.content)}</em>`;
-        case 'underline':
-          return `<u>${escapeHtml(t.content)}</u>`;
-        case 'strike':
-          return `<del>${escapeHtml(t.content)}</del>`;
-        case 'code':
-          return `<code class="bg-slate-800 px-1 py-0.5 rounded text-indigo-300 font-mono text-xs">${escapeHtml(t.content)}</code>`;
-        case 'codeblock':
-          return `<pre class="bg-slate-950 p-3 rounded-lg my-1.5 overflow-x-auto text-slate-200 font-mono text-xs border border-slate-800"><code>${escapeHtml(t.content)}</code></pre>`;
-        case 'spoiler':
-          return `<span class="echo-spoiler bg-slate-800 text-transparent hover:text-inherit select-none cursor-pointer rounded px-1 transition-colors" title="Spoiler'ı görmek için tıkla">${escapeHtml(t.content)}</span>`;
-        case 'mention':
-          return `<span class="echo-mention text-indigo-400 bg-indigo-950/60 font-medium px-1 rounded">@${escapeHtml(t.target)}</span>`;
-        case 'link':
-          return `<a href="${escapeHtml(t.url)}" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline hover:text-indigo-300">${escapeHtml(t.text)}</a>`;
-      }
-    })
-    .join('');
-}
+export const renderSafeHtml = (rawText: string): string =>
+  renderTokens(parseMarkdownTokens(rawText));
 
 export interface MediaEmbed {
   originalUrl: string;
   embedUrl: string;
   isGif: boolean;
   title?: string;
+  /** The link stands inside a spoiler. */
+  isSpoiler?: boolean;
 }
 
 /**
@@ -180,8 +219,15 @@ export interface MediaEmbed {
  * to render Discord-style inline media embeds below the text.
  */
 export function extractMediaUrls(rawText: string): MediaEmbed[] {
+  const hidden = (rawText.match(SPOILER) ?? []).join(' ');
+  return findMediaUrls(rawText).map((embed) =>
+    hidden.includes(embed.originalUrl) ? { ...embed, isSpoiler: true } : embed,
+  );
+}
+
+function findMediaUrls(rawText: string): MediaEmbed[] {
   if (!rawText) return [];
-  const urlRegex = /(https?:\/\/[^\s]+)/gi;
+  const urlRegex = /(https?:\/\/[^\s|]+)/gi;
   const matches = rawText.match(urlRegex);
   if (!matches) return [];
 

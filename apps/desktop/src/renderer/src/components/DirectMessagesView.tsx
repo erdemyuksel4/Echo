@@ -8,6 +8,8 @@ import { directMessageItems } from '../services/menus/conversationMenus';
 import { openDirectMessages } from '../services/menus/userMenu';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
+import { quoteText } from '../services/messageText';
 
 const RECENT_LIMIT = 6;
 
@@ -43,13 +45,15 @@ const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
         <Avatar id={thread.peerId} name={thread.peerName} color={thread.peerColor} size={42} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
-            <span className="truncate text-sm font-semibold text-white">{thread.peerName}</span>
+            <UserName userId={thread.peerId} className="truncate text-sm font-semibold">
+              {thread.peerName}
+            </UserName>
             <span className="shrink-0 text-xs text-fg-mute">
               {formatWhen(thread.lastMessageAt)}
             </span>
           </span>
           <span className={`block truncate text-xs ${isUnread ? 'text-fg' : 'text-fg-mute'}`}>
-            {thread.lastMessagePreview || 'Mesaj yok'}
+            {quoteText(thread.lastMessagePreview) || 'Mesaj yok'}
           </span>
         </span>
         {isUnread && <span className="count-badge">{thread.unreadCount}</span>}

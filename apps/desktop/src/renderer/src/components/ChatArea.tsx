@@ -1,6 +1,29 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Hash, Send, CornerUpLeft, X, Image, Paperclip, Users } from 'lucide-react';
-import type { Attachment, GiphyItem, Message } from '@echo/shared';
+import {
+  BarChart3,
+  CornerUpLeft,
+  Eye,
+  EyeOff,
+  Hash,
+  Image,
+  Paperclip,
+  Send,
+  Users,
+  X,
+} from 'lucide-react';
+import {
+  isSpoilerFile,
+  toggleSpoilerFile,
+  withoutSpoiler,
+  type Attachment,
+  type GiphyItem,
+  type Message,
+} from '@echo/shared';
+import { openDialog } from '../stores/useDialogStore';
+import { formatOfKey } from '../services/textFormat';
+import { QuoteContent } from './QuotedMessage';
+import { EmojiPicker } from './EmojiPicker';
+import { FormatMenu, formatSelection } from './FormatMenu';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { showToast } from '../stores/useMenuStore';
@@ -33,7 +56,7 @@ const NO_MESSAGES: Message[] = [];
 
 const ReplyQuote: React.FC<{ message: Message }> = ({ message }) => {
   const text = useMessageText(message.channelId, message.content);
-  return <span className="max-w-sm truncate italic text-fg-mute">"{text}"</span>;
+  return <QuoteContent text={text} original={message} />;
 };
 
 interface ChatAreaProps {
@@ -65,6 +88,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     if (activeChannelId) setDraft(activeChannelId, text);
   };
   const [stagedAttachments, setStagedAttachments] = useState<Attachment[]>([]);
+  const [showEmojis, setShowEmojis] = useState(false);
   const [showGiphyPicker, setShowGiphyPicker] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -89,6 +113,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     fetchOlder: (beforeId) => {
       if (activeChannelId) wsService.fetchHistory(activeChannelId, beforeId);
     },
+    onNotFound: () =>
+      showToast('Asıl mesaj bulunamadı. Silinmiş veya çok eski olabilir.', hostWindow),
   });
 
   // Fetch channel history on channel change or connection
@@ -268,6 +294,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const format = formatOfKey(e);
+    if (format) {
+      e.preventDefault();
+      formatSelection(e.currentTarget, format, setInputContent);
+      return;
+    }
     if (showMentionPopup && mentionItems.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -337,6 +369,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     }
   };
 
+  const toggleSpoiler = (id: string) => {
+    setStagedAttachments((prev) =>
+      prev.map((a) => (a.id === id ? { ...a, name: toggleSpoilerFile(a.name) } : a)),
+    );
+  };
+
   const removeStagedAttachment = (id: string) => {
     setStagedAttachments((prev) => prev.filter((a) => a.id !== id));
   };
@@ -344,7 +382,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   useEscapeClose(Boolean(replyingTo), () => setReplyingTo(null));
 
   // Popovers open inside the panel, which would otherwise be too short to show them.
-  const needsPopoverRoom = showGiphyPicker || showMentionPopup;
+  const needsPopoverRoom = showGiphyPicker || showMentionPopup || showEmojis;
 
   if (!activeChannel) {
     return (
@@ -452,6 +490,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                       message={msg}
                       channelId={activeChannel.id}
                       currentUserRole={myMember?.role ?? 'member'}
+                      onOpenQuote={timeline.showMessage}
+                      isHighlighted={msg.id === timeline.highlightedId}
                       onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
                       joins={messageJoins(
                         timeline.visibleMessages,
@@ -544,10 +584,13 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
 
           {/* Reply Preview Bar */}
           {replyingTo && (
-            <div className="flex items-center justify-between mb-2 rounded-2xl bg-ink px-4 py-2.5 text-xs text-fg-soft">
-              <div className="flex items-center gap-2 truncate">
+            <div
+              data-reply-bar
+              className="flex items-center justify-between mb-2 rounded-2xl bg-ink px-4 py-2.5 text-xs text-fg-soft"
+            >
+              <div className="flex min-w-0 items-center gap-2">
                 <CornerUpLeft className="h-3.5 w-3.5 text-accent-soft flex-shrink-0" />
-                <span>
+                <span className="shrink-0">
                   <strong className="text-white">@{replyingTo.authorName}</strong> kullanıcısına
                   yanıt veriliyor:
                 </span>
@@ -578,14 +621,33 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                     <img
                       src={att.url.startsWith('/') ? `${SERVER_HTTP_URL}${att.url}` : att.url}
                       alt={att.name}
-                      className="h-10 w-10 object-cover rounded"
+                      className={`h-10 w-10 rounded object-cover ${isSpoilerFile(att.name) ? 'blur-sm' : ''}`}
                     />
                   ) : (
                     <div className="h-10 w-10 flex items-center justify-center rounded bg-accent/20 border border-accent/30">
                       <Paperclip className="h-5 w-5 text-accent-soft" />
                     </div>
                   )}
-                  <span className="text-[11px] text-fg-soft max-w-[80px] truncate">{att.name}</span>
+                  <span className="text-[11px] text-fg-soft max-w-[80px] truncate">
+                    {withoutSpoiler(att.name)}
+                  </span>
+                  {att.type !== 'file' && (
+                    <button
+                      type="button"
+                      aria-pressed={isSpoilerFile(att.name)}
+                      title={isSpoilerFile(att.name) ? 'Spoiler işaretini kaldır' : 'Spoiler yap'}
+                      onClick={() => toggleSpoiler(att.id)}
+                      className={`rounded-full p-1.5 transition hover:bg-raised hover:text-white ${
+                        isSpoilerFile(att.name) ? 'bg-accent text-white' : 'text-fg-mute'
+                      }`}
+                    >
+                      {isSpoilerFile(att.name) ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </button>
+                  )}
                   <button
                     onClick={() => removeStagedAttachment(att.id)}
                     className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-rose-600 text-white flex items-center justify-center hover:bg-rose-500 transition"
@@ -665,6 +727,20 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
             >
               GIF
             </button>
+
+            <FormatMenu inputRef={inputRef} onChange={setInputContent} />
+            <button
+              type="button"
+              onClick={() => openDialog({ type: 'poll', channelId: activeChannel.id })}
+              disabled={connectionStatus !== 'connected'}
+              className="icon-button !bg-transparent hover:!bg-raised disabled:opacity-40"
+              title="Anket oluştur"
+              aria-label="Anket oluştur"
+            >
+              <BarChart3 className="h-4 w-4" />
+            </button>
+
+            <EmojiPicker inputRef={inputRef} onChange={setInputContent} onToggle={setShowEmojis} />
 
             {/* Text Input */}
             <div className="flex-1 relative">

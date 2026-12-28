@@ -25,6 +25,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { webrtcService } from '../services/webrtc';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { voiceChannelItems } from '../services/menus/voiceMenus';
@@ -133,13 +134,9 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
       {/* Bottom info bar */}
       <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between rounded-xl bg-ink px-3 py-1.5 border border-line transition-opacity ">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span
-            className={`truncate text-xs font-semibold ${
-              isSpeaking ? 'text-emerald-300' : 'text-fg'
-            }`}
-          >
+          <UserName userId={participant.userId} className="truncate text-xs font-semibold">
             {participant.displayName}
-          </span>
+          </UserName>
           {participant.isBot && (
             <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm shadow-accent/50">
               BOT

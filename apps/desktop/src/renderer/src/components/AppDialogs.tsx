@@ -6,6 +6,8 @@ import { CreateOrJoinModal } from './CreateOrJoinModal';
 import { DeleteConversationDialog } from './DeleteConversationDialog';
 import { DeleteGroupModal } from './DeleteGroupModal';
 import { GroupPhotoDialog } from './GroupPhotoDialog';
+import { PollDialog } from './PollDialog';
+import { SoundEffectsDialog } from './SoundEffectsDialog';
 import { ScreenSourcePickerModal } from './ScreenSourcePickerModal';
 import { VolumeDialog } from './VolumeDialog';
 
@@ -47,6 +49,10 @@ export const AppDialogs: React.FC = () => {
       );
     case 'confirm':
       return <ConfirmDialog {...dialog} onClose={closeDialog} />;
+    case 'poll':
+      return <PollDialog channelId={dialog.channelId} onClose={closeDialog} />;
+    case 'effects':
+      return <SoundEffectsDialog onClose={closeDialog} />;
     case 'volumes':
       return <VolumeDialog onClose={closeDialog} />;
     case 'shareScreen':

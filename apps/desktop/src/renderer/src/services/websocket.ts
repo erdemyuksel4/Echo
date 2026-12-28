@@ -16,6 +16,10 @@ import {
   type MusicAction,
   type GroupPhoto,
   type ServerMemberUpdatedPayload,
+  type ServerPollUpdatedPayload,
+  type NameStyle,
+  type PollDraft,
+  pollText,
   HISTORY_PAGE_SIZE,
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
@@ -35,6 +39,7 @@ import { SERVER_WS_URL } from '../config';
 import { webrtcService } from './webrtc';
 import { p2pFileTransferService } from './p2pFileTransfer';
 import { getDeviceId } from './deviceId';
+import { receiveNameStyle, syncNameStyles } from './nameStyles';
 import { announceProfiles, handleProfileSignal, syncOwnName } from './profiles';
 import { screenShareTransport } from './screenShare/transport';
 import { botManager } from './bots/BotManager';
@@ -91,6 +96,7 @@ class EchoWebSocketService {
           replyTo: message.replyTo,
           attachments: message.attachments,
           threadId: message.threadId,
+          poll: message.poll,
         },
         message.id,
       ),
@@ -353,6 +359,7 @@ class EchoWebSocketService {
 
         requestGroupPhoto(groupId, snapshot.members);
         syncOwnName(groupId, snapshot.members);
+        syncNameStyles(groupId, snapshot.members);
         announceProfiles(groupId, snapshot.members);
 
         if (isActive) {
@@ -432,6 +439,12 @@ class EchoWebSocketService {
         break;
       }
 
+      case WsServerEvents.POLL_UPDATED: {
+        const { channelId, messageId, poll } = envelope.d as ServerPollUpdatedPayload;
+        chatStore.updatePoll(channelId, messageId, poll);
+        break;
+      }
+
       case WsServerEvents.HISTORY_DATA: {
         const data = envelope.d as { channelId: string; messages: Message[]; hasMore?: boolean };
         chatStore.setHistory(data.channelId, data.messages, data.hasMore ?? false);
@@ -491,7 +504,8 @@ class EchoWebSocketService {
       }
 
       case WsServerEvents.MEMBER_UPDATED: {
-        const { userId, displayName } = envelope.d as ServerMemberUpdatedPayload;
+        const { userId, displayName, nameStyle } = envelope.d as ServerMemberUpdatedPayload;
+        receiveNameStyle(userId, nameStyle);
         chatStore.renameMember(groupId, userId, displayName);
         useVoiceStore.getState().renameParticipant(userId, displayName);
         break;
@@ -756,6 +770,30 @@ class EchoWebSocketService {
     });
   }
 
+  /** Older servers know no polls and pass the text on. */
+  sendPoll(channelId: string, poll: PollDraft): void {
+    const groupId = this.groupOf(channelId);
+    if (!groupId) return;
+    this.outbox.send({
+      groupId,
+      conversationId: channelId,
+      threadId: null,
+      content: pollText(poll),
+      replyTo: null,
+      attachments: [],
+      poll,
+    });
+  }
+
+  /** Replaces our vote; without answers it is taken back. */
+  votePoll(channelId: string, messageId: string, answers: number[]): void {
+    this.act(channelId, WsClientEvents.POLL_VOTE, { channelId, messageId, answers });
+  }
+
+  endPoll(channelId: string, messageId: string): void {
+    this.act(channelId, WsClientEvents.POLL_END, { channelId, messageId });
+  }
+
   editMessage(channelId: string, messageId: string, content: string): void {
     if (!content.trim()) return;
     this.act(channelId, WsClientEvents.MSG_EDIT, {
@@ -894,6 +932,10 @@ class EchoWebSocketService {
   isConnected(groupId: string): boolean {
     const managed = this.sockets.get(groupId);
     return Boolean(managed?.isAuthenticated && managed.ws.readyState === WebSocket.OPEN);
+  }
+
+  sendNameStyle(groupId: string, style: NameStyle): void {
+    this.sendToGroup(groupId, WsClientEvents.MEMBER_STYLE, style);
   }
 
   renameSelf(groupId: string, displayName: string): void {

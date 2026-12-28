@@ -1,4 +1,4 @@
-import { isMentioned, type Message } from '@echo/shared';
+import { hideSpoilers, isMentioned, type Message } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { isConversationVisible } from '../stores/useChatWindowStore';
@@ -24,7 +24,10 @@ export async function announceMessage(groupId: string, message: Message): Promis
       const channel = groupSnapshots[groupId]?.channels.find((c) => c.id === message.channelId);
       const group = groups.find((g) => g.id === groupId);
       const place = [group?.name, channel && `#${channel.name}`].filter(Boolean).join(' ');
-      alertMessage(place ? `${message.authorName} (${place})` : message.authorName, text);
+      alertMessage(
+        place ? `${message.authorName} (${place})` : message.authorName,
+        hideSpoilers(text),
+      );
     }
   }
   const unread = Object.values(unreadCounts).reduce((sum, count) => sum + count, 0);

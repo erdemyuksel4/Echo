@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Send, MessageSquare, Smile } from 'lucide-react';
+import { X, Send, MessageSquare } from 'lucide-react';
 import { type Message } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
@@ -7,6 +7,9 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
 import { isTooLong, LengthCounter } from './ConversationParts';
+import { EmojiPicker } from './EmojiPicker';
+import { FormatMenu, formatSelection } from './FormatMenu';
+import { formatOfKey } from '../services/textFormat';
 import { PendingMessages } from './PendingMessages';
 import { messageJoins } from '../services/messageGroups';
 
@@ -17,8 +20,6 @@ interface ThreadPanelProps {
   currentUserRole?: 'owner' | 'admin' | 'member';
   onClose: () => void;
 }
-
-const QUICK_EMOJIS = ['👍', '❤️', '🔥', '😂', '🎉', '🚀', '👀'];
 
 export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   channelId,
@@ -31,7 +32,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   const [content, setContent] = useState('');
   const isDetached = useHostWindow() !== window;
   useEscapeClose(true, onClose);
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -62,6 +62,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const format = formatOfKey(e);
+    if (format) {
+      e.preventDefault();
+      formatSelection(e.currentTarget, format, setContent);
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -69,12 +75,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       e.preventDefault();
       onClose();
     }
-  };
-
-  const handleAddEmoji = (emoji: string) => {
-    setContent((prev) => prev + emoji);
-    setShowEmojiPicker(false);
-    inputRef.current?.focus();
   };
 
   return (
@@ -147,24 +147,10 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 
       {/* Thread Input Area */}
       <div className="relative p-3">
-        {/* Emoji Popover */}
-        {showEmojiPicker && (
-          <div className="absolute left-3 bottom-14 z-30 flex items-center gap-1 rounded-2xl bg-ink p-2 shadow-panel">
-            {QUICK_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => handleAddEmoji(emoji)}
-                className="rounded-lg p-1.5 text-base hover:bg-raised hover:scale-125 transition-transform"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        )}
-
         <LengthCounter text={content} />
-        <form onSubmit={handleSend} className="flex items-center gap-2">
+        <form onSubmit={handleSend} className="relative flex items-center gap-2">
+          <FormatMenu inputRef={inputRef} onChange={setContent} />
+          <EmojiPicker inputRef={inputRef} onChange={setContent} />
           <div className="relative flex-1 flex items-center">
             <input
               ref={inputRef}
@@ -173,16 +159,8 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
               onChange={(e) => setContent(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Alt mesaja yanıt yaz..."
-              className="h-10 w-full rounded-full bg-ink pl-4 pr-10 text-xs text-white placeholder-fg-mute"
+              className="h-10 w-full rounded-full bg-ink px-4 text-xs text-white placeholder-fg-mute"
             />
-            <button
-              type="button"
-              onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-              className="absolute right-2 text-fg-mute hover:text-white transition p-1 rounded-md"
-              title="Emoji Ekle"
-            >
-              <Smile className="h-4 w-4" />
-            </button>
           </div>
 
           <button

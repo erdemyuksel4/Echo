@@ -8,6 +8,7 @@ import { useMessagePopupStore, type MessagePopup } from '../../stores/useMessage
 import { useOverlayStore } from '../../stores/useOverlayStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { Avatar } from '../ui/Avatar';
+import { UserName } from '../ui/UserName';
 
 const MAX_VISIBLE = 10;
 
@@ -45,11 +46,9 @@ const ParticipantRow: React.FC<{ participant: VoiceParticipant; isRight: boolean
         color={isLocal ? identity?.avatarColor : undefined}
         isSpeaking={isSpeaking}
       />
-      <span
-        className={`truncate text-xs font-semibold ${isSpeaking ? 'text-emerald-300' : 'text-white'}`}
-      >
+      <UserName userId={participant.userId} className="truncate text-xs font-semibold">
         {participant.displayName}
-      </span>
+      </UserName>
       {state === UserAudioState.MUTED && <MicOff className="h-3.5 w-3.5 shrink-0 text-rose-400" />}
       {state === UserAudioState.DEAFENED && (
         <VolumeX className="h-3.5 w-3.5 shrink-0 text-rose-400" />

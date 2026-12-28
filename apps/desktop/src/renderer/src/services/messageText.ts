@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { decryptText, deriveKeyFromSecret, isE2EEMessage, parseE2EEMessage } from '@echo/shared';
+import {
+  decryptText,
+  deriveKeyFromSecret,
+  hideSpoilers,
+  isE2EEMessage,
+  parseE2EEMessage,
+} from '@echo/shared';
 
 /**
  * Versions up to 0.1.80 scrambled channel messages with a key that everybody can compute from the
@@ -52,4 +58,7 @@ export function useMessageText(channelId: string, content: string): string {
 
 /** The quoted start of a message; from an old scrambled one nothing can be shown. */
 export const quoteText = (quote: string | null | undefined): string =>
-  quote && !isE2EEMessage(quote) ? quote : '';
+  quote && !isE2EEMessage(quote) ? hideCutSpoiler(quote) : '';
+
+/** A quote can end inside a spoiler. */
+const hideCutSpoiler = (text: string): string => hideSpoilers(text).replace(/\|\|.*$/s, '▒▒▒▒');

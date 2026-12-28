@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Bell,
+  Drum,
   LogIn,
   MessageSquare,
   Mic,
@@ -31,6 +32,7 @@ const KINDS: Record<SoundCategory, { icon: LucideIcon; sample: SoundName }> = {
   messages: { icon: MessageSquare, sample: 'message' },
   voice: { icon: LogIn, sample: 'join' },
   personal: { icon: UserRound, sample: 'join' },
+  effects: { icon: Drum, sample: 'message' },
   streams: { icon: Radio, sample: 'streamStart' },
   music: { icon: Music, sample: 'botJoin' },
   ownMic: { icon: Mic, sample: 'unmute' },

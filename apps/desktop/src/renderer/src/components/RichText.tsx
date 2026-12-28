@@ -22,20 +22,23 @@ const Mention: React.FC<{ target: string }> = ({ target }) => {
   );
 };
 
-const Spoiler: React.FC<{ text: string }> = ({ text }) => {
+const Spoiler: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isRevealed, setIsRevealed] = useState(false);
+  if (isRevealed) return <span className="rounded bg-ink px-1 py-0.5">{children}</span>;
   return (
-    <span
-      onClick={() => setIsRevealed(!isRevealed)}
-      className={`cursor-pointer rounded px-1.5 py-0.5 text-xs transition-all ${
-        isRevealed
-          ? 'border border-line bg-card text-fg'
-          : 'select-none bg-raised text-transparent hover:bg-raised-hi'
-      }`}
-      title={isRevealed ? 'Gizlemek için tıkla' : "Spoiler'ı görmek için tıkla"}
+    <button
+      type="button"
+      data-spoiler
+      title="Spoiler'ı görmek için tıkla"
+      aria-label="Spoiler, görmek için tıkla"
+      onClick={() => setIsRevealed(true)}
+      className="max-w-full rounded bg-raised-hi px-1 py-0.5 text-left align-baseline hover:brightness-110"
     >
-      {text}
-    </span>
+      {/* Invisible, so nothing inside can be read, selected or clicked by accident. */}
+      <span aria-hidden className="invisible break-words">
+        {children}
+      </span>
+    </button>
   );
 };
 
@@ -59,18 +62,76 @@ const Link: React.FC<{ url: string; text: string }> = ({ url, text }) => {
   );
 };
 
+const HEADINGS = { 1: 'text-2xl', 2: 'text-xl', 3: 'text-base' } as const;
+
+const Inner: React.FC<{ token: { content: string; children?: MarkdownToken[] } }> = ({ token }) =>
+  token.children ? <Tokens tokens={token.children} /> : token.content;
+
 const Token: React.FC<{ token: MarkdownToken }> = ({ token }) => {
   switch (token.type) {
     case 'text':
-      return <span>{token.content}</span>;
+      return <span className="whitespace-pre-wrap">{token.content}</span>;
     case 'bold':
-      return <strong className="font-semibold text-white">{token.content}</strong>;
+      return (
+        <strong className="font-bold text-white">
+          <Inner token={token} />
+        </strong>
+      );
     case 'italic':
-      return <em className="italic">{token.content}</em>;
+      return (
+        <em className="italic">
+          <Inner token={token} />
+        </em>
+      );
     case 'underline':
-      return <u>{token.content}</u>;
+      return (
+        <u>
+          <Inner token={token} />
+        </u>
+      );
     case 'strike':
-      return <del className="text-fg-mute line-through">{token.content}</del>;
+      return (
+        <del className="text-fg-mute line-through">
+          <Inner token={token} />
+        </del>
+      );
+    case 'spoiler':
+      return (
+        <Spoiler>
+          <Inner token={token} />
+        </Spoiler>
+      );
+    case 'heading':
+      return (
+        <div
+          role="heading"
+          aria-level={token.level + 2}
+          className={`my-1 font-bold leading-tight text-white ${HEADINGS[token.level]}`}
+        >
+          <Inner token={token} />
+        </div>
+      );
+    case 'small':
+      return (
+        <div className="text-xs text-fg-mute">
+          <Inner token={token} />
+        </div>
+      );
+    case 'quote':
+      return (
+        <blockquote className="my-0.5 border-l-4 border-raised-hi pl-3">
+          <Inner token={token} />
+        </blockquote>
+      );
+    case 'bullet':
+      return (
+        <div className="flex gap-2 pl-1">
+          <span aria-hidden>•</span>
+          <div className="min-w-0">
+            <Inner token={token} />
+          </div>
+        </div>
+      );
     case 'code':
       return (
         <code className="rounded border border-line bg-ink px-1.5 py-0.5 font-mono text-xs text-accent-soft">
@@ -83,8 +144,6 @@ const Token: React.FC<{ token: MarkdownToken }> = ({ token }) => {
           <code>{token.content}</code>
         </pre>
       );
-    case 'spoiler':
-      return <Spoiler text={token.content} />;
     case 'mention':
       return <Mention target={token.target} />;
     case 'link':
@@ -94,8 +153,11 @@ const Token: React.FC<{ token: MarkdownToken }> = ({ token }) => {
   }
 };
 
+const Tokens: React.FC<{ tokens: MarkdownToken[] }> = ({ tokens }) =>
+  tokens.map((token, index) => <Token key={index} token={token} />);
+
 /** A written message with its formatting. */
 export const RichText: React.FC<{ text: string }> = ({ text }) => {
   const tokens = useMemo(() => parseMarkdownTokens(text), [text]);
-  return tokens.map((token, index) => <Token key={index} token={token} />);
+  return <Tokens tokens={tokens} />;
 };

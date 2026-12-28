@@ -24,3 +24,5 @@ export * from './mentions';
 export * from './themes';
 export * from './customTheme';
 export * from './profile';
+export * from './nameStyle';
+export * from './poll';

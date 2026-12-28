@@ -11,14 +11,25 @@ import {
   Loader2,
   MessageSquare,
 } from 'lucide-react';
-import { type Message, type Attachment, isMentioned, extractMediaUrls } from '@echo/shared';
+import {
+  extractMediaUrls,
+  isMentioned,
+  isSpoilerFile,
+  withoutSpoiler,
+  type Attachment,
+  type Message,
+} from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
-import { quoteText, useMessageText } from '../services/messageText';
+import { useMessageText } from '../services/messageText';
 import { serverNow } from '../services/serverClock';
 import { p2pFileTransferService, type P2PTransferProgress } from '../services/p2pFileTransfer';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
+import { QuotedMessage } from './QuotedMessage';
+import { PollCard } from './PollCard';
+import { SpoilerCover } from './SpoilerCover';
 import { colorFor } from './ui/colors';
 import { isTooLong, LengthCounter } from './ConversationParts';
 import { RichText } from './RichText';
@@ -176,6 +187,8 @@ interface Props {
   onOpenThread?: (message: Message) => void;
   isInThreadPanel?: boolean;
   joins?: MessageJoins;
+  onOpenQuote?: (messageId: string) => void;
+  isHighlighted?: boolean;
 }
 
 export const ChatMessageItem: React.FC<Props> = ({
@@ -185,6 +198,8 @@ export const ChatMessageItem: React.FC<Props> = ({
   onOpenThread,
   isInThreadPanel = false,
   joins,
+  onOpenQuote,
+  isHighlighted = false,
 }) => {
   const { identity } = useAuthStore();
   const { setReplyingTo } = useChatStore();
@@ -204,7 +219,7 @@ export const ChatMessageItem: React.FC<Props> = ({
     return (
       mediaEmbeds.length === 1 &&
       Boolean(mediaEmbeds[0]) &&
-      text.trim() === mediaEmbeds[0]?.originalUrl
+      text.replaceAll('||', '').trim() === mediaEmbeds[0]?.originalUrl
     );
   }, [mediaEmbeds, text]);
 
@@ -262,7 +277,10 @@ export const ChatMessageItem: React.FC<Props> = ({
   // If message was deleted
   if (message.deleted) {
     return (
-      <div className="flex items-start gap-3 -mx-4 px-4 py-1 rounded opacity-50 select-none">
+      <div
+        data-message-id={message.id}
+        className="flex items-start gap-3 -mx-4 px-4 py-1 rounded opacity-50 select-none"
+      >
         <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold text-fg-faint bg-raised">
           ?
         </div>
@@ -316,16 +334,22 @@ export const ChatMessageItem: React.FC<Props> = ({
             onReply: () => setReplyingTo(message),
             onOpenThread:
               !isInThreadPanel && onOpenThread ? () => onOpenThread(message) : undefined,
-            onEdit: isAuthor ? startEditing : undefined,
+            onEdit: isAuthor && !message.poll ? startEditing : undefined,
             onDelete: canDelete ? () => wsService.deleteMessage(channelId, message.id) : undefined,
           }),
         );
       }}
+      data-message-id={message.id}
+      data-highlighted={isHighlighted || undefined}
       data-joined={joins?.toPrevious || undefined}
       className={`group relative flex items-start gap-3 rounded-2xl px-3.5 transition-colors ${
         joins?.toPrevious ? '!mt-0 rounded-t-none pt-0.5' : 'pt-3'
       } ${joins?.toNext ? 'rounded-b-none pb-0.5' : 'pb-3'} ${
-        isAddressed ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi' : 'bg-card'
+        isHighlighted
+          ? 'bg-accent/50 ring-2 ring-inset ring-accent-hi'
+          : isAddressed
+            ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi'
+            : 'bg-card'
       }`}
     >
       {/* Action Toolbar on Hover */}
@@ -377,7 +401,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         </button>
 
         {/* Edit Button (Author only) */}
-        {isAuthor && (
+        {isAuthor && !message.poll && (
           <button
             onClick={startEditing}
             className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
@@ -423,26 +447,19 @@ export const ChatMessageItem: React.FC<Props> = ({
       {/* Message Body */}
       <div className="flex-1 min-w-0">
         {/* Reply Reference Header */}
-        {message.replyTo && message.replyToAuthorName && (
-          <div className="flex items-center gap-1.5 text-[12px] text-fg-mute mb-1 select-none">
-            <CornerUpLeft className="h-3.5 w-3.5 text-accent-soft" />
-            <span className="font-semibold text-accent-soft">@{message.replyToAuthorName}</span>
-            <span className="truncate max-w-sm text-fg-faint italic">
-              {quoteText(message.replyToContent)}
-            </span>
-          </div>
-        )}
+        <QuotedMessage message={message} channelId={channelId} onOpen={onOpenQuote} />
 
         {/* Header (Author, Time, Edited tag) */}
         {!joins?.toPrevious && (
           <div className="flex items-baseline gap-2">
-            <span
+            <UserName
+              userId={message.authorId}
               onClick={(e) => openProfile(e, author)}
               onContextMenu={handleOpenUserMenu}
-              className="cursor-pointer select-none text-sm font-semibold text-white hover:underline"
+              className="cursor-pointer select-none text-sm font-semibold hover:underline"
             >
               {message.authorName}
-            </span>
+            </UserName>
             {message.authorId.startsWith('bot-') && (
               <span className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm shadow-accent/50 select-none">
                 BOT
@@ -490,6 +507,13 @@ export const ChatMessageItem: React.FC<Props> = ({
               </div>
             </div>
           </div>
+        ) : message.poll ? (
+          <PollCard
+            poll={message.poll}
+            channelId={channelId}
+            messageId={message.id}
+            isAuthor={isAuthor}
+          />
         ) : (
           <>
             {!isOnlyMediaLink && text && (
@@ -503,28 +527,29 @@ export const ChatMessageItem: React.FC<Props> = ({
             {mediaEmbeds.length > 0 && (
               <div className="mt-2 flex flex-col gap-2">
                 {mediaEmbeds.map((embed, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group text-left"
-                    onClick={() => setViewerImage({ url: embed.embedUrl, name: 'GIF' })}
-                    title="Büyütmek için tıkla"
-                    data-image-url={embed.embedUrl}
-                    data-image-name="GIF"
-                  >
-                    {embed.isGif && (
-                      <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                        GIF
-                      </span>
-                    )}
-                    <img
-                      src={embed.embedUrl}
-                      alt="GIF"
-                      loading="lazy"
-                      className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
-                      style={{ maxWidth: '100%' }}
-                    />
-                  </button>
+                  <SpoilerCover key={idx} isHidden={embed.isSpoiler ?? false}>
+                    <button
+                      type="button"
+                      className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group text-left"
+                      onClick={() => setViewerImage({ url: embed.embedUrl, name: 'GIF' })}
+                      title="Büyütmek için tıkla"
+                      data-image-url={embed.embedUrl}
+                      data-image-name="GIF"
+                    >
+                      {embed.isGif && (
+                        <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                          GIF
+                        </span>
+                      )}
+                      <img
+                        src={embed.embedUrl}
+                        alt="GIF"
+                        loading="lazy"
+                        className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
+                        style={{ maxWidth: '100%' }}
+                      />
+                    </button>
+                  </SpoilerCover>
                 ))}
               </div>
             )}
@@ -538,27 +563,30 @@ export const ChatMessageItem: React.FC<Props> = ({
               if (att.type === 'image' || att.type === 'gif') {
                 const imageUrl = att.url.startsWith('/') ? `${SERVER_HTTP_URL}${att.url}` : att.url;
                 return (
-                  <button
-                    key={att.id}
-                    className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group"
-                    onClick={() => setViewerImage({ url: imageUrl, name: att.name })}
-                    title="Büyütmek için tıkla"
-                    data-image-url={imageUrl}
-                    data-image-name={att.name}
-                  >
-                    {att.type === 'gif' && (
-                      <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                        GIF
-                      </span>
-                    )}
-                    <img
-                      src={imageUrl}
-                      alt={att.name}
-                      loading="lazy"
-                      className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
-                      style={{ maxWidth: '100%' }}
-                    />
-                  </button>
+                  <SpoilerCover key={att.id} isHidden={isSpoilerFile(att.name)}>
+                    <button
+                      className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group"
+                      onClick={() =>
+                        setViewerImage({ url: imageUrl, name: withoutSpoiler(att.name) })
+                      }
+                      title="Büyütmek için tıkla"
+                      data-image-url={imageUrl}
+                      data-image-name={withoutSpoiler(att.name)}
+                    >
+                      {att.type === 'gif' && (
+                        <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                          GIF
+                        </span>
+                      )}
+                      <img
+                        src={imageUrl}
+                        alt={withoutSpoiler(att.name)}
+                        loading="lazy"
+                        className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
+                        style={{ maxWidth: '100%' }}
+                      />
+                    </button>
+                  </SpoilerCover>
                 );
               }
               if (att.type === 'file' && att.p2pOffer) {

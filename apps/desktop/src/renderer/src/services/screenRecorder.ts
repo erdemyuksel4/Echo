@@ -9,11 +9,7 @@ class ScreenRecorderService {
   private currentTargetName = '';
 
   private getSupportedMimeType(): string {
-    const candidates = [
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm',
-    ];
+    const candidates = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     for (const mime of candidates) {
       if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
         return mime;
@@ -71,11 +67,15 @@ class ScreenRecorderService {
       // If the stream ends unexpectedly (e.g. streamer stops sharing), automatically finalize recording
       const firstVideoTrack = stream.getVideoTracks()[0];
       if (firstVideoTrack) {
-        firstVideoTrack.addEventListener('ended', () => {
-          if (this.isRecording()) {
-            void this.stopRecording();
-          }
-        }, { once: true });
+        firstVideoTrack.addEventListener(
+          'ended',
+          () => {
+            if (this.isRecording()) {
+              void this.stopRecording();
+            }
+          },
+          { once: true },
+        );
       }
 
       this.mediaRecorder.start(1000); // chunk every 1 second
@@ -87,7 +87,11 @@ class ScreenRecorderService {
     }
   }
 
-  public async stopRecording(): Promise<{ canceled: boolean; filePath: string | null; error?: string }> {
+  public async stopRecording(): Promise<{
+    canceled: boolean;
+    filePath: string | null;
+    error?: string;
+  }> {
     if (!this.mediaRecorder || this.mediaRecorder.state === 'inactive') {
       this.cleanup();
       return { canceled: true, filePath: null };

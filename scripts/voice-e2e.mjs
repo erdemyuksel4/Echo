@@ -7,6 +7,7 @@
 // Audibility is measured on the signal each client sends to its speakers, not on
 // connection states. The clients run hidden, muted and at low priority, one pair at a time,
 // so the test can run while the computer is in use.
+import { writeFileSync } from 'node:fs';
 import { check, runScenarios, sleep } from './e2e-client.mjs';
 
 const SILENT = 0.001;
@@ -15,6 +16,17 @@ async function checkBothHear(a, b, label, timeout) {
   const [ta, tb] = await Promise.all([a.hears(timeout), b.hears(timeout)]);
   check(`${label}: A hears B`, ta !== null, ta === null ? 'silent' : `${ta} ms`);
   check(`${label}: B hears A`, tb !== null, tb === null ? 'silent' : `${tb} ms`);
+}
+
+async function savePage(client) {
+  if (!process.env.ECHO_E2E_PAGE) return;
+  const page = await client.eval(`(() => {
+    const css = [...document.styleSheets].flatMap((s) => [...s.cssRules]).map((r) => r.cssText);
+    const root = document.documentElement.cloneNode(false).outerHTML.replace('</html>', '');
+    return '<!doctype html>' + root + '<meta charset="utf-8"><style>' + css.join('\\n') + '</style>' +
+      document.body.outerHTML;
+  })()`);
+  writeFileSync(process.env.ECHO_E2E_PAGE, page);
 }
 
 const scenarios = {
@@ -56,7 +68,10 @@ const scenarios = {
     await b.joinVoice();
     await checkBothHear(a, b, 'join');
     // First the server notices the drop at once, then it still believes the old socket is alive.
-    for (const [name, client, serverNotices] of [['A', a, true], ['B', b, false]]) {
+    for (const [name, client, serverNotices] of [
+      ['A', a, true],
+      ['B', b, false],
+    ]) {
       await client.eval(`(() => {
         const socket = __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1);
         if (${serverNotices}) socket.close();
@@ -128,12 +143,18 @@ const scenarios = {
       // One full loop of the speech file, so every setting is measured on the same words
       levels[percent] = await b.eval('__loudness(13800)');
       const { rms, max } = levels[percent];
-      console.log(`      %${percent}: rms ${(20 * Math.log10(rms)).toFixed(1)} dB, max ${max.toFixed(2)}`);
+      console.log(
+        `      %${percent}: rms ${(20 * Math.log10(rms)).toFixed(1)} dB, max ${max.toFixed(2)}`,
+      );
     }
     const db = (x, y) => 20 * Math.log10(levels[x].rms / levels[y].rms);
     // A voice that already peaks near full scale cannot get much louder without clipping
     const minBoost = levels[100].max < 0.5 ? 12 : 0;
-    check(`volume: 200% is over ${minBoost} dB louder than 100%`, db(200, 100) > minBoost, `${db(200, 100).toFixed(1)} dB`);
+    check(
+      `volume: 200% is over ${minBoost} dB louder than 100%`,
+      db(200, 100) > minBoost,
+      `${db(200, 100).toFixed(1)} dB`,
+    );
     check('volume: 50% is quieter than 100%', db(50, 100) < -4.5, `${db(50, 100).toFixed(1)} dB`);
     check('volume: 200% does not clip', levels[200].max < 1, levels[200].max.toFixed(2));
   },
@@ -173,7 +194,11 @@ const scenarios = {
     const detail = `speech ${speech.toFixed(3)}, sound ${heard[1].toFixed(3)}`;
     check('join sound: arrives', heard[1] > SILENT, detail);
     check('join sound: about as loud as speech', ratio > 0.5 && ratio < 1.6, detail);
-    check('join sound: follows the chosen level', heard[0.5] < heard[1] * 0.7, heard[0.5].toFixed(3));
+    check(
+      'join sound: follows the chosen level',
+      heard[0.5] < heard[1] * 0.7,
+      heard[0.5].toFixed(3),
+    );
   },
 
   // Prints how loud the microphone file arrives. ECHO_E2E_NS picks the noise suppression mode.
@@ -201,7 +226,10 @@ const scenarios = {
         label,
       );
       const canceller = await a.eval('__mics.at(-1).getSettings().echoCancellation');
-      check(`mic test, ${label}: echo canceller ${loopback ? 'off' : 'on'}`, canceller === !loopback);
+      check(
+        `mic test, ${label}: echo canceller ${loopback ? 'off' : 'on'}`,
+        canceller === !loopback,
+      );
       const live = await a.eval(`__mics.filter((t) => t.readyState === 'live').length`);
       check(`mic test, ${label}: one microphone open`, live === 1, live);
       await a.eval(`(() => {
@@ -215,7 +243,8 @@ const scenarios = {
     };
     await a.click('Ayarlar');
     await sleep(500);
-    if (!(await a.eval(`!!${button('Mikrofonu Test Et')}`))) await a.eval(`${button('Ses')}.click()`);
+    if (!(await a.eval(`!!${button('Mikrofonu Test Et')}`)))
+      await a.eval(`${button('Ses')}.click()`);
     await a.until(`!!${button('Mikrofonu Test Et')}`, 'microphone test button');
     await a.eval(`${button('Mikrofonu Test Et')}.click()`);
     await checkTest(true, 'playback on');
@@ -230,6 +259,91 @@ const scenarios = {
     await sleep(500);
     const live = await a.eval(`__mics.filter((t) => t.readyState === 'live').length`);
     check('mic test, stopped: microphone released', live === 0, live);
+  },
+
+  // Sound effects from the own computer, heard by the others also while muted or deafened.
+  async effects(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+    await a.eval('window.echoApi.overlay.open()');
+    await a.click('Mikrofonu Kapat');
+    await a.click('Ses Efektleri');
+    await a.until(`document.body.innerText.includes('Henüz efektin yok')`, 'empty list');
+    await a.eval(`(() => {
+      const wav = (seconds) => {
+        const count = seconds * 24000;
+        const view = new DataView(new ArrayBuffer(44 + count * 2));
+        [...'RIFF____WAVEfmt '].forEach((c, i) => view.setUint8(i, c.charCodeAt(0)));
+        [...'data'].forEach((c, i) => view.setUint8(36 + i, c.charCodeAt(0)));
+        view.setUint32(4, 36 + count * 2, true);
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 24000, true);
+        view.setUint32(28, 48000, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        view.setUint32(40, count * 2, true);
+        for (let i = 0; i < count; i++) view.setInt16(44 + i * 2, i % 48 < 24 ? 12000 : -12000, true);
+        return view;
+      };
+      const data = new DataTransfer();
+      data.items.add(new File([wav(2)], 'kisa.wav'));
+      data.items.add(new File([wav(20)], 'uzun.wav'));
+      data.items.add(new File(['bozuk'], 'bozuk.mp3'));
+      const input = document.querySelector('[aria-label="Ses efektleri"] input[type=file]');
+      input.files = data.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    const count = `document.querySelectorAll('[data-effect]').length`;
+    await a.until(`${count} === 2`, 'two effects');
+    check(
+      'effects: a broken file is named',
+      await a.eval(`document.body.innerText.includes('bozuk.mp3')`),
+    );
+    const press = (name) =>
+      a.eval(
+        `[...document.querySelectorAll('[data-effect]')].find((e) => e.textContent === '${name}').click()`,
+      );
+    const before = await b.peak(1500);
+    check('effects: silent before', before < SILENT, before.toFixed(5));
+    await press('kisa');
+    check('effects: B hears it while A is muted', (await b.hears(3000)) !== null);
+    await sleep(3500);
+    const after = await b.peak(1500);
+    check('effects: silent when it is over', after < SILENT, after.toFixed(5));
+    await press('uzun');
+    check('effects: B hears the long one', (await b.hears(3000)) !== null);
+    await savePage(a);
+    await press('uzun');
+    await sleep(1200);
+    const stopped = await b.peak(1500);
+    check('effects: a second press stops it', stopped < SILENT, stopped.toFixed(5));
+    await a.click('Kapat');
+    await a.click('Sağırlaştır');
+    await a.click('Ses Efektleri');
+    await a.until(`${count} === 2`, 'effects again');
+    await press('kisa');
+    check('effects: B hears it while A is deafened', (await b.hears(3000)) !== null);
+    await sleep(3000);
+    await a.click('Kapat');
+    await a.click('Sağırlaştırmayı Kaldır');
+    check('effects: the microphone still works', (await b.hears()) !== null);
+    await a.cdp('Page.reload');
+    await a.until('!!__voiceButton()', 'group');
+    await a.eval('window.echoApi.overlay.open()');
+    await a.joinVoice();
+    await a.until(`!!document.querySelector('[title="Ses Efektleri"]')`, 'voice panel');
+    await a.click('Ses Efektleri');
+    check(
+      'effects: kept after a restart',
+      await a.until(`${count} === 2`, 'kept').then(
+        () => true,
+        () => false,
+      ),
+    );
   },
 
   // Leaving before the microphone is ready must not leave a ghost in the channel.

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { isMuted } from './useMuteStore';
 import { isConversationVisible } from './useChatWindowStore';
-import { byTime, mergeHistory, type DmMessage, type DmThread } from '@echo/shared';
+import { byTime, hideSpoilers, mergeHistory, type DmMessage, type DmThread } from '@echo/shared';
 import { without } from '../services/records';
 import { alertMessage } from '../services/alert';
 
@@ -104,7 +104,7 @@ export const useDmStore = create<DmState>((set) => ({
       }
 
       if (!isOutgoing && !isCurrentlyActive && !isMuted(peerId)) {
-        alertMessage(`DM: ${peerName}`, msg.content);
+        alertMessage(`DM: ${peerName}`, hideSpoilers(msg.content));
       }
 
       return {

@@ -7,6 +7,7 @@ import { useChatStore } from '../stores/useChatStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
 import { voiceChannelItems } from '../services/menus/voiceMenus';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
@@ -47,6 +48,7 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
       <div className="flex items-center gap-1">
         <button
           onClick={handleOpen}
+          aria-label={isJoined ? undefined : `${channel.name} kanalına katıl`}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs font-semibold text-white transition-colors hover:bg-raised"
         >
           <Volume2
@@ -59,15 +61,6 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
             </span>
           )}
         </button>
-        {!isJoined && (
-          <button
-            onClick={handleOpen}
-            aria-label={`${channel.name} kanalına katıl`}
-            className="shrink-0 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-white transition-colors hover:bg-accent-hi"
-          >
-            Katıl
-          </button>
-        )}
       </div>
 
       {participants.length > 0 && (
@@ -96,13 +89,9 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
                   color={isLocal ? identity?.avatarColor : undefined}
                   isSpeaking={speaking}
                 />
-                <span
-                  className={`truncate text-xs ${
-                    speaking ? 'text-emerald-300 font-semibold' : 'text-fg-soft'
-                  }`}
-                >
+                <UserName userId={p.userId} className="truncate text-xs font-semibold">
                   {p.displayName} {isLocal && '(Sen)'}
-                </span>
+                </UserName>
                 {p.isBot && (
                   <span className="shrink-0 rounded-full bg-accent px-1 py-0.5 text-[10px] font-semibold text-white">
                     BOT

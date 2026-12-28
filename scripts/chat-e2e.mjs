@@ -79,6 +79,12 @@ const choose = async (client, item) => {
   await client.until(`!!__button(${q(item)})`, `button ${item}`);
   await client.eval(`__button(${q(item)}).click()`);
 };
+/** The bar over the message field names the message that is being answered. */
+const quotes = (client, text) =>
+  client
+    .until(`!!document.querySelector('[data-reply-bar]')?.innerText.includes(${q(text)})`, text)
+    .then(() => true)
+    .catch(() => false);
 const openMenu = (client, text) => client.eval(`__menu(${q(text)})`);
 
 async function prepare(...clients) {
@@ -111,6 +117,51 @@ async function savePage(client) {
   })()`);
   writeFileSync(process.env.ECHO_E2E_PAGE, page);
 }
+
+/** Drops a drawn picture named resim.png on the chat. */
+const dropPicture = (client) =>
+  client.eval(`(async () => {
+      const canvas = document.createElement('canvas');
+      Object.assign(canvas, { width: 320, height: 200 });
+      canvas.getContext('2d').fillRect(20, 20, 100, 100);
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+      const data = new DataTransfer();
+      data.items.add(new File([blob], 'resim.png', { type: 'image/png' }));
+      let el = __messageBox();
+      while (!el.className?.includes?.('panel relative')) el = el.parentElement;
+      el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    })()`);
+
+/** Answers with a drawn up history of several days instead of the server's. */
+const fakeHistory = (client, total) =>
+  client.eval(`(() => {
+      const sent = __sent.map((m) => JSON.parse(m)).find((m) => m.t === 'msg.send');
+      const { channelId } = sent.d;
+      const day = 86400000;
+      const history = Array.from({ length: ${total} }, (_, i) => ({
+        id: '0' + String(i).padStart(6, '0'), channelId, authorId: 'u' + (i % 3), authorName: 'Eski ' + (i % 3),
+        content: 'eski ' + i, attachments: [], replyTo: null, editedAt: null, deleted: false, reactions: {},
+        createdAt: Date.now() - (i < 280 ? 6 * day - i * 1000 : day - i * 1000),
+      }));
+      Object.assign(history.at(-1), { replyTo: '0000020', replyToAuthorName: 'Eski 2', replyToContent: 'eski 20' });
+      Object.assign(history.at(-2), { replyTo: 'yok', replyToAuthorName: 'Eski 1', replyToContent: 'yok' });
+      const socket = __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1);
+      const answer = (before, limit) => {
+        const end = before ? history.findIndex((m) => m.id === before) : history.length;
+        const start = Math.max(0, end - limit);
+        const d = { channelId, messages: history.slice(start, end), hasMore: start > 0 };
+        socket.onmessage({ data: JSON.stringify({ v: 1, t: 'history.data', d }) });
+      };
+      window.__asked = [];
+      const send = socket.send.bind(socket);
+      socket.send = (data) => {
+        const { t, d } = JSON.parse(data);
+        if (t !== 'history.fetch') return send(data);
+        __asked.push(d.limit);
+        setTimeout(() => answer(d.before, d.limit), 50);
+      };
+      answer(undefined, 100);
+    })()`);
 
 const scenarios = {
   async messages(a, b) {
@@ -157,7 +208,7 @@ const scenarios = {
 
     await openMenu(a, 'son hali');
     await choose(a, 'Yanıtla');
-    check('reply: quote is readable', await sees(a, '"son hali"'));
+    check('reply: quote is readable', await quotes(a, 'son hali'));
     await say(a, 'yanıtım');
     check(
       'reply: B sees the quote',
@@ -187,34 +238,12 @@ const scenarios = {
     await savePage(a);
 
     const total = 330;
-    await a.eval(`(() => {
-      const sent = __sent.map((m) => JSON.parse(m)).find((m) => m.t === 'msg.send');
-      const { channelId } = sent.d;
-      const day = 86400000;
-      const history = Array.from({ length: ${total} }, (_, i) => ({
-        id: '0' + String(i).padStart(6, '0'), channelId, authorId: 'u' + (i % 3), authorName: 'Eski ' + (i % 3),
-        content: 'eski ' + i, attachments: [], replyTo: null, editedAt: null, deleted: false, reactions: {},
-        createdAt: Date.now() - (i < 280 ? 6 * day - i * 1000 : day - i * 1000),
-      }));
-      const socket = __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1);
-      const answer = (before, limit) => {
-        const end = before ? history.findIndex((m) => m.id === before) : history.length;
-        const start = Math.max(0, end - limit);
-        const d = { channelId, messages: history.slice(start, end), hasMore: start > 0 };
-        socket.onmessage({ data: JSON.stringify({ v: 1, t: 'history.data', d }) });
-      };
-      window.__asked = [];
-      const send = socket.send.bind(socket);
-      socket.send = (data) => {
-        const { t, d } = JSON.parse(data);
-        if (t !== 'history.fetch') return send(data);
-        __asked.push(d.limit);
-        setTimeout(() => answer(d.before, d.limit), 50);
-      };
-      answer(undefined, 100);
-    })()`);
+    await fakeHistory(a, total);
     await sleep(500);
-    const shown = () => a.eval(`(document.body.innerText.match(/^eski \\d+$/gm) ?? []).length`);
+    const shown = () =>
+      a.eval(
+        `[...document.querySelectorAll('[data-message-id] span')].filter((e) => /^eski \\d+$/.test(e.textContent) && !e.closest('[data-quote]')).length`,
+      );
     check('timeline: opens with two days', (await shown()) === 50, `${await shown()}`);
     const counts = [];
     for (let step = 0; step < 4; step++) {
@@ -239,6 +268,95 @@ const scenarios = {
   },
 
   // A GIF as group photo moves for the owner and arrives moving at the other member.
+  async oldquote(a, b) {
+    await inOneGroup(a, b);
+    await say(a, 'ilk satır');
+    await sees(b, 'ilk satır');
+    await fakeHistory(a, 330);
+    await a.until(`document.querySelectorAll('[data-quote]').length === 2`, 'quotes');
+    check(
+      'oldquote: not loaded yet',
+      !(await a.eval(`!!document.querySelector('[data-message-id="0000020"]')`)),
+    );
+    // Two quotes: one leads to a message that is not loaded, the other nowhere.
+    await a.eval(`document.querySelectorAll('[data-quote]')[1].click()`);
+    check(
+      'oldquote: a quote leads to an old message',
+      await a
+        .until(
+          `!!document.querySelector('[data-message-id="0000020"][data-highlighted]')`,
+          'old message',
+        )
+        .then(
+          () => true,
+          () => false,
+        ),
+    );
+    await a.eval(`document.querySelectorAll('[data-quote]')[0].click()`);
+    check('oldquote: or says that it is gone', await sees(a, 'Asıl mesaj bulunamadı'));
+  },
+
+  async emojis(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    await a.eval(`__fill(__messageBox(), 'selam dünya')`);
+    await a.eval('__messageBox().setSelectionRange(5, 5)');
+    await a.click('Emoji Ekle');
+    const emoji = (e) => `document.querySelector('[aria-label="Emojiler"] [aria-label="${e}"]')`;
+    await a.until(`!!${emoji('😂')}`, 'emojis');
+    for (const e of ['😂', '🔥']) {
+      await a.eval(`${emoji(e)}.click()`);
+      await sleep(120);
+    }
+    check('emojis: go to the cursor', (await a.eval('__messageBox().value')) === 'selam😂🔥 dünya');
+    await savePage(a);
+    await a.eval('__messageBox().form.requestSubmit()');
+    check('emojis: arrive', await sees(b, 'selam😂🔥 dünya'));
+  },
+
+  // A reply shows what it answers, with its picture, and leads there.
+  async quotes(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    await dropPicture(a);
+    await a.until(`!!document.querySelector('img[alt^="resim"]')`, 'staged picture');
+    await a.eval('__messageBox().form.requestSubmit()');
+    const picture = `document.querySelector('[data-message-id] img[alt^="resim"]')`;
+    await b.until(`${picture}?.naturalWidth > 0`, 'picture at B');
+    for (let i = 1; i <= 30; i++) {
+      await say(a, `dolgu ${i}`);
+      await sleep(1100 / 4);
+    }
+    check('quotes: filled up', await sees(b, 'dolgu 30', 15000));
+    await b.eval(
+      `${picture}.closest('[data-message-id]').querySelector('[title="Yanıtla"]').click()`,
+    );
+    await sleep(200);
+    await say(b, 'bu ne güzelmiş');
+    for (const c of [a, b]) {
+      const small = `document.querySelector('[data-quote] [data-quote-picture]')`;
+      await c.until(`${small}?.naturalWidth > 0`, 'small picture');
+    }
+    check('quotes: both see the quoted picture', true);
+    const inView = `(() => {
+      const r = ${picture}.closest('[data-message-id]').getBoundingClientRect();
+      const l = ${picture}.closest('.overflow-y-auto').getBoundingClientRect();
+      return r.bottom > l.top && r.top < l.bottom; })()`;
+    check('quotes: the original is out of view', !(await a.eval(inView)));
+    await savePage(a);
+    await a.eval(`document.querySelector('[data-quote]').click()`);
+    await sleep(300);
+    check('quotes: a click goes there', await a.eval(inView));
+    check('quotes: and highlights it', await a.eval(`!!${picture}.closest('[data-highlighted]')`));
+    await sleep(2800);
+    check(
+      'quotes: for a moment',
+      !(await a.eval(`!!document.querySelector('[data-highlighted]')`)),
+    );
+    await a.eval(`${picture}.closest('[data-message-id]').querySelector('[title="Sil"]').click()`);
+    check('quotes: says when it is deleted', await sees(b, 'Asıl mesaj silindi'));
+  },
+
   async gifphoto(a, b) {
     if (!process.env.ECHO_E2E_GIF) return console.log('SKIP gifphoto: set ECHO_E2E_GIF to a GIF');
     await inOneGroup(a, b);
@@ -294,6 +412,117 @@ const scenarios = {
     check('gifphoto: small enough', info.bytes <= 65536);
     await b.eval('window.echoApi.overlay.open()');
     await savePage(b);
+  },
+
+  // Asking, voting, changing the vote and ending, as both sides see it.
+  async polls(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    await a.click('Anket oluştur');
+    await a.until(`!!document.querySelector('[role=dialog]')`, 'dialog');
+    const field = (n) =>
+      `document.querySelectorAll('[role=dialog] input:not([type=checkbox])')[${n}]`;
+    check('polls: not without answers', await a.eval(`__button('Paylaş').disabled`));
+    await a.eval(`__button('Seçenek ekle').click()`);
+    for (const [n, text] of ['Hangi oyun?', 'CS', 'Valorant', 'LoL'].entries()) {
+      await a.eval(`__fill(${field(n)}, ${q(text)})`);
+      await sleep(50);
+    }
+    await choose(a, 'Paylaş');
+    const card = `document.querySelector('[aria-label="Anket: Hangi oyun?"]')`;
+    for (const c of [a, b]) await c.until(`!!${card}`, 'poll');
+    const vote = async (c, n) => {
+      await c.eval(`${card}.querySelector('[data-answer="${n}"]').click()`);
+      await sleep(80);
+      await choose(c, 'Oy ver');
+    };
+    const shows = (c, text) =>
+      c.until(`${card}.innerText.includes(${q(text)})`, text, 5000).then(
+        () => true,
+        () => false,
+      );
+    await vote(a, 1);
+    check('polls: A sees the own vote', await shows(a, '1 oy · %100'));
+    await vote(b, 0);
+    check('polls: A sees both votes', (await shows(a, '2 kişi')) && (await shows(a, '1 oy · %50')));
+    await choose(b, 'Oyumu geri al');
+    check('polls: vote taken back', await shows(a, '1 kişi'));
+    await vote(b, 1);
+    check('polls: vote changed', await shows(a, '2 oy · %100'));
+    check(
+      'polls: cannot be edited',
+      !(await a.eval(`!!document.querySelector('[title="Düzenle"]')`)),
+    );
+    check('polls: B cannot end it', !(await b.eval(`!!__button('Bitir')`)));
+    await savePage(b);
+    await choose(a, 'Bitir');
+    check('polls: ended for B', await shows(b, 'Anket bitti'));
+    check('polls: no more votes', !(await b.eval(`!!__button('Oyumu geri al')`)));
+    await b.cdp('Page.reload');
+    await b.until(`!!${card}`, 'poll after a restart');
+    check('polls: kept on the server', await shows(b, '2 oy · %100'));
+  },
+
+  // Names, text formats and spoilers.
+  async styles(a, b) {
+    await inOneGroup(a, b);
+    await say(a, 'ilk mesaj');
+    await sees(b, 'ilk mesaj');
+    const look = `(() => { const s = [...document.querySelectorAll('[data-user-name]')]
+      .filter((e) => e.textContent.trim() === 'Test A').map((e) => getComputedStyle(e));
+      return s.map((x) => x.color + ' ' + x.fontFamily).filter((x, i, all) => all.indexOf(x) === i); })()`;
+    const [atA, atB] = [await a.eval(look), await b.eval(look)];
+    check(
+      'styles: one random color, the same for both',
+      atA.length === 1 && atA[0] === atB[0],
+      atA,
+    );
+    await a.eval('window.echoApi.overlay.open()');
+    await a.click('Ayarlar');
+    await a.until(`!!__button('Profil')`, 'settings');
+    await choose(a, 'Profil');
+    await a.until(`!!document.querySelector('[title="Turkuaz"]')`, 'colors');
+    await a.click('Turkuaz');
+    await a.click('Kitap');
+    if (process.env.ECHO_E2E_SETTINGS) {
+      const target = process.env.ECHO_E2E_PAGE;
+      process.env.ECHO_E2E_PAGE = process.env.ECHO_E2E_SETTINGS;
+      await savePage(a);
+      process.env.ECHO_E2E_PAGE = target ?? '';
+    }
+    const isChosen = `(${look}).every((x) => x.startsWith('rgb(95, 214, 207)') && x.includes('Georgia'))`;
+    check(
+      'styles: B sees the choice at once',
+      await b.until(isChosen, 'choice', 5000).then(
+        () => true,
+        () => false,
+      ),
+    );
+    await b.cdp('Page.reload');
+    await b.until(`(${look}).length > 0 && ${isChosen}`, 'choice after a restart');
+    await prepare(b);
+
+    await b.until('!!__messageBox()', 'message box');
+    await b.eval(`__fill(__messageBox(), 'katil uşak')`);
+    await b.eval(`__messageBox().setSelectionRange(6, 10)`);
+    await b.click('Yazı biçimi');
+    await b.until(`!!document.querySelector('[role=menu]')`, 'formats');
+    await b.eval(
+      `[...document.querySelectorAll('[role=menu] button')].find((x) => x.textContent === 'Spoiler').click()`,
+    );
+    await sleep(150);
+    check('styles: spoiler marks', (await b.eval('__messageBox().value')) === 'katil ||uşak||');
+    await b.eval('__messageBox().form.requestSubmit()');
+    const spoiler = `document.querySelector('button[data-spoiler]')`;
+    await a.until(`!!${spoiler}`, 'spoiler');
+    check('styles: spoiler is hidden', !(await a.eval(`document.body.innerText.includes('uşak')`)));
+    await say(b, '# Başlık **kalın**');
+    await say(b, '> alıntı ~~üstü~~ ||*iç içe*||');
+    await a.until(`!!document.querySelector('blockquote')`, 'quote');
+    check('styles: heading', await a.eval(`!!document.querySelector('[role=heading] strong')`));
+    await savePage(b);
+    await a.eval(`${spoiler}.click()`);
+    check('styles: spoiler opens', await sees(a, 'uşak', 2000));
   },
 
   // Whatever is written without a connection arrives once, in order, when it is back.
@@ -443,7 +672,7 @@ const scenarios = {
     );
     await a.eval(`__menu('eskiden yeniye')`);
     await choose(a, 'Yanıtla');
-    check('versions: quote is readable', await sees(a, '"eskiden yeniye"'));
+    check('versions: quote is readable', await quotes(a, 'eskiden yeniye'));
     await openMenu(a, 'Test B');
     await choose(a, 'Mesaj gönder');
     await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
@@ -580,17 +809,7 @@ const scenarios = {
 
   async image(a, b) {
     await inOneGroup(a, b);
-    await b.eval(`(async () => {
-      const canvas = document.createElement('canvas');
-      Object.assign(canvas, { width: 320, height: 200 });
-      canvas.getContext('2d').fillRect(20, 20, 100, 100);
-      const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
-      const data = new DataTransfer();
-      data.items.add(new File([blob], 'resim.png', { type: 'image/png' }));
-      let el = __messageBox();
-      while (!el.className?.includes?.('panel relative')) el = el.parentElement;
-      el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
-    })()`);
+    await dropPicture(b);
     await sleep(1500);
     await b.eval('__messageBox().form.requestSubmit()');
     for (const c of [a, b]) {

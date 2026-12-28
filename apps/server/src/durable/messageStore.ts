@@ -1,6 +1,13 @@
 import { encodeTime } from 'ulidx';
-import { isE2EEMessage, type Attachment, type Message } from '@echo/shared';
+import {
+  isE2EEMessage,
+  type Attachment,
+  type Message,
+  type Poll,
+  type PollDraft,
+} from '@echo/shared';
 import { parseAttachments, removeAttachment, storedAttachmentIds } from './attachments';
+import { PollStore } from './pollStore';
 import { firstRow, type Sql } from './sql';
 
 /** How long a message sent again is recognised as the same one. */
@@ -18,15 +25,21 @@ export interface NewMessage {
   replyTo: string | null;
   threadId: string | null;
   createdAt: number;
+  poll?: PollDraft;
 }
 
 type Page = { messages: Message[]; hasMore: boolean };
 
 /** Written messages of a group. Ids are ULIDs, so sorting by id sorts by time. */
 export class MessageStore {
-  constructor(private readonly sql: Sql) {}
+  readonly polls: PollStore;
+
+  constructor(private readonly sql: Sql) {
+    this.polls = new PollStore(sql);
+  }
 
   prepare(): void {
+    this.polls.prepare();
     try {
       this.sql.exec(`ALTER TABLE messages ADD COLUMN client_id TEXT`);
     } catch {
@@ -55,7 +68,9 @@ export class MessageStore {
         authorId,
       ),
     );
-    return row ? toMessage(row, {}) : null;
+    if (!row) return null;
+    const id = String(row.id);
+    return toMessage(row, {}, this.polls.of([id])[id]);
   }
 
   add(message: NewMessage): Message {
@@ -82,6 +97,7 @@ export class MessageStore {
       message.threadId,
       message.clientId ?? null,
     );
+    const poll = message.poll && this.polls.add(message.id, message.poll, message.createdAt);
     return {
       id: message.id,
       channelId: message.channelId,
@@ -99,6 +115,7 @@ export class MessageStore {
       threadId: message.threadId,
       threadCount: 0,
       threadLastReplyAt: null,
+      ...(poll && { poll }),
     };
   }
 
@@ -137,6 +154,7 @@ export class MessageStore {
       id,
     );
     this.sql.exec(`DELETE FROM reactions WHERE message_id = ?`, id);
+    this.polls.erase(id);
     for (const fileId of storedAttachmentIds(parseAttachments(row.attachments_json))) {
       this.eraseFile(fileId, String(row.author_id));
     }
@@ -187,8 +205,14 @@ export class MessageStore {
     ];
     const hasMore = rows.length > limit;
     const shown = rows.slice(0, limit).reverse();
-    const reactions = this.reactionsOf(shown.map((r) => String(r.id)));
-    return { messages: shown.map((r) => toMessage(r, reactions[String(r.id)] ?? {})), hasMore };
+    const ids = shown.map((r) => String(r.id));
+    const reactions = this.reactionsOf(ids);
+    const polls = this.polls.of(ids);
+    const messages = shown.map((r) => {
+      const id = String(r.id);
+      return toMessage(r, reactions[id] ?? {}, polls[id]);
+    });
+    return { messages, hasMore };
   }
 
   private reactionsOf(messageIds: string[]): Record<string, Record<string, string[]>> {
@@ -206,7 +230,11 @@ export class MessageStore {
   }
 }
 
-function toMessage(row: Record<string, unknown>, reactions: Record<string, string[]>): Message {
+function toMessage(
+  row: Record<string, unknown>,
+  reactions: Record<string, string[]>,
+  poll?: Poll,
+): Message {
   const text = (value: unknown): string | null => (value == null ? null : String(value));
   return {
     id: String(row.id),
@@ -227,5 +255,6 @@ function toMessage(row: Record<string, unknown>, reactions: Record<string, strin
     threadId: text(row.thread_id),
     threadCount: Number(row.thread_count ?? 0),
     threadLastReplyAt: row.thread_last_reply_at == null ? null : Number(row.thread_last_reply_at),
+    ...(poll && { poll }),
   };
 }

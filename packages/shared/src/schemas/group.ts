@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NameStyleSchema } from '../nameStyle';
 
 export const UserRoleSchema = z.enum(['owner', 'admin', 'member']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
@@ -26,6 +27,7 @@ export const GroupMemberSchema = z.object({
   joinedAt: z.number().int().positive(),
   banned: z.boolean().default(false),
   status: z.enum(['online', 'idle', 'offline']).default('offline'),
+  nameStyle: NameStyleSchema.optional(),
 });
 
 export type GroupMember = z.infer<typeof GroupMemberSchema>;

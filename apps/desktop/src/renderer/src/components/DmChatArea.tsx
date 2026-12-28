@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Send } from 'lucide-react';
 import type { DmMessage } from '@echo/shared';
 import { useDmStore, type ActivePeer } from '../stores/useDmStore';
@@ -6,6 +6,7 @@ import { directMessageTextItems } from '../services/menus/conversationMenus';
 import { openProfile } from '../services/menus/userMenu';
 import { openMenu } from '../stores/useMenuStore';
 import { Avatar } from './ui/Avatar';
+import { UserName } from './ui/UserName';
 import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
@@ -22,6 +23,9 @@ import { serverNow } from '../services/serverClock';
 import { PendingMessages } from './PendingMessages';
 import { messageJoins } from '../services/messageGroups';
 import { RichText } from './RichText';
+import { EmojiPicker } from './EmojiPicker';
+import { FormatMenu, formatSelection } from './FormatMenu';
+import { formatOfKey } from '../services/textFormat';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 
@@ -39,6 +43,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   const setDraft = useChatWindowStore((s) => s.setDraft);
   const setContent = (text: string): void => setDraft(peer.peerId, text);
 
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const peerMessages = messages[peer.peerId] ?? NO_MESSAGES;
 
   // Fetch history on peer change
@@ -72,6 +77,12 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    const format = formatOfKey(e);
+    if (format) {
+      e.preventDefault();
+      formatSelection(e.currentTarget, format, setContent);
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -102,7 +113,9 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
             <Avatar id={peer.peerId} name={peer.peerName} color={peer.peerColor} size={38} />
           </button>
           <div>
-            <div className="font-semibold text-white text-base leading-5">{peer.peerName}</div>
+            <div className="text-base font-semibold leading-5">
+              <UserName userId={peer.peerId}>{peer.peerName}</UserName>
+            </div>
             <div className="text-[11px] text-fg-mute flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               <span>Direkt Mesajlaşma</span>
@@ -187,9 +200,9 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                         <div
                           className={`flex items-center gap-2 mb-1 ${isMe ? 'justify-end' : 'justify-start'}`}
                         >
-                          <span className="font-semibold text-xs text-white">
+                          <UserName userId={msg.fromUserId} className="text-xs font-semibold">
                             {isMe ? 'Sen' : msg.fromName}
-                          </span>
+                          </UserName>
                           <span className="text-[11px] text-fg-faint">{timeStr}</span>
                         </div>
                       )}
@@ -224,14 +237,20 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       {/* Input */}
       <div className="p-4 pt-1">
         <LengthCounter text={content} />
-        <form onSubmit={handleSend} className="relative flex items-center">
+        <form
+          onSubmit={handleSend}
+          className="relative flex items-center rounded-full bg-ink pl-1.5"
+        >
+          <FormatMenu inputRef={inputRef} onChange={setContent} />
+          <EmojiPicker inputRef={inputRef} onChange={setContent} />
           <input
+            ref={inputRef}
             type="text"
             value={content}
             onChange={(e) => setContent(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={`@${peer.peerName} kullanıcısına mesaj gönder...`}
-            className="h-12 w-full rounded-full bg-ink pl-5 pr-14 text-sm text-white placeholder-fg-mute"
+            className="h-12 w-full rounded-full bg-transparent pl-2 pr-14 text-sm text-white placeholder-fg-mute"
           />
           <button
             type="submit"
