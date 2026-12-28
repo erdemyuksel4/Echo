@@ -5,6 +5,8 @@ import { getSignedAuthHeaders } from './signedFetch';
 const RELAY_TTL_MS = 60 * 60_000;
 /** An answer without a relay may only mean that we are not in a group yet. */
 const NO_RELAY_TTL_MS = 60_000;
+/** Joining a voice channel waits for the answer, so it must not wait forever. */
+const REQUEST_TIMEOUT_MS = 5_000;
 
 const hasRelay = (servers: RTCIceServer[]): boolean =>
   servers.some((server) => [server.urls].flat().some((url) => /^turns?:/.test(url)));
@@ -32,7 +34,10 @@ class IceServersService {
   private async load(): Promise<void> {
     try {
       const headers = await getSignedAuthHeaders('turn');
-      const response = await fetch(`${SERVER_HTTP_URL}/api/turn`, { headers });
+      const response = await fetch(`${SERVER_HTTP_URL}/api/turn`, {
+        headers,
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
       if (!response.ok) {
         console.warn(`[Echo ICE] /api/turn returned HTTP ${response.status}`);
         return;

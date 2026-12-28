@@ -24,7 +24,6 @@ import { useVoiceStore } from '../stores/useVoiceStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useMusicStore } from '../stores/useMusicStore';
 import { soundService } from './sound';
-import { getVoiceSound } from './voiceSounds';
 import {
   answerGroupPhotoRequest,
   receiveGroupPhoto,
@@ -524,12 +523,10 @@ class EchoWebSocketService {
         const wasPresent = voiceStore.channelParticipants[data.channelId]?.some(
           (p) => p.userId === data.userId,
         );
-        if (!wasPresent && data.channelId === voiceStore.currentChannelId) {
-          const ownSound = data.userId === myUserId ? getVoiceSound('join') : null;
-          if (ownSound) soundService.playVoiceSound(ownSound);
-          else if (!data.customSound) {
-            soundService.play(data.userId.startsWith('bot-') ? 'botJoin' : 'join');
-          }
+        const isNewHere = !wasPresent && data.channelId === voiceStore.currentChannelId;
+        // Our own sound follows when we are connected; see webrtcService.
+        if (isNewHere && data.userId !== myUserId && !data.customSound) {
+          soundService.play(data.userId.startsWith('bot-') ? 'botJoin' : 'join');
         }
 
         if (data.userId === myUserId) {

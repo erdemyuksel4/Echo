@@ -97,6 +97,8 @@ const scenarios = {
     await a.joinVoice();
     await sleep(1500);
     await b.joinVoice();
+    const early = await b.peak(4000);
+    check('blocked network: no join sound yet', early < SILENT, early.toFixed(5));
     const failed = `__peers.some((p) => p.connectionState === 'failed' || p.signalingState === 'closed')`;
     await Promise.all([a, b].map((c) => c.until(failed, 'connection failure', 45_000)));
     const status = await b.eval(`document.body.innerText.includes('Ses Bağlandı')`);
