@@ -1,4 +1,5 @@
 /** Short interface sounds, generated so that no audio files have to be shipped. */
+import { playLocally } from './voiceSounds';
 
 export type SoundCategory = 'messages' | 'voice' | 'streams' | 'music' | 'ownMic';
 
@@ -132,6 +133,11 @@ class SoundService {
 
   isCategoryEnabled(category: SoundCategory): boolean {
     return !this.disabled.has(category);
+  }
+
+  /** A person's own join or leave sound, under the same switch as the default ones. */
+  playVoiceSound(samples: Float32Array<ArrayBuffer>): void {
+    if (this.isOn && this.isCategoryEnabled('voice')) playLocally(samples);
   }
 
   setCategoryEnabled(category: SoundCategory, enabled: boolean): void {

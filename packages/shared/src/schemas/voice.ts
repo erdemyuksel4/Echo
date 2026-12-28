@@ -18,12 +18,16 @@ export type VoiceSignalData = z.infer<typeof VoiceSignalDataSchema>;
 // Client -> Server Payloads
 export const ClientVoiceJoinPayloadSchema = z.object({
   channelId: z.string(),
+  /** The person's own sound is heard through their microphone, so no other one is played. */
+  customSound: z.boolean().optional(),
 });
 
 export type ClientVoiceJoinPayload = z.infer<typeof ClientVoiceJoinPayloadSchema>;
 
 export const ClientVoiceLeavePayloadSchema = z.object({
   channelId: z.string(),
+  /** The person's own sound is heard through their microphone, so no other one is played. */
+  customSound: z.boolean().optional(),
 });
 
 export type ClientVoiceLeavePayload = z.infer<typeof ClientVoiceLeavePayloadSchema>;
@@ -91,6 +95,7 @@ export const ServerVoiceUserJoinedPayloadSchema = z.object({
   userId: z.string(),
   displayName: z.string(),
   currentParticipants: z.array(VoiceParticipantSchema),
+  customSound: z.boolean().optional(),
 });
 
 export type ServerVoiceUserJoinedPayload = z.infer<typeof ServerVoiceUserJoinedPayloadSchema>;
@@ -98,6 +103,7 @@ export type ServerVoiceUserJoinedPayload = z.infer<typeof ServerVoiceUserJoinedP
 export const ServerVoiceUserLeftPayloadSchema = z.object({
   channelId: z.string(),
   userId: z.string(),
+  customSound: z.boolean().optional(),
 });
 
 export type ServerVoiceUserLeftPayload = z.infer<typeof ServerVoiceUserLeftPayloadSchema>;

@@ -1,95 +1,95 @@
-import React, { useState, useEffect } from 'react';
-import { Inbox, Plus, Trash2, X } from 'lucide-react';
-import { useChatStore } from '../stores/useChatStore';
-import { useAuthStore } from '../stores/useAuthStore';
-import { useOverlayStore } from '../stores/useOverlayStore';
-import { useEscapeClose } from '../hooks/useEscapeClose';
+import React from 'react';
+import { Inbox, Plus, X } from 'lucide-react';
+import { useHostWindow } from '../hooks/useHostWindow';
+import { groupItems } from '../services/menus/conversationMenus';
 import { selectGroup, showInbox } from '../services/views';
-import { DeleteGroupModal } from './DeleteGroupModal';
+import { useChatStore } from '../stores/useChatStore';
+import { openDialog } from '../stores/useDialogStore';
+import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
+import { openMenu } from '../stores/useMenuStore';
+import { useOverlayStore } from '../stores/useOverlayStore';
+import { useIsPanelDetached } from '../stores/usePanelWindowStore';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
 
-interface Props {
-  onOpenCreateModal: () => void;
-}
+const SQUARE = 'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-colors';
 
-export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
-  const { identity } = useAuthStore();
+export const Sidebar: React.FC = () => {
+  const hostWindow = useHostWindow();
+  const isDetached = hostWindow !== window;
   const hotkey = useOverlayStore((s) => s.hotkey);
-  const { groups, activeGroupId, activeGroupMeta } = useChatStore();
-  const [contextMenu, setContextMenu] = useState<{
-    groupId: string;
-    groupName: string;
-    x: number;
-    y: number;
-  } | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<{
-    groupId: string;
-    groupName: string;
-    isOwner: boolean;
-  } | null>(null);
+  const { groups, activeGroupId } = useChatStore();
+  const photos = useGroupPhotoStore((s) => s.photos);
+  const isInboxShown = !useIsPanelDetached('inbox') && activeGroupId === null;
 
-  useEscapeClose(contextMenu !== null, () => setContextMenu(null));
+  const inbox = (
+    <button
+      type="button"
+      onClick={showInbox}
+      className={`${SQUARE} ${
+        isInboxShown
+          ? 'bg-accent text-white'
+          : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
+      }`}
+      title="Gelen kutusu (3)"
+    >
+      <Inbox className="h-6 w-6" />
+    </button>
+  );
 
-  useEffect(() => {
-    const handleOutsideClick = () => setContextMenu(null);
-    window.addEventListener('click', handleOutsideClick);
-    return () => window.removeEventListener('click', handleOutsideClick);
-  }, []);
+  const groupButtons = (
+    <>
+      {groups.map((group) => (
+        <button
+          key={group.id}
+          type="button"
+          onClick={() => selectGroup(group.id)}
+          onContextMenu={(e) => openMenu(e, group.name, groupItems(group, hostWindow))}
+          className={`h-12 w-12 shrink-0 rounded-[15px] transition-transform hover:scale-105 ${
+            activeGroupId === group.id ? 'ring-[3px] ring-white' : ''
+          }`}
+          title={group.name}
+          aria-label={group.name}
+        >
+          <Avatar
+            id={group.id}
+            name={group.name}
+            size={48}
+            shape="squircle"
+            image={photos[group.id]?.image}
+          />
+        </button>
+      ))}
+      <button
+        type="button"
+        onClick={() => openDialog({ type: 'addGroup' })}
+        className={`${SQUARE} bg-card text-emerald-400 hover:bg-raised`}
+        title="Grup Ekle veya Katıl"
+      >
+        <Plus className="h-6 w-6" />
+      </button>
+    </>
+  );
+
+  if (isDetached) {
+    return (
+      <div className="panel relative select-none">
+        <PanelDockStrip id="servers" />
+        <div className="flex h-full flex-wrap content-start gap-3 overflow-y-auto p-4 pt-8">
+          {inbox}
+          {groupButtons}
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <div className="panel flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 py-3.5">
-      {/* Home / Echo Icon */}
-      <button
-        onClick={showInbox}
-        className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-colors ${
-          activeGroupId === null
-            ? 'bg-accent text-white'
-            : 'bg-card text-fg-soft hover:bg-raised hover:text-white'
-        }`}
-        title="Gelen kutusu (3)"
-      >
-        <Inbox className="h-6 w-6" />
-      </button>
-
-      {/* Group List */}
+    <div className="panel relative flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 pb-3.5 pt-5">
+      <PanelDockStrip id="servers" />
+      {inbox}
       <div className="flex min-h-0 w-full flex-auto flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-1">
-        {groups.map((group) => {
-          const isActive = activeGroupId === group.id;
-
-          return (
-            <button
-              key={group.id}
-              onClick={() => selectGroup(group.id)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setContextMenu({
-                  groupId: group.id,
-                  groupName: group.name,
-                  x: e.clientX,
-                  y: e.clientY,
-                });
-              }}
-              className={`shrink-0 rounded-[15px] transition-transform hover:scale-105 ${
-                isActive ? 'ring-[3px] ring-white' : ''
-              }`}
-              title={group.name}
-              aria-label={group.name}
-            >
-              <Avatar id={group.id} name={group.name} size={48} shape="squircle" />
-            </button>
-          );
-        })}
-
-        {/* Add / Join Group Button */}
-        <button
-          onClick={onOpenCreateModal}
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-card text-emerald-400 transition-colors hover:bg-raised"
-          title="Grup Ekle veya Katıl"
-        >
-          <Plus className="h-6 w-6" />
-        </button>
+        {groupButtons}
       </div>
-
       <button
         type="button"
         className="icon-button"
@@ -98,59 +98,6 @@ export const Sidebar: React.FC<Props> = ({ onOpenCreateModal }) => {
       >
         <X className="h-[18px] w-[18px]" />
       </button>
-
-      {/* Context Menu */}
-      {contextMenu && (
-        <div
-          className="fixed z-50 min-w-[160px] rounded-2xl bg-ink p-2 shadow-panel"
-          style={{ top: contextMenu.y, left: contextMenu.x }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="px-2 py-1 text-[12px] font-semibold text-fg-mute truncate max-w-[160px] border-b border-line mb-1">
-            {contextMenu.groupName}
-          </div>
-          {(() => {
-            const targetGroup = groups.find((g) => g.id === contextMenu.groupId);
-            const isOwner =
-              targetGroup?.ownerId === identity?.userId ||
-              (activeGroupId === contextMenu.groupId &&
-                activeGroupMeta?.ownerId === identity?.userId);
-
-            return (
-              <button
-                type="button"
-                onClick={() => {
-                  setDeleteTarget({
-                    groupId: contextMenu.groupId,
-                    groupName: contextMenu.groupName,
-                    isOwner: !!isOwner,
-                  });
-                  setContextMenu(null);
-                }}
-                className={`flex w-full items-center justify-between rounded px-2.5 py-1.5 text-xs transition font-medium ${
-                  isOwner
-                    ? 'text-rose-400 hover:bg-rose-500/20'
-                    : 'text-amber-400 hover:bg-amber-500/20'
-                }`}
-              >
-                <span>{isOwner ? 'Grubu Sil' : 'Gruptan Ayrıl'}</span>
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            );
-          })()}
-        </div>
-      )}
-
-      {/* Delete Group Confirmation Modal */}
-      {deleteTarget && (
-        <DeleteGroupModal
-          isOpen={!!deleteTarget}
-          onClose={() => setDeleteTarget(null)}
-          groupId={deleteTarget.groupId}
-          groupName={deleteTarget.groupName}
-          isOwner={deleteTarget.isOwner}
-        />
-      )}
     </div>
   );
 };

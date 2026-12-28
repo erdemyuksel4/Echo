@@ -59,6 +59,8 @@ export const WsClientEvents = {
   BOT_STATE_UPDATE: 'bot.state_update',
   DISCORD_CONFIG_SET: 'discord.config_set',
   DISCORD_SYNC_NOW: 'discord.sync_now',
+  GROUP_PHOTO: 'group.photo',
+  GROUP_PHOTO_REQUEST: 'group.photo_request',
 } as const;
 
 // Server to Client Events
@@ -107,6 +109,8 @@ export const WsServerEvents = {
   BOT_STATE_UPDATE: 'bot.state_update',
   DISCORD_STATE: 'discord.state',
   DISCORD_CONFIG: 'discord.config',
+  GROUP_PHOTO: 'group.photo',
+  GROUP_PHOTO_REQUEST: 'group.photo_request',
   APP_UPDATE_AVAILABLE: 'app.update_available',
 } as const;
 

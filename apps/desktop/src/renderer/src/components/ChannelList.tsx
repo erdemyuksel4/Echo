@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
-import { Hash, Plus, Check, ChevronDown, Trash2, LogOut } from 'lucide-react';
+import { BellOff, ChevronDown, Hash, Plus } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useMuteStore } from '../stores/useMuteStore';
+import { openMenu } from '../stores/useMenuStore';
+import { useHostWindow } from '../hooks/useHostWindow';
+import { groupItems, textChannelItems } from '../services/menus/conversationMenus';
+import { revealChat } from '../services/panelWindows';
 import { wsService } from '../services/websocket';
-import { SERVER_HTTP_URL } from '../config';
-import { DeleteGroupModal } from './DeleteGroupModal';
 import { DmList } from './DmList';
 import { UserCard } from './UserCard';
-import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 import { VoiceChannelCard } from './VoiceChannelCard';
 import { MemberListToggle } from './MemberListToggle';
 import { VoicePanel } from './VoicePanel';
@@ -21,98 +23,31 @@ export const ChannelList: React.FC = () => {
     channels,
     activeChannelId,
     setActiveChannel,
-    defaultInviteCode,
+    members,
     unreadCounts,
   } = useChatStore();
 
-  const [userContextMenu, setUserContextMenu] = useState<{
-    user: ContextMenuUser;
-    position: { x: number; y: number };
-  } | null>(null);
-
-  const [copied, setCopied] = useState(false);
+  const hostWindow = useHostWindow();
+  const mutedIds = useMuteStore((state) => state.mutedIds);
   const [showAddChannel, setShowAddChannel] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
   const [newChannelType, setNewChannelType] = useState<'text' | 'voice'>('text');
-  const [showGroupMenu, setShowGroupMenu] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  const isOwner = activeGroupMeta ? identity?.userId === activeGroupMeta.ownerId : false;
-  useEscapeClose(showGroupMenu, () => setShowGroupMenu(false));
+  const myRole = members.find((m) => m.userId === identity?.userId)?.role;
+  const canManage = myRole === 'owner' || myRole === 'admin';
 
   if (!activeGroupId) {
     return (
-      <div className="flex max-h-full w-64 shrink-0 select-none flex-col gap-3">
+      <div
+        data-empty
+        className="channel-column flex max-h-full w-64 shrink-0 select-none flex-col gap-3"
+      >
         <DmList />
         <VoicePanel />
         <UserCard />
       </div>
     );
   }
-
-  const handleCopyInvite = async () => {
-    let code = defaultInviteCode;
-    if (!code && activeGroupMeta?.id) {
-      try {
-        const { getSignedAuthHeaders } = await import('../services/signedFetch');
-        const headers = await getSignedAuthHeaders(`invite:${activeGroupMeta.id.toLowerCase()}`);
-        const res = await fetch(`${SERVER_HTTP_URL}/api/groups/${activeGroupMeta.id}/invite`, {
-          headers,
-        });
-        if (res.ok) {
-          const data = (await res.json()) as { inviteCode?: string };
-          if (data.inviteCode) {
-            code = data.inviteCode;
-            useChatStore.getState().setDefaultInviteCode(code);
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    if (!code && activeGroupMeta?.id) {
-      code = `ECHO-${activeGroupMeta.id.toLowerCase()}`;
-    }
-
-    if (!code) return;
-
-    let success = false;
-    if (window.echoApi?.copyToClipboard) {
-      try {
-        success = await window.echoApi.copyToClipboard(code);
-      } catch (err) {
-        console.warn('Native clipboard copy failed:', err);
-      }
-    }
-
-    if (!success) {
-      try {
-        await navigator.clipboard.writeText(code);
-        success = true;
-      } catch (err) {
-        console.warn('navigator.clipboard failed:', err);
-        const textArea = document.createElement('textarea');
-        textArea.value = code;
-        textArea.style.position = 'fixed';
-        textArea.style.opacity = '0';
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        try {
-          success = document.execCommand('copy');
-        } catch (_e) {
-          void _e;
-        }
-        document.body.removeChild(textArea);
-      }
-    }
-
-    if (success) {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
-  };
 
   const handleCreateChannel = (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,8 +62,12 @@ export const ChannelList: React.FC = () => {
 
   if (!activeGroupMeta) {
     return (
-      <div className="flex max-h-full w-64 shrink-0 select-none flex-col gap-3">
-        <div className="panel">
+      <div
+        data-empty
+        className="channel-column flex max-h-full w-64 shrink-0 select-none flex-col gap-3"
+      >
+        <div className="panel relative">
+          <PanelDockStrip id="channels" />
           <div className="panel-header">
             <div className="h-4 w-28 animate-pulse rounded-full bg-card" />
           </div>
@@ -144,96 +83,43 @@ export const ChannelList: React.FC = () => {
   }
 
   return (
-    <div className="flex max-h-full w-64 shrink-0 select-none flex-col gap-3">
-      <div className="panel z-10 flex min-h-0 flex-col !overflow-visible">
-        {/* Group Header */}
-        <div className="relative">
-          <div className="panel-header rounded-t-3xl !px-3">
+    <div
+      data-empty
+      className="channel-column flex max-h-full w-64 shrink-0 select-none flex-col gap-3"
+    >
+      <div className="panel relative flex min-h-0 flex-col">
+        <PanelDockStrip id="channels" />
+        <div
+          onContextMenu={(e) =>
+            openMenu(
+              e,
+              activeGroupMeta.name,
+              groupItems(activeGroupMeta, hostWindow, () => setShowAddChannel(true)),
+            )
+          }
+        >
+          <div className="panel-header !px-3">
             {/* Group dropdown trigger */}
             <button
               type="button"
-              onClick={() => setShowGroupMenu((prev) => !prev)}
+              aria-haspopup="menu"
+              onClick={(e) =>
+                openMenu(
+                  e,
+                  activeGroupMeta.name,
+                  groupItems(activeGroupMeta, hostWindow, () => setShowAddChannel(true)),
+                )
+              }
               className="flex items-center gap-1.5 min-w-0 flex-1 px-1.5 py-1.5 rounded-md hover:bg-raised transition text-left"
             >
               <h1 className="panel-title" title={activeGroupMeta.name}>
                 {activeGroupMeta.name}
               </h1>
-              <ChevronDown
-                className={`h-4 w-4 shrink-0 text-fg-mute transition-transform duration-150 ${
-                  showGroupMenu ? 'rotate-180 text-white' : ''
-                }`}
-              />
+              <ChevronDown className="h-4 w-4 shrink-0 text-fg-mute" />
             </button>
 
             <MemberListToggle />
           </div>
-
-          {/* Group Dropdown Menu */}
-          {showGroupMenu && (
-            <div className="absolute left-2 right-2 top-[60px] z-40 rounded-2xl bg-ink p-2 shadow-panel space-y-1.5">
-              {/* Invite code visual box */}
-              <div className="rounded-md bg-panel p-2 border border-line">
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-[11px] font-semibold text-fg-mute">Grup Davet Kodu</span>
-                  {copied && (
-                    <span className="text-[11px] text-emerald-400 font-medium">Kopyalandı!</span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="flex-1 truncate rounded bg-ink px-2 py-1 font-mono text-xs text-accent-soft border border-line select-all">
-                    {defaultInviteCode || `ECHO-${activeGroupMeta.id.toLowerCase()}`}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyInvite}
-                    className="shrink-0 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-hi transition shadow"
-                  >
-                    {copied ? <Check className="h-3.5 w-3.5" /> : 'Kopyala'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="h-px bg-card my-1" />
-
-              <button
-                type="button"
-                onClick={() => {
-                  setShowGroupMenu(false);
-                  setShowAddChannel(true);
-                }}
-                className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-xs text-fg-soft hover:bg-raised transition"
-              >
-                <span>Kanal Ekle</span>
-                <Plus className="h-3.5 w-3.5 text-fg-mute" />
-              </button>
-              <div className="h-px bg-card my-1" />
-              {isOwner ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowGroupMenu(false);
-                    setShowDeleteModal(true);
-                  }}
-                  className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-xs text-rose-400 hover:bg-rose-500/20 transition font-medium"
-                >
-                  <span>Grubu Sil</span>
-                  <Trash2 className="h-3.5 w-3.5 text-rose-400" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowGroupMenu(false);
-                    setShowDeleteModal(true);
-                  }}
-                  className="flex w-full items-center justify-between rounded px-2.5 py-1.5 text-xs text-amber-400 hover:bg-amber-500/20 transition font-medium"
-                >
-                  <span>Gruptan Ayrıl</span>
-                  <LogOut className="h-3.5 w-3.5 text-amber-400" />
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Channels List */}
@@ -321,7 +207,11 @@ export const ChannelList: React.FC = () => {
                     onClick={() => {
                       setActiveChannel(channel.id);
                       wsService.fetchHistory(channel.id);
+                      revealChat();
                     }}
+                    onContextMenu={(e) =>
+                      openMenu(e, `#${channel.name}`, textChannelItems(channel, canManage))
+                    }
                     className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-medium transition-colors ${
                       isActive
                         ? 'bg-card text-white'
@@ -330,6 +220,9 @@ export const ChannelList: React.FC = () => {
                   >
                     <Hash className="h-4 w-4 text-fg-mute flex-shrink-0" />
                     <span className="truncate">{channel.name}</span>
+                    {mutedIds.includes(channel.id) && (
+                      <BellOff className="h-3.5 w-3.5 shrink-0 text-fg-faint" />
+                    )}
                     {unread > 0 && !isActive && (
                       <span className="count-badge ml-auto">{unread}</span>
                     )}
@@ -360,7 +253,8 @@ export const ChannelList: React.FC = () => {
                 <VoiceChannelCard
                   key={channel.id}
                   channel={channel}
-                  onUserContextMenu={(user, position) => setUserContextMenu({ user, position })}
+                  group={activeGroupMeta}
+                  canManage={canManage}
                 />
               ))}
             </div>
@@ -370,24 +264,6 @@ export const ChannelList: React.FC = () => {
 
       <VoicePanel />
       <UserCard />
-
-      {activeGroupMeta && (
-        <DeleteGroupModal
-          isOpen={showDeleteModal}
-          onClose={() => setShowDeleteModal(false)}
-          groupId={activeGroupMeta.id}
-          groupName={activeGroupMeta.name}
-          isOwner={isOwner}
-        />
-      )}
-
-      {userContextMenu && (
-        <UserContextMenu
-          user={userContextMenu.user}
-          position={userContextMenu.position}
-          onClose={() => setUserContextMenu(null)}
-        />
-      )}
     </div>
   );
 };

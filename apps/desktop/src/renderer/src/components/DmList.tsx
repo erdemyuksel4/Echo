@@ -1,24 +1,26 @@
 import React from 'react';
 import { Inbox } from 'lucide-react';
-import { useChatStore } from '../stores/useChatStore';
+import { directMessageItems } from '../services/menus/conversationMenus';
+import { openDirectMessages } from '../services/menus/userMenu';
+import { showInbox } from '../services/views';
 import { useDmStore } from '../stores/useDmStore';
+import { openMenu } from '../stores/useMenuStore';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
 
 export const DmList: React.FC = () => {
-  const { threads, activePeer, setActivePeer } = useDmStore();
+  const { threads, activePeer } = useDmStore();
 
   return (
-    <div className="panel flex min-h-0 flex-col">
+    <div className="panel relative flex min-h-0 flex-col">
+      <PanelDockStrip id="channels" />
       <div className="panel-header">
         <h1 className="panel-title">Mesajlar</h1>
       </div>
 
       <div className="min-h-0 flex-auto space-y-1 overflow-y-auto p-3">
         <button
-          onClick={() => {
-            useChatStore.getState().setActiveGroup(null);
-            setActivePeer(null);
-          }}
+          onClick={showInbox}
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
             !activePeer ? 'bg-card text-white' : 'text-fg-mute hover:bg-card hover:text-white'
           }`}
@@ -36,14 +38,14 @@ export const DmList: React.FC = () => {
           threads.map((thread) => (
             <button
               key={thread.peerId}
-              onClick={() => {
-                useChatStore.getState().setActiveGroup(null);
-                setActivePeer({
+              onClick={() =>
+                openDirectMessages({
                   peerId: thread.peerId,
                   peerName: thread.peerName,
                   peerColor: thread.peerColor,
-                });
-              }}
+                })
+              }
+              onContextMenu={(e) => openMenu(e, thread.peerName, directMessageItems(thread.peerId))}
               className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-colors ${
                 activePeer?.peerId === thread.peerId
                   ? 'bg-card text-white'

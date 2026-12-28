@@ -6,6 +6,7 @@ import { wsService } from '../services/websocket';
 export interface ViewingShareState {
   userId: string;
   displayName: string;
+  channelId: string;
   stream: MediaStream | null;
   isLoading: boolean;
 }
@@ -136,6 +137,7 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
       viewingShare: {
         userId: targetUserId,
         displayName,
+        channelId,
         stream: null,
         isLoading: true,
       },
@@ -147,6 +149,7 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
         viewingShare: {
           userId: targetUserId,
           displayName,
+          channelId,
           stream,
           isLoading: false,
         },

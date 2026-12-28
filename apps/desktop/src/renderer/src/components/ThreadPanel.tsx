@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Send, MessageSquare, Smile } from 'lucide-react';
-import { type Message, type GroupMember } from '@echo/shared';
+import { type Message } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
 import { useEscapeClose } from '../hooks/useEscapeClose';
@@ -11,7 +11,6 @@ interface ThreadPanelProps {
   channelId: string;
   rootMessage: Message;
   channelName: string;
-  members: GroupMember[];
   currentUserRole?: 'owner' | 'admin' | 'member';
   onClose: () => void;
 }
@@ -22,7 +21,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   channelId,
   rootMessage,
   channelName,
-  members,
   currentUserRole = 'member',
   onClose,
 }) => {
@@ -76,8 +74,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
     inputRef.current?.focus();
   };
 
-  const getMember = (authorId: string) => members.find((m) => m.userId === authorId);
-
   return (
     <div
       className={`panel flex flex-shrink-0 flex-col ${
@@ -112,7 +108,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
           <ChatMessageItem
             message={rootMessage}
             channelId={channelId}
-            member={getMember(rootMessage.authorId)}
             currentUserRole={currentUserRole}
             isInThreadPanel={true}
           />
@@ -137,7 +132,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
               key={msg.id}
               message={msg}
               channelId={channelId}
-              member={getMember(msg.authorId)}
               currentUserRole={currentUserRole}
               isInThreadPanel={true}
             />

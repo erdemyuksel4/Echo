@@ -1,24 +1,20 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Crown, Shield, MessageSquare } from 'lucide-react';
 import { UserAudioState, computeAudioState } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
-import { useDmStore } from '../stores/useDmStore';
+import { openDirectMessages, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
-import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
+import { EmptyPanel } from './panels/EmptyPanel';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 
 export const MemberList: React.FC = () => {
   const { members, activeGroupId } = useChatStore();
   const { identity } = useAuthStore();
   const { channelParticipants, audioState } = useVoiceStore();
-  const [contextMenu, setContextMenu] = useState<{
-    user: ContextMenuUser;
-    position: { x: number; y: number };
-  } | null>(null);
-
-  if (!activeGroupId) return null;
+  if (!activeGroupId) return <EmptyPanel id="members" text="Üyeleri görmek için bir grup seç." />;
 
   const onlineMembers = members.filter((m) => m.status === 'online');
   const offlineMembers = members.filter((m) => m.status !== 'online');
@@ -37,19 +33,13 @@ export const MemberList: React.FC = () => {
     return (
       <div
         key={member.userId}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          setContextMenu({
-            user: {
-              userId: member.userId,
-              displayName: member.displayName,
-              avatarColor,
-              role: member.role,
-              isLocal,
-            },
-            position: { x: e.clientX, y: e.clientY },
-          });
-        }}
+        onContextMenu={(e) =>
+          openUserMenu(e, {
+            userId: member.userId,
+            displayName: member.displayName,
+            avatarColor,
+          })
+        }
         className="flex cursor-pointer items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-card"
       >
         <div className="relative">
@@ -95,16 +85,13 @@ export const MemberList: React.FC = () => {
 
         {!isLocal && (
           <button
-            onClick={() => {
-              useDmStore.getState().setActivePeer({
+            onClick={() =>
+              openDirectMessages({
                 peerId: member.userId,
                 peerName: member.displayName,
                 peerColor: avatarColor,
-              });
-              useChatStore.getState().setActiveGroup(null);
-              useChatStore.getState().setActiveChannel(null);
-              useChatStore.setState({ activeGroupMeta: null });
-            }}
+              })
+            }
             className="rounded p-1 text-fg-faint hover:text-accent-soft hover:bg-raised transition"
             title="Mesaj Gönder"
           >
@@ -116,7 +103,8 @@ export const MemberList: React.FC = () => {
   };
 
   return (
-    <div className="panel flex max-h-full w-60 shrink-0 select-none flex-col">
+    <div className="panel relative flex max-h-full w-60 shrink-0 select-none flex-col">
+      <PanelDockStrip id="members" />
       <div className="panel-header">
         <h2 className="panel-title">Üyeler</h2>
         <span className="text-xs text-fg-mute">{members.length}</span>
@@ -136,14 +124,6 @@ export const MemberList: React.FC = () => {
           </div>
         )}
       </div>
-
-      {contextMenu && (
-        <UserContextMenu
-          user={contextMenu.user}
-          position={contextMenu.position}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
     </div>
   );
 };

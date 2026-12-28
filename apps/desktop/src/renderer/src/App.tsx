@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { WifiOff, Loader2 } from 'lucide-react';
 import { useAuthStore } from './stores/useAuthStore';
 import { useChatStore } from './stores/useChatStore';
@@ -7,11 +7,20 @@ import { OnboardingModal } from './components/OnboardingModal';
 import { Sidebar } from './components/Sidebar';
 import { ChannelList } from './components/ChannelList';
 import { ChatArea } from './components/ChatArea';
-import { ChatWindow } from './components/ChatWindow';
-import { useChatWindowStore } from './stores/useChatWindowStore';
+import { DmChatArea } from './components/DmChatArea';
+import { ConversationPanel } from './components/panels/ConversationPanel';
+import { DockablePanel } from './components/panels/DockablePanel';
+import { StreamPanel } from './components/panels/StreamPanel';
+import { VoiceWindowPanel } from './components/panels/VoiceWindowPanel';
+import { ContextMenuHost } from './components/ui/ContextMenuHost';
+import { AppDialogs } from './components/AppDialogs';
+import { useClickThrough } from './hooks/useClickThrough';
+import { useStreamWindow } from './hooks/useStreamWindow';
+import { listenForMenus } from './services/menus/fallbackMenu';
+import { useDmStore } from './stores/useDmStore';
+import { usePanelWindowStore } from './stores/usePanelWindowStore';
 import { MemberList } from './components/MemberList';
 import { DirectMessagesView } from './components/DirectMessagesView';
-import { CreateOrJoinModal } from './components/CreateOrJoinModal';
 import { VoiceStageView } from './components/VoiceStageView';
 import { SettingsModal } from './components/SettingsModal';
 import { OverlayNotice } from './components/overlay/OverlayNotice';
@@ -30,10 +39,13 @@ import { dmWebSocketService } from './services/dmWebsocket';
 
 export const App: React.FC = () => {
   const { identity, isLoaded, loadIdentity } = useAuthStore();
-  const { activeGroupId, connectionStatus, channels, activeChannelId } = useChatStore();
+  const { activeGroupId, activeGroupMeta, connectionStatus, channels, activeChannelId } =
+    useChatStore();
+  const activePeer = useDmStore((s) => s.activePeer);
+  const hosts = usePanelWindowStore((s) => s.hosts);
   const activeChannel = channels.find((c) => c.id === activeChannelId);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const { mode, isMemberListOpen, isPlacingWidget, settingsTab, closeSettings } = useOverlayStore();
+  const { mode, clickThrough, isMemberListOpen, isPlacingWidget, settingsTab, closeSettings } =
+    useOverlayStore();
   const { inputMode, pttKey, pttReleaseDelay, currentChannelId } = useVoiceStore();
 
   // Global Push-to-Talk keydown and keyup listeners
@@ -81,15 +93,21 @@ export const App: React.FC = () => {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
+    // The key also has to work while a detached panel has the focus.
+    const documents = [document, ...Object.values(hosts).map((host) => host.document)];
+    for (const target of documents) {
+      target.addEventListener('keydown', handleKeyDown);
+      target.addEventListener('keyup', handleKeyUp);
+    }
 
     return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
+      for (const target of documents) {
+        target.removeEventListener('keydown', handleKeyDown);
+        target.removeEventListener('keyup', handleKeyUp);
+      }
       if (pttTimer) clearTimeout(pttTimer);
     };
-  }, [inputMode, pttKey, pttReleaseDelay, currentChannelId]);
+  }, [inputMode, pttKey, pttReleaseDelay, currentChannelId, hosts]);
 
   useEffect(() => {
     loadIdentity();
@@ -151,8 +169,11 @@ export const App: React.FC = () => {
   }, [identity]);
 
   useEffect(() => startOverlay(), []);
+  useEffect(() => listenForMenus(window), []);
 
-  const isChatDetached = useChatWindowStore((s) => s.host !== null);
+  const voiceChannel = activeChannel?.type === 'voice' ? activeChannel : null;
+  useStreamWindow(voiceChannel?.id ?? null);
+  useClickThrough();
   const isOpen = mode === 'open';
   const isConnecting = connectionStatus === 'connecting';
 
@@ -160,7 +181,7 @@ export const App: React.FC = () => {
   // and watched streams survive closing the overlay.
   return (
     <>
-      <ChatWindow />
+      <ContextMenuHost />
       {!isOpen && <PassiveOverlay />}
       {isOpen && isPlacingWidget && (
         <div className="fixed inset-0 bg-black/45">
@@ -169,9 +190,12 @@ export const App: React.FC = () => {
       )}
 
       <div
+        data-empty
         className={
           isOpen && !isPlacingWidget
-            ? 'fixed inset-0 flex select-none items-center justify-center bg-black/45 p-6 text-fg'
+            ? `fixed inset-0 flex select-none items-center justify-center p-6 text-fg ${
+                clickThrough ? '' : 'bg-black/45'
+              }`
             : 'hidden'
         }
       >
@@ -185,7 +209,10 @@ export const App: React.FC = () => {
         ) : !identity ? (
           <OnboardingModal />
         ) : (
-          <div className="flex h-full max-h-[980px] w-full max-w-[1500px] flex-col gap-3">
+          <div
+            data-empty
+            className="flex h-full max-h-[980px] w-full max-w-[1500px] flex-col gap-3"
+          >
             <OverlayNotice />
             <UpdateNotification />
             {activeGroupId && connectionStatus !== 'connected' && (
@@ -204,24 +231,41 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            <div className="flex min-h-0 flex-1 items-start gap-3">
-              <Sidebar onOpenCreateModal={() => setShowCreateModal(true)} />
-              <ChannelList />
-              {activeGroupId ? (
-                <>
-                  {activeChannel?.type === 'voice' ? (
-                    <VoiceStageView channel={activeChannel} />
-                  ) : (
-                    !isChatDetached && <ChatArea channelId={activeChannelId} />
-                  )}
-                  {isMemberListOpen && <MemberList />}
-                </>
-              ) : (
-                <DirectMessagesView />
+            <div data-empty className="flex min-h-0 flex-1 items-start gap-3">
+              <DockablePanel id="servers">
+                <Sidebar />
+              </DockablePanel>
+              <DockablePanel id="channels">
+                <ChannelList />
+              </DockablePanel>
+              {!hosts.voice && voiceChannel && activeGroupMeta && (
+                <VoiceStageView channel={voiceChannel} group={activeGroupMeta} />
               )}
+              {!hosts.chat && activeGroupId && !voiceChannel && (
+                <ChatArea channelId={activeChannelId} />
+              )}
+              {!hosts.chat && !activeGroupId && activePeer && <DmChatArea peer={activePeer} />}
+              <DockablePanel
+                id="inbox"
+                isDocked={!activeGroupId && (!activePeer || Boolean(hosts.chat))}
+              >
+                <DirectMessagesView />
+              </DockablePanel>
+              <DockablePanel id="members" isDocked={isMemberListOpen && Boolean(activeGroupId)}>
+                <MemberList />
+              </DockablePanel>
+              <DockablePanel id="chat" isDocked={false}>
+                <ConversationPanel />
+              </DockablePanel>
+              <DockablePanel id="voice" isDocked={false}>
+                <VoiceWindowPanel />
+              </DockablePanel>
+              <DockablePanel id="stream" isDocked={false}>
+                <StreamPanel />
+              </DockablePanel>
             </div>
 
-            <CreateOrJoinModal isOpen={showCreateModal} onClose={() => setShowCreateModal(false)} />
+            <AppDialogs />
             <SettingsModal
               isOpen={settingsTab !== null}
               onClose={closeSettings}

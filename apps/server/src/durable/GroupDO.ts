@@ -50,6 +50,7 @@ import {
 import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
+import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from './groupPhoto';
 import { loadMusicStates, pickMusicHost, routeVoiceSignal, saveMusicState } from './musicBot';
 
 interface WsSessionAttachment {
@@ -106,6 +107,7 @@ export class GroupDO extends DurableObject<Env> {
   private voiceRooms: Map<string, Map<string, VoiceParticipant>> = new Map(); // channelId -> (userId -> participant)
   private userVoiceChannel: Map<string, string> = new Map(); // userId -> channelId
   private screenShares: Map<string, Map<string, ScreenShareState>> = new Map(); // channelId -> (userId -> ScreenShareState)
+  private readonly photoLimiter = new EventLimiter(30, 60_000);
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -959,6 +961,12 @@ export class GroupDO extends DurableObject<Env> {
       case WsClientEvents.FILE_SIGNAL:
         this.handleFileSignal(session, envelope);
         break;
+      case WsClientEvents.GROUP_PHOTO:
+        this.handleGroupPhoto(session, envelope);
+        break;
+      case WsClientEvents.GROUP_PHOTO_REQUEST:
+        this.handleGroupPhotoRequest(session, envelope);
+        break;
       case WsClientEvents.SHARE_START:
         this.handleShareStart(ws, session, envelope);
         break;
@@ -1742,7 +1750,7 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    const { channelId } = parse.data;
+    const { channelId, customSound } = parse.data;
     const chanRows = [
       ...this.sql.exec(`SELECT id, type FROM channels WHERE id = ?`, channelId),
     ] as { id: string; type: string }[];
@@ -1804,6 +1812,7 @@ export class GroupDO extends DurableObject<Env> {
         userId: session.userId,
         displayName: session.displayName,
         currentParticipants: existingParticipants,
+        customSound,
       },
       envelope.id,
     );
@@ -1833,11 +1842,16 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceLeavePayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { channelId } = parse.data;
-    this.leaveVoiceRoom(session.userId, channelId, envelope.id);
+    const { channelId, customSound } = parse.data;
+    this.leaveVoiceRoom(session.userId, channelId, envelope.id, customSound);
   }
 
-  private leaveVoiceRoom(userId: string, channelId: string, envelopeId?: string): void {
+  private leaveVoiceRoom(
+    userId: string,
+    channelId: string,
+    envelopeId?: string,
+    customSound?: boolean,
+  ): void {
     this.ensureVoiceRoomsLoaded();
     const room = this.voiceRooms.get(channelId);
     if (room && room.has(userId)) {
@@ -1904,6 +1918,7 @@ export class GroupDO extends DurableObject<Env> {
       {
         channelId,
         userId,
+        customSound,
       },
       envelopeId,
     );
@@ -1978,6 +1993,24 @@ export class GroupDO extends DurableObject<Env> {
       fromUserId: session.userId,
       signal,
     });
+  }
+
+  private handleGroupPhoto(session: WsSessionAttachment, envelope: WsEnvelope): void {
+    if (!this.photoLimiter.allows(session.userId, Date.now())) return;
+    const [meta] = [...this.sql.exec(`SELECT id FROM group_meta LIMIT 1`)] as { id: string }[];
+    const route = meta ? routeGroupPhoto(envelope.d, meta.id, session.role) : null;
+    if (route?.kind === 'broadcast') {
+      this.broadcast(WsServerEvents.GROUP_PHOTO, route.photo, undefined, session.userId);
+    } else if (route) {
+      this.sendToUser(route.toUserId, WsServerEvents.GROUP_PHOTO, route.photo);
+    }
+  }
+
+  private handleGroupPhotoRequest(session: WsSessionAttachment, envelope: WsEnvelope): void {
+    if (!this.photoLimiter.allows(session.userId, Date.now())) return;
+    const route = routeGroupPhotoRequest(envelope.d, session.userId);
+    if (!route) return;
+    this.sendToUser(route.toUserId, WsServerEvents.GROUP_PHOTO_REQUEST, route.request);
   }
 
   private handleShareStart(

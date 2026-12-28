@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import {
   type Message,
-  type GroupMember,
   type Attachment,
   parseMarkdownTokens,
   type MarkdownToken,
@@ -29,7 +28,9 @@ import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
 import { ImageViewerModal } from './ImageViewerModal';
 import { SERVER_HTTP_URL } from '../config';
-import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
+import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
+import { openUserMenu } from '../services/menus/userMenu';
+import { openMenu } from '../stores/useMenuStore';
 
 function formatRelativeTime(timestamp: number): string {
   const diffMs = Date.now() - timestamp;
@@ -160,12 +161,9 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
   );
 };
 
-const QUICK_EMOJIS = ['👍', '❤️', '😂', '🎉', '🔥', '🚀', '👀'];
-
 interface Props {
   message: Message;
   channelId: string;
-  member?: GroupMember;
   currentUserRole?: 'owner' | 'admin' | 'member';
   onOpenThread?: (message: Message) => void;
   isInThreadPanel?: boolean;
@@ -174,7 +172,6 @@ interface Props {
 export const ChatMessageItem: React.FC<Props> = ({
   message,
   channelId,
-  member,
   currentUserRole = 'member',
   onOpenThread,
   isInThreadPanel = false,
@@ -187,11 +184,6 @@ export const ChatMessageItem: React.FC<Props> = ({
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
   const [viewerImage, setViewerImage] = useState<{ url: string; name: string } | null>(null);
-  const [contextMenu, setContextMenu] = useState<{
-    user: ContextMenuUser;
-    position: { x: number; y: number };
-  } | null>(null);
-
   const [decryptedText, setDecryptedText] = useState<string>(message.content);
   const [isEncrypted, setIsEncrypted] = useState<boolean>(false);
 
@@ -231,19 +223,16 @@ export const ChatMessageItem: React.FC<Props> = ({
   const avatarColor =
     (message.authorId === identity?.userId && identity.avatarColor) || colorFor(message.authorId);
 
-  const handleOpenUserContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setContextMenu({
-      user: {
-        userId: message.authorId,
-        displayName: message.authorName,
-        avatarColor,
-        role: member?.role,
-        isLocal: isAuthor,
-      },
-      position: { x: e.clientX, y: e.clientY },
+  const handleOpenUserMenu = (e: React.MouseEvent): void =>
+    openUserMenu(e, {
+      userId: message.authorId,
+      displayName: message.authorName,
+      avatarColor,
     });
+
+  const startEditing = (): void => {
+    setEditContent(message.content);
+    setIsEditing(true);
   };
 
   const formatTime = (timestamp: number) => {
@@ -437,6 +426,25 @@ export const ChatMessageItem: React.FC<Props> = ({
 
   return (
     <div
+      onContextMenu={(e) => {
+        // The edit box gets the menu for text fields.
+        if ((e.target as Element).matches('textarea')) return;
+        openMenu(
+          e,
+          message.authorName,
+          messageItems({
+            target: e.target as Element,
+            message,
+            text: decryptedText,
+            onReact: handleToggleReaction,
+            onReply: () => setReplyingTo(message),
+            onOpenThread:
+              !isInThreadPanel && onOpenThread ? () => onOpenThread(message) : undefined,
+            onEdit: isAuthor ? startEditing : undefined,
+            onDelete: canDelete ? () => wsService.deleteMessage(channelId, message.id) : undefined,
+          }),
+        );
+      }}
       className={`group relative flex items-start gap-3 rounded-2xl px-3.5 py-3 transition-colors ${
         isMentioned ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi' : 'bg-card'
       }`}
@@ -492,10 +500,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         {/* Edit Button (Author only) */}
         {isAuthor && (
           <button
-            onClick={() => {
-              setEditContent(message.content);
-              setIsEditing(true);
-            }}
+            onClick={startEditing}
             className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
             title="Düzenle"
           >
@@ -517,8 +522,8 @@ export const ChatMessageItem: React.FC<Props> = ({
 
       {/* Author Avatar */}
       <div
-        onClick={handleOpenUserContextMenu}
-        onContextMenu={handleOpenUserContextMenu}
+        onClick={handleOpenUserMenu}
+        onContextMenu={handleOpenUserMenu}
         className="cursor-pointer transition-opacity hover:opacity-90"
       >
         <Avatar
@@ -544,8 +549,8 @@ export const ChatMessageItem: React.FC<Props> = ({
         {/* Header (Author, Time, Edited tag) */}
         <div className="flex items-baseline gap-2">
           <span
-            onClick={handleOpenUserContextMenu}
-            onContextMenu={handleOpenUserContextMenu}
+            onClick={handleOpenUserMenu}
+            onContextMenu={handleOpenUserMenu}
             className="cursor-pointer select-none text-sm font-semibold text-white hover:underline"
           >
             {message.authorName}
@@ -626,6 +631,8 @@ export const ChatMessageItem: React.FC<Props> = ({
                     className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group text-left"
                     onClick={() => setViewerImage({ url: embed.embedUrl, name: 'GIF' })}
                     title="Büyütmek için tıkla"
+                    data-image-url={embed.embedUrl}
+                    data-image-name="GIF"
                   >
                     {embed.isGif && (
                       <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
@@ -658,6 +665,8 @@ export const ChatMessageItem: React.FC<Props> = ({
                     className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group"
                     onClick={() => setViewerImage({ url: imageUrl, name: att.name })}
                     title="Büyütmek için tıkla"
+                    data-image-url={imageUrl}
+                    data-image-name={att.name}
                   >
                     {att.type === 'gif' && (
                       <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
@@ -742,15 +751,6 @@ export const ChatMessageItem: React.FC<Props> = ({
           imageUrl={viewerImage.url}
           imageName={viewerImage.name}
           onClose={() => setViewerImage(null)}
-        />
-      )}
-
-      {/* User Context Menu */}
-      {contextMenu && (
-        <UserContextMenu
-          user={contextMenu.user}
-          position={contextMenu.position}
-          onClose={() => setContextMenu(null)}
         />
       )}
     </div>

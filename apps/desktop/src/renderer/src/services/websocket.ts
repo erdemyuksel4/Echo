@@ -1,3 +1,4 @@
+import { isMuted } from '../stores/useMuteStore';
 import { isConversationVisible } from '../stores/useChatWindowStore';
 import {
   WsClientEvents,
@@ -14,6 +15,7 @@ import {
   type ScreenQualityPreset,
   type MusicPlaybackState,
   type MusicAction,
+  type GroupPhoto,
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -21,6 +23,13 @@ import { useVoiceStore } from '../stores/useVoiceStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useMusicStore } from '../stores/useMusicStore';
 import { soundService } from './sound';
+import { getVoiceSound } from './voiceSounds';
+import {
+  answerGroupPhotoRequest,
+  receiveGroupPhoto,
+  requestGroupPhoto,
+  requestMissingGroupPhoto,
+} from './groupPhoto';
 import { SERVER_WS_URL } from '../config';
 import { webrtcService } from './webrtc';
 import { p2pFileTransferService } from './p2pFileTransfer';
@@ -37,6 +46,8 @@ interface ManagedSocket {
   isAuthenticated: boolean;
   pendingQueue: WsEnvelope[];
 }
+
+const toChannelName = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, '-');
 
 class EchoWebSocketService {
   private activeGroupId: string | null = null;
@@ -244,6 +255,8 @@ class EchoWebSocketService {
           snapshot.inviteCode,
         );
 
+        requestGroupPhoto(groupId, snapshot.members);
+
         if (isActive) {
           // Fetch history for first active channel
           const activeChanId = useChatStore.getState().activeChannelId;
@@ -276,27 +289,28 @@ class EchoWebSocketService {
 
         // Sound and notification if sent by another user
         if (currentUserId && message.authorId !== currentUserId) {
-          soundService.playNotification();
-
           const channel = chatStore.channels.find((c) => c.id === message.channelId);
           const chanName = channel ? `#${channel.name}` : 'Sohbet';
           const isMentioned =
             currentUserName &&
             (message.content.includes(`@${currentUserName}`) ||
               message.content.includes('@everyone'));
-
-          if (
-            !isActive ||
-            !isConversationVisible(
+          const isVisible =
+            isActive &&
+            isConversationVisible(
               message.channelId,
               chatStore.activeChannelId === message.channelId,
-            ) ||
-            isMentioned
-          ) {
-            void window.echoApi?.showNotification({
-              title: `${message.authorName} (${chanName})`,
-              body: message.content.slice(0, 120),
-            });
+            );
+
+          // Being mentioned still gets through, as everywhere else.
+          if (isMentioned || !isMuted(message.channelId, groupId)) {
+            soundService.playNotification();
+            if (!isVisible || isMentioned) {
+              void window.echoApi?.showNotification({
+                title: `${message.authorName} (${chanName})`,
+                body: message.content.slice(0, 120),
+              });
+            }
           }
 
           const updatedUnreads = useChatStore.getState().unreadCounts;
@@ -381,6 +395,7 @@ class EchoWebSocketService {
       case WsServerEvents.PRESENCE_CHANGED: {
         const data = envelope.d as { userId: string; status: 'online' | 'idle' | 'offline' };
         chatStore.setMemberPresence(groupId, data.userId, data.status);
+        if (data.status === 'online') requestMissingGroupPhoto(groupId, data.userId);
         break;
       }
 
@@ -430,6 +445,7 @@ class EchoWebSocketService {
           userId: string;
           displayName: string;
           currentParticipants: VoiceParticipant[];
+          customSound?: boolean;
         };
         const myUserId = useAuthStore.getState().identity?.userId;
         const voiceStore = useVoiceStore.getState();
@@ -437,7 +453,11 @@ class EchoWebSocketService {
           (p) => p.userId === data.userId,
         );
         if (!wasPresent && data.channelId === voiceStore.currentChannelId) {
-          soundService.play(data.userId.startsWith('bot-') ? 'botJoin' : 'join');
+          const ownSound = data.userId === myUserId ? getVoiceSound('join') : null;
+          if (ownSound) soundService.playVoiceSound(ownSound);
+          else if (!data.customSound) {
+            soundService.play(data.userId.startsWith('bot-') ? 'botJoin' : 'join');
+          }
         }
 
         if (data.userId === myUserId) {
@@ -478,12 +498,12 @@ class EchoWebSocketService {
       }
 
       case WsServerEvents.VOICE_USER_LEFT: {
-        const data = envelope.d as { channelId: string; userId: string };
+        const data = envelope.d as { channelId: string; userId: string; customSound?: boolean };
         const voiceStore = useVoiceStore.getState();
         const wasPresent = voiceStore.channelParticipants[data.channelId]?.some(
           (p) => p.userId === data.userId,
         );
-        if (wasPresent && data.channelId === voiceStore.currentChannelId) {
+        if (wasPresent && !data.customSound && data.channelId === voiceStore.currentChannelId) {
           soundService.play(data.userId.startsWith('bot-') ? 'botLeave' : 'leave');
         }
         voiceStore.removeChannelParticipant(data.channelId, data.userId);
@@ -540,7 +560,12 @@ class EchoWebSocketService {
           channelId: string;
           participants: VoiceParticipant[];
         };
-        useVoiceStore.getState().setChannelParticipants(data.channelId, data.participants);
+        // Until our leave sound has ended, the server still counts us in the channel.
+        const myUserId = useAuthStore.getState().identity?.userId;
+        const participants = webrtcService.isLeavingChannel(data.channelId)
+          ? data.participants.filter((p) => p.userId !== myUserId)
+          : data.participants;
+        useVoiceStore.getState().setChannelParticipants(data.channelId, participants);
         break;
       }
 
@@ -582,6 +607,16 @@ class EchoWebSocketService {
       case WsServerEvents.SHARE_SIGNAL: {
         const data = envelope.d as { channelId: string; fromUserId: string; signal: unknown };
         void screenShareTransport.handleSignal(data.fromUserId, data.channelId, data.signal);
+        break;
+      }
+
+      case WsServerEvents.GROUP_PHOTO: {
+        receiveGroupPhoto(groupId, envelope.d);
+        break;
+      }
+
+      case WsServerEvents.GROUP_PHOTO_REQUEST: {
+        answerGroupPhotoRequest(groupId, envelope.d);
         break;
       }
 
@@ -683,27 +718,42 @@ class EchoWebSocketService {
 
   createChannel(name: string, type: 'text' | 'voice'): void {
     this.send(WsClientEvents.CHANNEL_CREATE, {
-      name: name.trim().toLowerCase().replace(/\s+/g, '-'),
+      name: toChannelName(name),
       type,
     });
+  }
+
+  renameChannel(channelId: string, name: string): void {
+    this.send(WsClientEvents.CHANNEL_RENAME, { channelId, name: toChannelName(name) });
   }
 
   deleteChannel(channelId: string): void {
     this.send(WsClientEvents.CHANNEL_DELETE, { channelId });
   }
 
-  joinVoice(groupId: string, channelId: string): void {
+  sendGroupPhoto(groupId: string, photo: GroupPhoto, targetUserId?: string): void {
+    this.sendToGroup(groupId, WsClientEvents.GROUP_PHOTO, { photo, targetUserId });
+  }
+
+  requestGroupPhoto(groupId: string, targetUserId: string, knownUpdatedAt: number): void {
+    this.sendToGroup(groupId, WsClientEvents.GROUP_PHOTO_REQUEST, {
+      targetUserId,
+      knownUpdatedAt,
+    });
+  }
+
+  joinVoice(groupId: string, channelId: string, customSound = false): void {
     let managed = this.sockets.get(groupId);
     if (!managed || managed.ws.readyState !== WebSocket.OPEN) {
       managed = this.initSocket(groupId);
     }
-    this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId });
+    this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId, customSound });
   }
 
-  leaveVoice(channelId: string, targetGroupId?: string): void {
+  leaveVoice(channelId: string, targetGroupId?: string, customSound = false): void {
     const gId = targetGroupId ?? useVoiceStore.getState().currentGroupId ?? this.activeGroupId;
     if (gId) {
-      this.sendToGroup(gId, WsClientEvents.VOICE_LEAVE, { channelId });
+      this.sendToGroup(gId, WsClientEvents.VOICE_LEAVE, { channelId, customSound });
       // If user is currently browsing another group or DM, close this background voice socket
       if (gId !== this.activeGroupId) {
         setTimeout(() => {

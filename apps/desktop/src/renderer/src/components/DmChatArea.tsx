@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Send, ShieldCheck } from 'lucide-react';
 import { parseMarkdownTokens, type DmMessage, type MarkdownToken } from '@echo/shared';
 import { useDmStore, type ActivePeer } from '../stores/useDmStore';
+import { directMessageTextItems } from '../services/menus/conversationMenus';
+import { openMenu } from '../stores/useMenuStore';
 import { Avatar } from './ui/Avatar';
 import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
@@ -9,7 +11,7 @@ import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 import { NewMessagesLine, OlderMessages } from './ConversationParts';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
-import { ChatDockStrip, ChatWindowClose } from './ChatWindow';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 
 const NO_MESSAGES: DmMessage[] = [];
 
@@ -172,10 +174,9 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
         <div className="flex items-center gap-2 text-xs text-fg-mute">
           <ShieldCheck className="h-4 w-4 text-emerald-400" />
           {!isDetached && <span className="text-[12px]">Uçtan Uca Doğrulanmış</span>}
-          {isDetached && <ChatWindowClose />}
         </div>
       </div>
-      <ChatDockStrip />
+      <PanelDockStrip id="chat" />
 
       {/* Messages */}
       <div
@@ -237,6 +238,13 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                       </div>
 
                       <div
+                        onContextMenu={(e) =>
+                          openMenu(
+                            e,
+                            msg.fromName,
+                            directMessageTextItems(e.target as Element, peer.peerId, msg.content),
+                          )
+                        }
                         className={`select-text break-words rounded-2xl px-4 py-2.5 text-sm text-fg ${
                           isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'
                         }`}

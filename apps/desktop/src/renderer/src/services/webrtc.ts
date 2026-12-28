@@ -9,6 +9,8 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { wsService } from './websocket';
 import { soundService } from './sound';
 import { iceServersService } from './iceServers';
+import { VoiceClip } from './voiceClip';
+import { getVoiceSound } from './voiceSounds';
 import {
   createRNNoiseProcessor,
   type RNNoiseProcessorInstance,
@@ -79,6 +81,9 @@ function sdpFingerprint(sdp: string): string | undefined {
   return /^a=fingerprint:(.+)$/m.exec(sdp)?.[1]?.trim();
 }
 
+/** How long our join sound waits for the slowest connection. */
+const JOIN_SOUND_WAIT_MS = 5000;
+
 class WebRTCVoiceService {
   private localStream: MediaStream | null = null;
   private rawLocalStream: MediaStream | null = null;
@@ -102,6 +107,12 @@ class WebRTCVoiceService {
   private botHostId: string | null = null;
   /** Changes on every join and leave, so an unfinished join can tell it was superseded. */
   private joinAttempt = 0;
+  /** The server has put us in the channel and told us who else is there. */
+  private isJoinConfirmed = false;
+  /** Carries our own join sound while it plays, instead of the plain microphone. */
+  private joinClip: VoiceClip | null = null;
+  /** Connections kept open only until our own leave sound has been sent. */
+  private farewell: { channelId: string; end: () => void } | null = null;
   private isReacquiringMic = false;
   private isTestMicLoopback = false;
 
@@ -173,7 +184,6 @@ class WebRTCVoiceService {
   private testMicStream: MediaStream | null = null;
   private testMicAudioEl: HTMLAudioElement | null = null;
 
-
   async init(): Promise<void> {
     await iceServersService.fetchIceServers();
     this.iceServers = iceServersService.getIceServers();
@@ -188,7 +198,9 @@ class WebRTCVoiceService {
         console.log('[Echo WebRTC] Audio/Video device change detected.');
         if (this.currentChannelId) {
           // The processed track in localStream never ends, only the hardware track does
-          const liveMicTracks = this.rawLocalStream?.getAudioTracks().filter((t) => t.readyState === 'live');
+          const liveMicTracks = this.rawLocalStream
+            ?.getAudioTracks()
+            .filter((t) => t.readyState === 'live');
           if (!liveMicTracks || liveMicTracks.length === 0) {
             void this.reacquireLocalAudio();
           }
@@ -210,7 +222,11 @@ class WebRTCVoiceService {
       this.leave();
     }
 
+    // Our leave message has to reach the server before the new join.
+    this.farewell?.end();
+
     const attempt = ++this.joinAttempt;
+    this.isJoinConfirmed = false;
     this.currentGroupId = groupId;
     this.currentChannelId = channelId;
     voiceStore.setConnecting(groupId, groupName, channelId, channelName);
@@ -243,7 +259,9 @@ class WebRTCVoiceService {
             video: false,
           });
         } catch {
-          console.warn('[Echo WebRTC] Fallback with constraints failed, requesting raw audio: true');
+          console.warn(
+            '[Echo WebRTC] Fallback with constraints failed, requesting raw audio: true',
+          );
           rawStream = await navigator.mediaDevices.getUserMedia({
             audio: true,
             video: false,
@@ -267,14 +285,14 @@ class WebRTCVoiceService {
       this.setupVAD(this.localStream);
 
       // 3. Inform server via WS
-      wsService.joinVoice(groupId, channelId);
+      wsService.joinVoice(groupId, channelId, getVoiceSound('join') !== null);
+      void this.sendJoinSound(attempt);
 
       // 4. Start diagnostics polling
       this.startDiagnostics();
 
       // Connection safety gate: only mark connected if alone or once peer connection is up
       this.updateConnectionStatusGate();
-
     } catch (err) {
       if (attempt !== this.joinAttempt) return;
       console.error('Failed to get user media or join voice channel:', err);
@@ -295,12 +313,18 @@ class WebRTCVoiceService {
     this.currentGroupId = null;
 
     if (exitingChannelId) {
-      soundService.play('leave');
+      const ownSound = getVoiceSound('leave');
+      if (ownSound) soundService.playVoiceSound(ownSound);
+      else soundService.play('leave');
       if (myUserId) {
         voiceStore.removeChannelParticipant(exitingChannelId, myUserId);
       }
-      wsService.leaveVoice(exitingChannelId, exitingGroupId ?? undefined);
+      if (!ownSound || !this.startFarewell(ownSound, exitingChannelId, exitingGroupId)) {
+        wsService.leaveVoice(exitingChannelId, exitingGroupId ?? undefined);
+      }
     }
+    this.joinClip?.close();
+    this.joinClip = null;
 
     // Stop VAD
     if (this.vadInterval) {
@@ -326,7 +350,6 @@ class WebRTCVoiceService {
       clearInterval(this.diagnosticsInterval);
       this.diagnosticsInterval = null;
     }
-
 
     // Stop local stream tracks
     if (this.localStream) {
@@ -454,6 +477,88 @@ class WebRTCVoiceService {
   }
 
   /** True once the microphone is ready, i.e. the server may be told that we are in the channel. */
+  isLeavingChannel(channelId: string): boolean {
+    return this.farewell?.channelId === channelId;
+  }
+
+  private sendAudioTrack(peers: Iterable<RTCPeerConnection>, track: MediaStreamTrack | null): void {
+    for (const pc of peers) {
+      const sender = pc.getSenders().find((s) => s.track?.kind === 'audio');
+      sender?.replaceTrack(track).catch((err: unknown) => {
+        console.warn('[Echo WebRTC] Audio track could not be replaced:', err);
+      });
+    }
+  }
+
+  /** Sends our own join sound once everybody in the channel can hear us. */
+  private async sendJoinSound(attempt: number): Promise<void> {
+    const samples = getVoiceSound('join');
+    if (!samples) return;
+    const deadline = Date.now() + JOIN_SOUND_WAIT_MS;
+    const people = (): RTCPeerConnection[] =>
+      [...this.peers].filter(([id]) => !id.startsWith('bot-')).map(([, pc]) => pc);
+    const isReady = (): boolean =>
+      this.isJoinConfirmed && people().every((pc) => pc.connectionState === 'connected');
+    while (attempt === this.joinAttempt && !isReady() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    if (attempt !== this.joinAttempt || !this.localStream) return;
+    if (!people().some((pc) => pc.connectionState === 'connected')) return;
+
+    const clip = new VoiceClip(samples, this.localStream.getAudioTracks()[0] ?? null);
+    this.joinClip = clip;
+    this.sendAudioTrack(people(), clip.track);
+    clip.start();
+    await clip.finished;
+    if (this.joinClip !== clip) return;
+    this.joinClip = null;
+    this.sendAudioTrack(people(), this.localStream?.getAudioTracks()[0] ?? null);
+    clip.close();
+  }
+
+  /**
+   * Keeps the connections for the length of our leave sound. They carry nothing but that sound:
+   * the microphone and camera are cut at once. Returns false when there is nobody to hear it.
+   */
+  private startFarewell(
+    samples: Float32Array<ArrayBuffer>,
+    channelId: string,
+    groupId: string | null,
+  ): boolean {
+    const listeners = [...this.peers].filter(
+      ([id, pc]) => !id.startsWith('bot-') && pc.connectionState === 'connected',
+    );
+    if (listeners.length === 0) return false;
+
+    const clip = new VoiceClip(samples, null);
+    for (const [id, pc] of listeners) {
+      this.peers.delete(id);
+      pc.ontrack = null;
+      pc.onicecandidate = null;
+      pc.onconnectionstatechange = null;
+      pc.oniceconnectionstatechange = null;
+      const camera = pc.getSenders().find((s) => s.track?.kind === 'video');
+      void camera?.replaceTrack(null);
+    }
+    const connections = listeners.map(([, pc]) => pc);
+    this.sendAudioTrack(connections, clip.track);
+    clip.start();
+
+    const farewell = {
+      channelId,
+      end: (): void => {
+        if (this.farewell !== farewell) return;
+        this.farewell = null;
+        clip.close();
+        connections.forEach((pc) => pc.close());
+        wsService.leaveVoice(channelId, groupId ?? undefined, true);
+      },
+    };
+    this.farewell = farewell;
+    void clip.finished.then(farewell.end);
+    return true;
+  }
+
   isInChannel(): boolean {
     return this.currentChannelId !== null && this.localStream !== null;
   }
@@ -485,6 +590,7 @@ class WebRTCVoiceService {
       // Someone else joined: Register their display name and wait for their offer
       this.peerDisplayNames.set(joinedUserId, joinedDisplayName);
     }
+    if (joinedUserId === myUserId) this.isJoinConfirmed = true;
     this.updateConnectionStatusGate();
   }
 
@@ -602,7 +708,11 @@ class WebRTCVoiceService {
     );
   }
 
-  async handleSignal(fromUserId: string, signal: VoiceSignalData, channelId?: string): Promise<void> {
+  async handleSignal(
+    fromUserId: string,
+    signal: VoiceSignalData,
+    channelId?: string,
+  ): Promise<void> {
     if (!this.currentChannelId) return;
     if (channelId && channelId !== this.currentChannelId) return;
 
@@ -619,7 +729,7 @@ class WebRTCVoiceService {
     // The bot only sends; our microphone and camera are none of its business.
     if (peerId.startsWith('bot-')) return;
     if (this.localStream) {
-      const audioTrack = this.localStream.getAudioTracks()[0];
+      const audioTrack = this.joinClip?.track ?? this.localStream.getAudioTracks()[0];
       if (audioTrack) {
         const audioSender = pc.getSenders().find((s) => s.track?.kind === 'audio');
         if (!audioSender) {
@@ -840,7 +950,9 @@ class WebRTCVoiceService {
     });
     console.log(`[Echo WebRTC] [CONNECTING] Peer: ${peerId} (${displayName})`);
     console.log(`[Echo WebRTC] [CONNECTING] iceServers:`, JSON.stringify(this.iceServers, null, 2));
-    console.log(`[Echo WebRTC] [CONNECTING] TURN configured: ${hasTurn ? 'YES (Relay candidate available)' : 'NO - ONLY STUN! (Will fail on symmetric NAT / firewalls)'}`);
+    console.log(
+      `[Echo WebRTC] [CONNECTING] TURN configured: ${hasTurn ? 'YES (Relay candidate available)' : 'NO - ONLY STUN! (Will fail on symmetric NAT / firewalls)'}`,
+    );
 
     pc = new RTCPeerConnection({
       iceServers: this.iceServers,
@@ -867,7 +979,9 @@ class WebRTCVoiceService {
 
     // Remote track reception (audio or video)
     pc.ontrack = (event) => {
-      console.log(`[Echo WebRTC] Received remote track (${event.track.kind}) from peer: ${peerId}, id: ${event.track.id}, enabled: ${event.track.enabled}`);
+      console.log(
+        `[Echo WebRTC] Received remote track (${event.track.kind}) from peer: ${peerId}, id: ${event.track.id}, enabled: ${event.track.enabled}`,
+      );
       // If we already left the channel, STOP track immediately and NEVER play audio!
       if (!this.currentChannelId) {
         if (event.track) {
@@ -888,8 +1002,6 @@ class WebRTCVoiceService {
         };
         return;
       }
-
-
 
       let audio = this.peerAudioElements.get(peerId);
       if (!audio) {
@@ -924,7 +1036,10 @@ class WebRTCVoiceService {
           connectPeerOutput(gainNode, this.peerAudioContext);
           this.peerGainNodes.set(peerId, gainNode);
         } catch (err) {
-          console.warn('[Echo WebRTC] createMediaStreamSource failed, falling back to audio element:', err);
+          console.warn(
+            '[Echo WebRTC] createMediaStreamSource failed, falling back to audio element:',
+            err,
+          );
           audio.muted = false;
         }
       }
@@ -932,10 +1047,14 @@ class WebRTCVoiceService {
       this.applyPeerGain(peerId);
 
       // Apply output device if set
-      const sinkId = !this.selectedOutputDeviceId || this.selectedOutputDeviceId === 'default' ? '' : this.selectedOutputDeviceId;
+      const sinkId =
+        !this.selectedOutputDeviceId || this.selectedOutputDeviceId === 'default'
+          ? ''
+          : this.selectedOutputDeviceId;
       if (
         sinkId &&
-        typeof (audio as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'
+        typeof (audio as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId ===
+          'function'
       ) {
         (audio as unknown as { setSinkId: (id: string) => Promise<void> })
           .setSinkId(sinkId)
@@ -944,7 +1063,8 @@ class WebRTCVoiceService {
       if (
         sinkId &&
         this.peerAudioContext &&
-        typeof (this.peerAudioContext as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'
+        typeof (this.peerAudioContext as unknown as { setSinkId?: (id: string) => Promise<void> })
+          .setSinkId === 'function'
       ) {
         (this.peerAudioContext as unknown as { setSinkId: (id: string) => Promise<void> })
           .setSinkId(sinkId)
@@ -1061,9 +1181,7 @@ class WebRTCVoiceService {
       store.isMuted ||
       store.isDeafened;
 
-    const nextAudioState = isCurrentlyMutedOrDeafened
-      ? UserAudioState.IDLE
-      : UserAudioState.MUTED;
+    const nextAudioState = isCurrentlyMutedOrDeafened ? UserAudioState.IDLE : UserAudioState.MUTED;
 
     store.setAudioState(nextAudioState, myUserId);
     this.updateAudioTrackState();
@@ -1081,12 +1199,9 @@ class WebRTCVoiceService {
   toggleDeafen(): void {
     const store = useVoiceStore.getState();
     const myUserId = useAuthStore.getState().identity?.userId;
-    const isCurrentlyDeafened =
-      store.audioState === UserAudioState.DEAFENED || store.isDeafened;
+    const isCurrentlyDeafened = store.audioState === UserAudioState.DEAFENED || store.isDeafened;
 
-    const nextAudioState = isCurrentlyDeafened
-      ? UserAudioState.IDLE
-      : UserAudioState.DEAFENED;
+    const nextAudioState = isCurrentlyDeafened ? UserAudioState.IDLE : UserAudioState.DEAFENED;
 
     store.setAudioState(nextAudioState, myUserId);
     this.updateAudioTrackState();
@@ -1412,7 +1527,10 @@ class WebRTCVoiceService {
       );
       console.log('[Echo WebRTC] Attached RNNoise AI processor to microphone track.');
     } catch (rnnoiseErr) {
-      console.warn('[Echo WebRTC] Failed to initialize RNNoise processor, falling back to raw audio:', rnnoiseErr);
+      console.warn(
+        '[Echo WebRTC] Failed to initialize RNNoise processor, falling back to raw audio:',
+        rnnoiseErr,
+      );
     }
 
     // The call ended or another microphone was opened while the processor was loading
@@ -1426,7 +1544,9 @@ class WebRTCVoiceService {
     return activeTrack;
   }
 
-  async updateAudioProcessingSettings(newSettings: Partial<AudioProcessingSettings>): Promise<void> {
+  async updateAudioProcessingSettings(
+    newSettings: Partial<AudioProcessingSettings>,
+  ): Promise<void> {
     this.audioProcessing = { ...this.audioProcessing, ...newSettings };
     try {
       localStorage.setItem('echo_audio_processing', JSON.stringify(this.audioProcessing));
@@ -1447,9 +1567,15 @@ class WebRTCVoiceService {
     if (liveMicTrack) {
       try {
         await liveMicTrack.applyConstraints(this.getAudioConstraints());
-        console.log('[Echo WebRTC] Applied audio processing constraints live:', this.audioProcessing);
+        console.log(
+          '[Echo WebRTC] Applied audio processing constraints live:',
+          this.audioProcessing,
+        );
       } catch (err) {
-        console.warn('[Echo WebRTC] Failed to apply audio constraints dynamically, will re-acquire:', err);
+        console.warn(
+          '[Echo WebRTC] Failed to apply audio constraints dynamically, will re-acquire:',
+          err,
+        );
         void this.reacquireLocalAudio();
       }
     }
@@ -1459,9 +1585,15 @@ class WebRTCVoiceService {
     if (testMicTrack) {
       try {
         await testMicTrack.applyConstraints(this.getTestMicConstraints());
-        console.log('[Echo WebRTC] Applied audio processing constraints to test mic live:', this.audioProcessing);
+        console.log(
+          '[Echo WebRTC] Applied audio processing constraints to test mic live:',
+          this.audioProcessing,
+        );
       } catch (err) {
-        console.warn('[Echo WebRTC] Failed to apply audio constraints to test mic dynamically:', err);
+        console.warn(
+          '[Echo WebRTC] Failed to apply audio constraints to test mic dynamically:',
+          err,
+        );
       }
     }
   }
@@ -1585,10 +1717,13 @@ class WebRTCVoiceService {
 
     for (const audio of this.peerAudioElements.values()) {
       if (
-        typeof (audio as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'
+        typeof (audio as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId ===
+        'function'
       ) {
         try {
-          await (audio as unknown as { setSinkId: (id: string) => Promise<void> }).setSinkId(sinkId);
+          await (audio as unknown as { setSinkId: (id: string) => Promise<void> }).setSinkId(
+            sinkId,
+          );
         } catch (err) {
           console.warn('Failed to setSinkId on audio element:', err);
         }
@@ -1597,10 +1732,13 @@ class WebRTCVoiceService {
 
     if (
       this.testMicAudioEl &&
-      typeof (this.testMicAudioEl as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'
+      typeof (this.testMicAudioEl as unknown as { setSinkId?: (id: string) => Promise<void> })
+        .setSinkId === 'function'
     ) {
       try {
-        await (this.testMicAudioEl as unknown as { setSinkId: (id: string) => Promise<void> }).setSinkId(sinkId);
+        await (
+          this.testMicAudioEl as unknown as { setSinkId: (id: string) => Promise<void> }
+        ).setSinkId(sinkId);
       } catch (err) {
         console.warn('Failed to setSinkId on test mic audio element:', err);
       }
@@ -1608,16 +1746,17 @@ class WebRTCVoiceService {
 
     if (
       this.peerAudioContext &&
-      typeof (this.peerAudioContext as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'
+      typeof (this.peerAudioContext as unknown as { setSinkId?: (id: string) => Promise<void> })
+        .setSinkId === 'function'
     ) {
       try {
-        await (this.peerAudioContext as unknown as { setSinkId: (id: string) => Promise<void> }).setSinkId(sinkId);
+        await (
+          this.peerAudioContext as unknown as { setSinkId: (id: string) => Promise<void> }
+        ).setSinkId(sinkId);
       } catch (err) {
         console.warn('Failed to setSinkId on peerAudioContext:', err);
       }
     }
-
-
   }
 
   applyPeerGain(peerId: string): void {
@@ -1633,7 +1772,8 @@ class WebRTCVoiceService {
     const isPeerMuted = Boolean(store.peerMuted[peerId]);
     const userVolumeMultiplier = store.peerVolumes[peerId] ?? 1.0; // 0.0 to 2.0 (0% to 200%)
 
-    const targetGain = (isDeafened || isPeerMuted) ? 0.0 : peerVolumeToGain(userVolumeMultiplier) * this.outputVolume;
+    const targetGain =
+      isDeafened || isPeerMuted ? 0.0 : peerVolumeToGain(userVolumeMultiplier) * this.outputVolume;
 
     if (gainNode) {
       try {
@@ -1651,7 +1791,6 @@ class WebRTCVoiceService {
       audio.muted = Boolean(gainNode) || targetGain === 0;
       audio.volume = Math.max(0, Math.min(1.0, targetGain));
     }
-
   }
 
   setPeerVolume(userId: string, volume: number): void {
@@ -1697,10 +1836,7 @@ class WebRTCVoiceService {
     return Object.assign(constraints, { echoCancellation: false, googEchoCancellation: false });
   }
 
-  testMicrophone(
-    onLevel: (rms: number) => void,
-    enableLoopback: boolean = true,
-  ): () => void {
+  testMicrophone(onLevel: (rms: number) => void, enableLoopback: boolean = true): () => void {
     this.isTestMicLoopback = enableLoopback;
     let active = true;
     let testAudioContext: AudioContext | null = null;
@@ -1766,15 +1902,19 @@ class WebRTCVoiceService {
 
         if (
           this.selectedOutputDeviceId &&
-          typeof (audioEl as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId === 'function'
+          typeof (audioEl as unknown as { setSinkId?: (id: string) => Promise<void> }).setSinkId ===
+            'function'
         ) {
-          const sinkId = this.selectedOutputDeviceId === 'default' ? '' : this.selectedOutputDeviceId;
+          const sinkId =
+            this.selectedOutputDeviceId === 'default' ? '' : this.selectedOutputDeviceId;
           (audioEl as unknown as { setSinkId: (id: string) => Promise<void> })
             .setSinkId(sinkId)
             .catch((err: unknown) => console.warn('[Echo WebRTC] Test mic setSinkId error:', err));
         }
 
-        void audioEl.play().catch((e) => console.warn('[Echo WebRTC] Test mic audio play prevented:', e));
+        void audioEl
+          .play()
+          .catch((e) => console.warn('[Echo WebRTC] Test mic audio play prevented:', e));
 
         const AudioCtx =
           window.AudioContext ||

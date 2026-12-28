@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { isMuted } from './useMuteStore';
 import { isConversationVisible } from './useChatWindowStore';
 import type { DmThread, DmMessage } from '@echo/shared';
 import { soundService } from '../services/sound';
@@ -94,7 +95,7 @@ export const useDmStore = create<DmState>((set) => ({
       }
 
       // Audio notification if incoming
-      if (!isOutgoing && !isCurrentlyActive) {
+      if (!isOutgoing && !isCurrentlyActive && !isMuted(peerId)) {
         soundService.playNotification();
         void window.echoApi?.showNotification({
           title: `DM: ${peerName}`,

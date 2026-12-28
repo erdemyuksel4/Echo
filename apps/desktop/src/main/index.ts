@@ -21,7 +21,8 @@ import { IdentityManager } from './identity';
 import { initAutoUpdater } from './updater';
 import { musicPlayerManager } from './musicPlayer';
 import { OverlayController } from './overlay';
-import { attachChatWindow } from './chatWindow';
+import { PanelWindows } from './panelWindows';
+import { registerEditIpc } from './editing';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -52,6 +53,7 @@ const HIDDEN_ARG = '--hidden';
 
 let mainWindow: BrowserWindow | null = null;
 let overlay: OverlayController | null = null;
+let panelWindows: PanelWindows | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
 
@@ -212,7 +214,7 @@ function createWindow(): void {
     }
   });
 
-  if (overlay) attachChatWindow(mainWindow, overlay, openInBrowser);
+  panelWindows?.attach(mainWindow);
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
@@ -480,6 +482,8 @@ if (!gotTheLock) {
 
     migrateLoginItem();
     overlay = new OverlayController();
+    panelWindows = new PanelWindows(overlay, openInBrowser);
+    registerEditIpc();
     createTray();
     createWindow();
 

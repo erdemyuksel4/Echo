@@ -1,9 +1,9 @@
 import React from 'react';
-import { Move } from 'lucide-react';
+import { MousePointerClick, Move } from 'lucide-react';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 
 export const OverlaySettings: React.FC = () => {
-  const setPlacingWidget = useOverlayStore((s) => s.setPlacingWidget);
+  const { setPlacingWidget, clickThrough } = useOverlayStore();
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3 rounded-xl bg-card p-4">
@@ -20,6 +20,25 @@ export const OverlaySettings: React.FC = () => {
           Taşı
         </button>
       </div>
+
+      <label className="flex cursor-pointer items-center gap-3 rounded-xl bg-card p-4">
+        <MousePointerClick className="h-5 w-5 shrink-0 text-accent-soft" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-white">
+            Boş alanlara tıklayınca arkadaki uygulamaya geç
+          </span>
+          <span className="block text-xs text-fg-mute">
+            Echo açıkken panellerin dışına tıklarsan tıklama arkadaki pencereye gider
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={clickThrough}
+          onChange={(e) => void window.echoApi.overlay.setClickThrough(e.target.checked)}
+          className="h-5 w-5 cursor-pointer accent-accent-hi"
+        />
+      </label>
 
       <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
         Echo oyunun üstünde görünmüyorsa oyunun görüntü ayarını &quot;Kenarlıksız&quot; yap.

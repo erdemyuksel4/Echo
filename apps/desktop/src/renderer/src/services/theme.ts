@@ -1,5 +1,5 @@
 import { themeById, type ThemeColors, type ThemeId } from '@echo/shared';
-import { useChatWindowStore } from '../stores/useChatWindowStore';
+import { usePanelWindowStore } from '../stores/usePanelWindowStore';
 
 const STORAGE_KEY = 'echo_theme';
 
@@ -27,7 +27,7 @@ export function getThemeId(): ThemeId {
   }
 }
 
-/** Colors one window's document; the detached chat has a document of its own. */
+/** Colors one window's document; every detached panel has a document of its own. */
 export function applyTheme(target: Document, id: ThemeId = getThemeId()): void {
   const { colors } = themeById(id);
   for (const key of Object.keys(VARIABLES) as (keyof ThemeColors)[]) {
@@ -42,6 +42,7 @@ export function setTheme(id: ThemeId): void {
     // The theme then lasts until the app closes
   }
   applyTheme(document, id);
-  const { host } = useChatWindowStore.getState();
-  if (host && !host.closed) applyTheme(host.document, id);
+  for (const host of Object.values(usePanelWindowStore.getState().hosts)) {
+    if (!host.closed) applyTheme(host.document, id);
+  }
 }

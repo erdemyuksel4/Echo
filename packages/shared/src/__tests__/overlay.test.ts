@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  computeChatWindowBounds,
   computeWidgetBounds,
   DEFAULT_OVERLAY_HOTKEY,
   DEFAULT_OVERLAY_PLACEMENT,
@@ -9,52 +8,12 @@ import {
   isHotkeyInUse,
   normalizeOverlayHotkey,
   OverlaySettingsSchema,
+  parseOverlaySettings,
   OverlayWidgetSizeSchema,
   placementFromDrop,
 } from '../overlay';
 
 const keys = { ctrlKey: false, altKey: false, shiftKey: false, metaKey: false };
-
-describe('chat window bounds', () => {
-  const area = { x: 0, y: 0, width: 1920, height: 1040 };
-
-  it('starts at the right side of the screen', () => {
-    expect(computeChatWindowBounds(null, area)).toEqual({
-      x: 1476,
-      y: 240,
-      width: 420,
-      height: 560,
-    });
-  });
-
-  it('keeps a saved place that fits', () => {
-    const saved = { x: 100, y: 80, width: 500, height: 700 };
-    expect(computeChatWindowBounds(saved, area)).toEqual(saved);
-  });
-
-  it('brings back a window left on a removed screen', () => {
-    const saved = { x: 2600, y: -900, width: 500, height: 700 };
-    expect(computeChatWindowBounds(saved, area)).toEqual({
-      x: 1420,
-      y: 0,
-      width: 500,
-      height: 700,
-    });
-  });
-
-  it('limits the size to the screen and the minimum', () => {
-    const huge = { x: 0, y: 0, width: 5000, height: 5000 };
-    expect(computeChatWindowBounds(huge, area)).toEqual(area);
-    const tiny = { x: 10, y: 10, width: 1, height: 1 };
-    expect(computeChatWindowBounds(tiny, area)).toMatchObject({ width: 360, height: 360 });
-  });
-
-  it('ignores a damaged saved place without losing other settings', () => {
-    const settings = OverlaySettingsSchema.parse({ hotkey: 'F8', chatWindow: { x: 'a' } });
-    expect(settings).toMatchObject({ hotkey: 'F8', chatWindow: null });
-    expect(OverlaySettingsSchema.parse({}).chatWindow).toBeNull();
-  });
-});
 
 describe('overlay hotkey', () => {
   it('accepts the default and orders modifiers', () => {
@@ -88,6 +47,33 @@ describe('overlay hotkey', () => {
 });
 
 describe('overlay settings', () => {
+  const noPlaces = {
+    servers: null,
+    channels: null,
+    members: null,
+    chat: null,
+    voice: null,
+    stream: null,
+    inbox: null,
+  };
+  const place = { x: 5, y: 6, width: 500, height: 600 };
+
+  it('keeps the place of the chat window from older versions', () => {
+    expect(parseOverlaySettings({ hotkey: 'F8', chatWindow: place })).toMatchObject({
+      hotkey: 'F8',
+      panelWindows: { ...noPlaces, chat: place },
+    });
+  });
+
+  it('drops only the damaged place', () => {
+    const panelWindows = { voice: place, chat: { x: 'a' } };
+    expect(parseOverlaySettings({ panelWindows, chatWindow: place }).panelWindows).toEqual({
+      ...noPlaces,
+      voice: place,
+    });
+    expect(parseOverlaySettings(null).panelWindows).toEqual(noPlaces);
+  });
+
   it('falls back per field when the stored file is damaged', () => {
     expect(
       OverlaySettingsSchema.parse({
@@ -101,7 +87,8 @@ describe('overlay settings', () => {
       placement: DEFAULT_OVERLAY_PLACEMENT,
       displayId: null,
       introSeen: true,
-      chatWindow: null,
+      clickThrough: true,
+      panelWindows: noPlaces,
     });
   });
 

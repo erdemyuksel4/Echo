@@ -12,6 +12,8 @@ interface AvatarProps {
   isSpeaking?: boolean;
   isBot?: boolean;
   className?: string;
+  /** Base64 WebP picture shown instead of the letter. */
+  image?: string;
 }
 
 export const Avatar: React.FC<AvatarProps> = ({
@@ -23,12 +25,13 @@ export const Avatar: React.FC<AvatarProps> = ({
   isSpeaking = false,
   isBot = false,
   className = '',
+  image,
 }) => {
   const background = color || colorFor(id);
   return (
     <div
       aria-hidden="true"
-      className={`flex shrink-0 select-none items-center justify-center font-semibold ${
+      className={`flex shrink-0 select-none items-center justify-center overflow-hidden font-semibold ${
         isSpeaking ? 'ring-[3px] ring-emerald-400' : ''
       } ${className}`}
       style={{
@@ -40,7 +43,18 @@ export const Avatar: React.FC<AvatarProps> = ({
         color: textColorOn(background),
       }}
     >
-      {isBot ? <Music size={Math.round(size * 0.5)} /> : name.charAt(0).toUpperCase()}
+      {isBot ? (
+        <Music size={Math.round(size * 0.5)} />
+      ) : image ? (
+        <img
+          src={`data:image/webp;base64,${image}`}
+          alt=""
+          draggable={false}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        name.charAt(0).toUpperCase()
+      )}
     </div>
   );
 };

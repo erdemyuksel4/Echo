@@ -1,107 +1,130 @@
-import type { UserProfile, ScreenShareSource, TransferredIdentity, OverlayPlacement, OverlayState, HotkeyResult, ShortcutAction, OverlayWidgetSize } from '@echo/shared';
+import type {
+  UserProfile,
+  ScreenShareSource,
+  TransferredIdentity,
+  OverlayPlacement,
+  OverlayState,
+  HotkeyResult,
+  ShortcutAction,
+  OverlayWidgetSize,
+  PanelId,
+} from '@echo/shared';
 export interface AppInfo {
-    appName: string;
-    protocolVersion: number;
-    appVersion: string;
-    platform: string;
-    electronVersion?: string;
-    chromeVersion?: string;
-    nodeVersion?: string;
-    arch?: string;
+  appName: string;
+  protocolVersion: number;
+  appVersion: string;
+  platform: string;
+  electronVersion?: string;
+  chromeVersion?: string;
+  nodeVersion?: string;
+  arch?: string;
 }
 export interface StoredIdentityProfile extends UserProfile {
-    publicKeyHex: string;
+  publicKeyHex: string;
 }
 export interface SignedAuthResult {
-    sig: string;
-    pubkey: string;
-    userId: string;
+  sig: string;
+  pubkey: string;
+  userId: string;
 }
 export interface EchoApi {
-    getAppInfo: () => Promise<AppInfo>;
-    getIdentity: () => Promise<StoredIdentityProfile | null>;
-    createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
-    importIdentity: (data: TransferredIdentity) => Promise<StoredIdentityProfile>;
-    exportFullIdentity: () => Promise<TransferredIdentity | null>;
-    signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
-    signPayload: (payload: string) => Promise<SignedAuthResult | null>;
-    showNotification: (options: {
-        title: string;
-        body: string;
-        silent?: boolean;
-    }) => Promise<boolean>;
-    setBadgeCount: (count: number) => Promise<boolean>;
-    copyToClipboard: (text: string) => Promise<boolean>;
-    openExternal: (url: string) => Promise<boolean>;
-    getDesktopSources: () => Promise<ScreenShareSource[]>;
-    getLoginItemSettings: () => Promise<{
-        openAtLogin: boolean;
-    }>;
-    setLoginItemSettings: (openAtLogin: boolean) => Promise<boolean>;
-    checkForUpdates: () => Promise<void>;
-    downloadUpdate: () => Promise<void>;
-    quitAndInstall: () => void;
-    onUpdateStatus: (cb: (data: {
-        status: string;
-        version?: string;
-        error?: string;
-    }) => void) => () => void;
-    onUpdateAvailable: (cb: (info: {
-        version: string;
-        releaseNotes?: string;
-    }) => void) => () => void;
-    onUpdateProgress: (cb: (progress: {
-        percent: number;
-        bytesPerSecond: number;
-        transferred?: number;
-        total?: number;
-    }) => void) => () => void;
-    onUpdateDownloaded: (cb: (info: {
-        version: string;
-    }) => void) => () => void;
-    saveRecordedVideo: (options: {
-        defaultName?: string;
-        buffer: Uint8Array;
-    }) => Promise<{
-        canceled: boolean;
-        filePath: string | null;
-        error?: string;
-    }>;
-    overlay: {
-        getState: () => Promise<OverlayState>;
-        onState: (cb: (state: OverlayState) => void) => () => void;
-        onOpenSettings: (cb: () => void) => () => void;
-        notifyRendered: () => Promise<void>;
-        close: () => Promise<void>;
-        setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
-        setPlacement: (placement: OverlayPlacement) => Promise<void>;
-        setHotkey: (hotkey: string) => Promise<HotkeyResult>;
-        setShortcut: (action: ShortcutAction, hotkey: string | null) => Promise<HotkeyResult>;
-        suspendHotkeys: (isSuspended: boolean) => Promise<void>;
-        onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
-        setIntroSeen: () => Promise<void>;
-    };
-    music: {
-        loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
-        pause: () => Promise<boolean>;
-        resume: () => Promise<boolean>;
-        seek: (seconds: number) => Promise<boolean>;
-        setVolume: (volume: number, isMuted: boolean) => Promise<boolean>;
-        stop: () => Promise<boolean>;
-        onEnded: (cb: () => void) => () => void;
-        loginGoogle: () => Promise<boolean>;
-        checkAuth: () => Promise<{ isLoggedIn: boolean }>;
-        logoutGoogle: () => Promise<boolean>;
-        onAuthChange: (cb: (auth: { isLoggedIn: boolean }) => void) => () => void;
-        onAdState: (cb: (data: { isAd: boolean }) => void) => () => void;
-        handleBotSignal: (fromUserId: string, signal: unknown, iceServers?: unknown[]) => Promise<boolean>;
-        removeBotPeer: (userId: string) => Promise<boolean>;
-        onBotSignal: (cb: (data: { toUserId: string; signal: unknown }) => void) => () => void;
-    };
+  getAppInfo: () => Promise<AppInfo>;
+  getIdentity: () => Promise<StoredIdentityProfile | null>;
+  createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
+  importIdentity: (data: TransferredIdentity) => Promise<StoredIdentityProfile>;
+  exportFullIdentity: () => Promise<TransferredIdentity | null>;
+  signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
+  signPayload: (payload: string) => Promise<SignedAuthResult | null>;
+  showNotification: (options: {
+    title: string;
+    body: string;
+    silent?: boolean;
+  }) => Promise<boolean>;
+  setBadgeCount: (count: number) => Promise<boolean>;
+  copyToClipboard: (text: string) => Promise<boolean>;
+  openExternal: (url: string) => Promise<boolean>;
+  getDesktopSources: () => Promise<ScreenShareSource[]>;
+  getLoginItemSettings: () => Promise<{
+    openAtLogin: boolean;
+  }>;
+  setLoginItemSettings: (openAtLogin: boolean) => Promise<boolean>;
+  checkForUpdates: () => Promise<void>;
+  downloadUpdate: () => Promise<void>;
+  quitAndInstall: () => void;
+  onUpdateStatus: (
+    cb: (data: { status: string; version?: string; error?: string }) => void,
+  ) => () => void;
+  onUpdateAvailable: (cb: (info: { version: string; releaseNotes?: string }) => void) => () => void;
+  onUpdateProgress: (
+    cb: (progress: {
+      percent: number;
+      bytesPerSecond: number;
+      transferred?: number;
+      total?: number;
+    }) => void,
+  ) => () => void;
+  onUpdateDownloaded: (cb: (info: { version: string }) => void) => () => void;
+  saveRecordedVideo: (options: { defaultName?: string; buffer: Uint8Array }) => Promise<{
+    canceled: boolean;
+    filePath: string | null;
+    error?: string;
+  }>;
+  overlay: {
+    getState: () => Promise<OverlayState>;
+    onState: (cb: (state: OverlayState) => void) => () => void;
+    onOpenSettings: (cb: () => void) => () => void;
+    notifyRendered: () => Promise<void>;
+    open: () => Promise<void>;
+    close: () => Promise<void>;
+    setClickThrough: (isOn: boolean) => Promise<void>;
+    setPointerOverEmpty: (isEmpty: boolean) => void;
+    /** Where the pointer is while the window lets clicks through. */
+    onPointer: (callback: (point: { x: number; y: number }) => void) => () => void;
+    setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
+    setPlacement: (placement: OverlayPlacement) => Promise<void>;
+    setHotkey: (hotkey: string) => Promise<HotkeyResult>;
+    setShortcut: (action: ShortcutAction, hotkey: string | null) => Promise<HotkeyResult>;
+    suspendHotkeys: (isSuspended: boolean) => Promise<void>;
+    onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
+    setIntroSeen: () => Promise<void>;
+  };
+  edit: {
+    run: (command: 'cut' | 'copy' | 'paste' | 'selectAll') => Promise<void>;
+    copyImage: (png: Uint8Array) => Promise<boolean>;
+    saveImage: (name: string, bytes: Uint8Array) => Promise<boolean>;
+  };
+  panel: {
+    dragStart: (id: PanelId) => void;
+    dragMove: () => void;
+    dragEnd: () => void;
+    resetPlace: (id: PanelId) => Promise<void>;
+    onDock: (callback: (id: PanelId) => void) => () => void;
+  };
+  music: {
+    loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
+    pause: () => Promise<boolean>;
+    resume: () => Promise<boolean>;
+    seek: (seconds: number) => Promise<boolean>;
+    setVolume: (volume: number, isMuted: boolean) => Promise<boolean>;
+    stop: () => Promise<boolean>;
+    onEnded: (cb: () => void) => () => void;
+    loginGoogle: () => Promise<boolean>;
+    checkAuth: () => Promise<{ isLoggedIn: boolean }>;
+    logoutGoogle: () => Promise<boolean>;
+    onAuthChange: (cb: (auth: { isLoggedIn: boolean }) => void) => () => void;
+    onAdState: (cb: (data: { isAd: boolean }) => void) => () => void;
+    handleBotSignal: (
+      fromUserId: string,
+      signal: unknown,
+      iceServers?: unknown[],
+    ) => Promise<boolean>;
+    removeBotPeer: (userId: string) => Promise<boolean>;
+    onBotSignal: (cb: (data: { toUserId: string; signal: unknown }) => void) => () => void;
+  };
 }
 
 declare global {
-    interface Window {
-        echoApi: EchoApi;
-    }
+  interface Window {
+    echoApi: EchoApi;
+  }
 }

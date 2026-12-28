@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   type Channel,
+  type GroupMeta,
   type VoiceParticipant,
   type ScreenShareState,
   UserAudioState,
@@ -20,16 +21,20 @@ import {
 } from '@echo/shared';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useChatStore } from '../stores/useChatStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { webrtcService } from '../services/webrtc';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
-import { UserContextMenu, type ContextMenuUser } from './UserContextMenu';
+import { openUserMenu } from '../services/menus/userMenu';
+import { voiceChannelItems } from '../services/menus/voiceMenus';
+import { openMenu } from '../stores/useMenuStore';
+import { useIsPanelDetached } from '../stores/usePanelWindowStore';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 import { StreamTile } from './stream/StreamTile';
 
 interface Props {
   channel: Channel;
+  group: GroupMeta;
 }
 
 interface ParticipantTileProps {
@@ -177,11 +182,10 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
   );
 };
 
-export const VoiceStageView: React.FC<Props> = ({ channel }) => {
+export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
   const [isTogglingCamera, setIsTogglingCamera] = useState(false);
 
   const { identity } = useAuthStore();
-  const { activeGroupMeta } = useChatStore();
   const {
     currentChannelId,
     channelParticipants,
@@ -193,18 +197,16 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
     peerMuted,
   } = useVoiceStore();
 
-  const [contextMenu, setContextMenu] = useState<{
-    user: ContextMenuUser;
-    position: { x: number; y: number };
-  } | null>(null);
-
-  const { isSharing, stopSharing, activeShares } = useScreenShareStore();
+  const { isSharing, stopSharing, activeShares, viewingShare } = useScreenShareStore();
+  const isStreamDetached = useIsPanelDetached('stream');
 
   const isCurrentChannel = currentChannelId === channel.id;
   const participants = channelParticipants[channel.id] ?? [];
 
   // Active screen shares for this channel
-  const channelShares = activeShares.filter((s) => s.channelId === channel.id);
+  const channelShares = activeShares.filter(
+    (s) => s.channelId === channel.id && !(isStreamDetached && s.userId === viewingShare?.userId),
+  );
   const isLocalSharingHere = isSharing && currentChannelId === channel.id;
   const hasLocalInShares = channelShares.some((s) => s.userId === identity?.userId);
   const effectiveShares: ScreenShareState[] = [...channelShares];
@@ -232,9 +234,9 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
   };
 
   const handleJoinOrLeave = () => {
-    if (!isCurrentChannel && activeGroupMeta) {
-      void webrtcService.join(activeGroupMeta.id, activeGroupMeta.name, channel.id, channel.name);
-    } else if (isCurrentChannel) {
+    if (!isCurrentChannel) {
+      void webrtcService.join(group.id, group.name, channel.id, channel.name);
+    } else {
       if (isSharing) {
         void stopSharing(channel.id);
       }
@@ -258,7 +260,11 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
             : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 max-w-7xl';
 
   return (
-    <div className="panel relative flex max-h-full min-w-0 flex-1 select-none flex-col">
+    <div
+      className="panel relative flex max-h-full min-w-0 flex-1 select-none flex-col"
+      onContextMenu={(e) => openMenu(e, channel.name, voiceChannelItems(channel, group, false))}
+    >
+      <PanelDockStrip id="voice" />
       {/* Header bar */}
       <div className="panel-header z-10">
         <div className="flex items-center gap-3 min-w-0">
@@ -343,19 +349,13 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
                     isDeafened={deafened}
                     peerVolume={peerVolumes[p.userId]}
                     isPeerMuted={peerMuted[p.userId]}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setContextMenu({
-                        user: {
-                          userId: p.userId,
-                          displayName: p.displayName,
-                          avatarColor: colorFor(p.userId),
-                          isLocal,
-                        },
-                        position: { x: e.clientX, y: e.clientY },
-                      });
-                    }}
+                    onContextMenu={(e) =>
+                      openUserMenu(e, {
+                        userId: p.userId,
+                        displayName: p.displayName,
+                        avatarColor: colorFor(p.userId),
+                      })
+                    }
                   />
                 );
               })}
@@ -450,13 +450,6 @@ export const VoiceStageView: React.FC<Props> = ({ channel }) => {
             </div>
           );
         })()}
-      {contextMenu && (
-        <UserContextMenu
-          user={contextMenu.user}
-          position={contextMenu.position}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
     </div>
   );
 };

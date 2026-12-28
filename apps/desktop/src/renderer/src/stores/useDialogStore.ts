@@ -1,0 +1,21 @@
+import { create } from 'zustand';
+import type { Channel } from '@echo/shared';
+import { useOverlayStore } from './useOverlayStore';
+
+export type Dialog =
+  | { type: 'addGroup' }
+  | { type: 'leaveGroup'; groupId: string; groupName: string; isOwner: boolean }
+  | { type: 'renameChannel'; channel: Channel }
+  | { type: 'deleteChannel'; channel: Channel }
+  | { type: 'groupPhoto'; groupId: string; groupName: string }
+  | { type: 'shareScreen' };
+
+export const useDialogStore = create<{ dialog: Dialog | null }>(() => ({ dialog: null }));
+
+/** Dialogs need room, so they open in the main window even when a detached panel asks. */
+export function openDialog(dialog: Dialog): void {
+  useDialogStore.setState({ dialog });
+  if (useOverlayStore.getState().mode !== 'open') void window.echoApi.overlay.open();
+}
+
+export const closeDialog = (): void => useDialogStore.setState({ dialog: null });

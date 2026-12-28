@@ -3,8 +3,10 @@ import { ShieldCheck, X } from 'lucide-react';
 import type { DmThread } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useDmStore } from '../stores/useDmStore';
-import { useChatWindowStore } from '../stores/useChatWindowStore';
-import { DmChatArea } from './DmChatArea';
+import { openMenu } from '../stores/useMenuStore';
+import { directMessageItems } from '../services/menus/conversationMenus';
+import { openDirectMessages } from '../services/menus/userMenu';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
 
 const RECENT_LIMIT = 6;
@@ -17,15 +19,18 @@ function formatWhen(timestamp: number): string {
 }
 
 const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
-  const { setActivePeer, clearUnread } = useDmStore();
+  const clearUnread = useDmStore((s) => s.clearUnread);
   const isUnread = thread.unreadCount > 0;
 
   return (
-    <div className="flex items-center rounded-2xl bg-card transition-colors hover:bg-raised">
+    <div
+      onContextMenu={(e) => openMenu(e, thread.peerName, directMessageItems(thread.peerId))}
+      className="flex items-center rounded-2xl bg-card transition-colors hover:bg-raised"
+    >
       <button
         type="button"
         onClick={() =>
-          setActivePeer({
+          openDirectMessages({
             peerId: thread.peerId,
             peerName: thread.peerName,
             peerColor: thread.peerColor,
@@ -64,19 +69,14 @@ const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
 
 export const DirectMessagesView: React.FC = () => {
   const { identity } = useAuthStore();
-  const { activePeer, threads, clearUnread } = useDmStore();
-
-  const isDetached = useChatWindowStore((s) => s.host !== null);
-
-  if (activePeer && !isDetached) {
-    return <DmChatArea peer={activePeer} />;
-  }
+  const { threads, clearUnread } = useDmStore();
 
   const unread = threads.filter((t) => t.unreadCount > 0);
   const recent = threads.filter((t) => t.unreadCount === 0).slice(0, RECENT_LIMIT);
 
   return (
-    <div className="panel flex max-h-full min-w-0 max-w-2xl flex-1 select-none flex-col">
+    <div className="panel relative flex max-h-full min-w-0 max-w-2xl flex-1 select-none flex-col">
+      <PanelDockStrip id="inbox" />
       <div className="panel-header">
         <h1 className="panel-title">Gelen kutusu</h1>
         {unread.length > 0 && (

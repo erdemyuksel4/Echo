@@ -21,20 +21,32 @@ body,
     sans-serif;
 }
 
-/* The detached chat window is opaque and is moved by its header. */
-body.chat-window {
+/* A detached panel fills its opaque window. */
+body.panel-window {
   background: rgb(var(--panel));
 }
-.chat-window .panel {
+.panel-window-root {
+  display: flex;
+  height: 100%;
+}
+.panel-window-root > * {
+  width: 100% !important;
+  max-width: none !important;
+  height: 100%;
+  max-height: none !important;
+}
+.panel-window .panel {
   border-radius: 0;
   box-shadow: none;
 }
-.chat-window .panel-header {
-  -webkit-app-region: drag;
+.panel-window .channel-column {
+  gap: 0;
 }
-.chat-window .panel-header button,
-.chat-window .chat-dock-strip {
-  -webkit-app-region: no-drag;
+.panel-window .channel-column > .panel:first-child {
+  flex: 1;
+}
+.panel-window .channel-column > .panel + .panel {
+  border-top: 1px solid rgb(var(--ink));
 }
 
 * {

@@ -32,10 +32,16 @@ interface MenuSeparator {
   type: 'separator';
 }
 
-export type MenuItem = MenuAction | MenuSlider | MenuSeparator;
+interface MenuEmojis {
+  type: 'emojis';
+  emojis: string[];
+  onSelect: (emoji: string) => void;
+}
+
+export type MenuItem = MenuAction | MenuSlider | MenuSeparator | MenuEmojis;
 
 /** Lets callers write `condition && item` in their lists. */
-export type MenuItems = (MenuItem | false | null | undefined)[];
+export type MenuItems = (MenuItem | false | '' | null | undefined)[];
 
 interface Props {
   position: MenuPosition;
@@ -55,6 +61,31 @@ function tidy(items: MenuItems): MenuItem[] {
     return i > 0 && rest.length > 0 && rest[0]?.type !== 'separator';
   });
 }
+
+/** Keeps its own value, because the list of items is built only once. */
+const SliderItem: React.FC<{ item: MenuSlider }> = ({ item }) => {
+  const [value, setValue] = useState(item.value);
+  return (
+    <label className="block px-2.5 py-1.5 text-xs text-fg-soft">
+      <span className="mb-1 flex justify-between">
+        <span>{item.label}</span>
+        <span className="text-fg-mute">%{value}</span>
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={item.max}
+        step={5}
+        value={value}
+        onChange={(e) => {
+          setValue(Number(e.target.value));
+          item.onChange(Number(e.target.value));
+        }}
+        className="w-full cursor-pointer accent-accent-hi"
+      />
+    </label>
+  );
+};
 
 export const ContextMenu: React.FC<Props> = ({ position, title, items, onClose }) => {
   const hostWindow = useHostWindow();
@@ -107,23 +138,26 @@ export const ContextMenu: React.FC<Props> = ({ position, title, items, onClose }
     if (item.type === 'separator') {
       return <div key={index} role="separator" className="my-1 h-px bg-line" />;
     }
-    if (item.type === 'slider') {
+    if (item.type === 'slider') return <SliderItem key={index} item={item} />;
+    if (item.type === 'emojis') {
       return (
-        <label key={index} className="block px-2.5 py-1.5 text-xs text-fg-soft">
-          <span className="mb-1 flex justify-between">
-            <span>{item.label}</span>
-            <span className="text-fg-mute">%{item.value}</span>
-          </span>
-          <input
-            type="range"
-            min={0}
-            max={item.max}
-            step={5}
-            value={item.value}
-            onChange={(e) => item.onChange(Number(e.target.value))}
-            className="w-full cursor-pointer accent-accent-hi"
-          />
-        </label>
+        <div key={index} className="flex justify-between px-1 py-1">
+          {item.emojis.map((emoji) => (
+            <button
+              key={emoji}
+              type="button"
+              role="menuitem"
+              aria-label={`${emoji} tepkisi`}
+              onClick={() => {
+                onClose();
+                item.onSelect(emoji);
+              }}
+              className="rounded-lg p-1 text-base outline-none hover:bg-raised focus-visible:bg-raised"
+            >
+              {emoji}
+            </button>
+          ))}
+        </div>
       );
     }
     const { label, icon: Icon, onSelect, isDanger, isDisabled, isChecked } = item;

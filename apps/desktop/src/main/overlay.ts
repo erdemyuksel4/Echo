@@ -7,8 +7,8 @@ import {
   isHotkeyInUse,
   normalizeOverlayHotkey,
   OverlayPlacementSchema,
-  OverlaySettingsSchema,
   OverlayWidgetSizeSchema,
+  parseOverlaySettings,
   SHORTCUT_ACTIONS,
   ShortcutActionSchema,
   type HotkeyResult,
@@ -16,12 +16,15 @@ import {
   type OverlaySettings,
   type OverlayState,
   type OverlayWidgetSize,
+  type PanelId,
   type Rect,
   type ShortcutAction,
 } from '@echo/shared';
 
 // Above the taskbar, so the widget and panels are not covered by it.
 const TOP_LEVEL = 'screen-saver';
+const POINTER_INTERVAL_MS = 30;
+const POINTER_REPEAT_TICKS = 10;
 const RENDER_TIMEOUT_MS = 250;
 const PARKED_DISTANCE = 100;
 
@@ -38,6 +41,7 @@ export class OverlayController {
   private widgetSize: OverlayWidgetSize = { width: 0, height: 0 };
   private hotkeyRegistered = false;
   private unavailableShortcuts: ShortcutAction[] = [];
+  private pointerTimer: NodeJS.Timeout | undefined;
   private transition = 0;
   private resolveRendered: (() => void) | null = null;
 
@@ -70,12 +74,12 @@ export class OverlayController {
     return this.settings.hotkey;
   }
 
-  get chatWindowBounds(): Rect | null {
-    return this.settings.chatWindow;
+  panelBounds(id: PanelId): Rect | null {
+    return this.settings.panelWindows[id];
   }
 
-  saveChatWindowBounds(bounds: Rect): void {
-    this.updateSettings({ chatWindow: bounds });
+  savePanelBounds(id: PanelId, bounds: Rect): void {
+    this.updateSettings({ panelWindows: { ...this.settings.panelWindows, [id]: bounds } });
   }
 
   toggle(): void {
@@ -125,6 +129,7 @@ export class OverlayController {
     if (!window) return false;
     const id = ++this.transition;
     this.mode = mode;
+    clearInterval(this.pointerTimer);
     window.setOpacity(0);
     if (mode === 'passive') window.blur();
     window.setBounds(mode === 'open' ? display.bounds : this.passiveBounds());
@@ -231,6 +236,7 @@ export class OverlayController {
       unavailableShortcuts: this.unavailableShortcuts,
       placement: this.settings.placement,
       introSeen: this.settings.introSeen,
+      clickThrough: this.settings.clickThrough,
     };
   }
 
@@ -240,9 +246,48 @@ export class OverlayController {
     }
   }
 
+  /**
+   * Lets clicks reach the window behind while the pointer is over an empty place. The page gets
+   * no mouse events meanwhile, so it is told where the pointer is and says when it reaches a
+   * panel. Electron could forward the mouse moves itself, but does so with a system-wide mouse
+   * hook, which games' anti-cheat programs may object to.
+   */
+  private setLetsClicksThrough(isOn: boolean): void {
+    clearInterval(this.pointerTimer);
+    const lets = isOn && this.settings.clickThrough;
+    this.window?.setIgnoreMouseEvents(lets);
+    if (!lets) return;
+
+    let last = '';
+    let ticks = 0;
+    this.pointerTimer = setInterval(() => {
+      const window = this.window;
+      if (!window || window.isDestroyed()) return clearInterval(this.pointerTimer);
+      const cursor = screen.getCursorScreenPoint();
+      const { x, y } = window.getContentBounds();
+      const point = { x: cursor.x - x, y: cursor.y - y };
+      const key = `${point.x},${point.y}`;
+      // Repeated now and then: a menu or dialog may open under a pointer that rests.
+      if (key === last && ++ticks % POINTER_REPEAT_TICKS !== 0) return;
+      last = key;
+      window.webContents.send('overlay:pointer', point);
+    }, POINTER_INTERVAL_MS);
+  }
+
   private registerIpc(): void {
     ipcMain.handle('overlay:getState', () => this.state());
+    ipcMain.handle('overlay:open', () => this.open());
     ipcMain.handle('overlay:close', () => this.close());
+
+    ipcMain.handle('overlay:setClickThrough', (_, isOn: unknown) => {
+      if (typeof isOn !== 'boolean') return;
+      this.updateSettings({ clickThrough: isOn });
+      if (this.mode === 'open') this.setLetsClicksThrough(false);
+    });
+
+    ipcMain.on('overlay:setPointerOverEmpty', (_, isEmpty: unknown) => {
+      if (this.mode === 'open') this.setLetsClicksThrough(isEmpty === true);
+    });
     ipcMain.handle('overlay:rendered', () => {
       this.resolveRendered?.();
       this.resolveRendered = null;
@@ -302,7 +347,6 @@ export class OverlayController {
     } catch (error) {
       console.warn('[Echo Overlay] Settings file is unreadable, using defaults:', error);
     }
-    const parsed = OverlaySettingsSchema.safeParse(raw);
-    return parsed.success ? parsed.data : OverlaySettingsSchema.parse({});
+    return parseOverlaySettings(raw);
   }
 }

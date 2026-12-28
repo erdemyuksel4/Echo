@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Circle,
+  ExternalLink,
   Eye,
   Loader2,
   Maximize2,
   Minimize2,
   Monitor,
   MonitorOff,
+  PanelTop,
   Radio,
   Square,
   Volume2,
@@ -20,6 +22,9 @@ import { screenRecorderService } from '../../services/screenRecorder';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useHostWindow } from '../../hooks/useHostWindow';
 import { useScreenShareViewerDucking } from '../../hooks/useScreenShareViewerDucking';
+import { togglePanel } from '../../services/panelWindows';
+import { useIsPanelDetached } from '../../stores/usePanelWindowStore';
+import { PanelDockStrip } from '../panels/PanelDockStrip';
 import { Avatar } from '../ui/Avatar';
 import { ContextMenu, type MenuItems, type MenuPosition } from '../ui/ContextMenu';
 
@@ -69,6 +74,8 @@ const StreamInvitation: React.FC<Omit<Props, 'isLocal'>> = ({ share, channelId }
 
 const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
   const hostDocument = useHostWindow().document;
+  // The watched stream leaves the voice room while it has its own window.
+  const isStreamDetached = useIsPanelDetached('stream') && !isLocal;
   const {
     localStream,
     viewingShare,
@@ -160,6 +167,11 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
       icon: isFullscreen ? Minimize2 : Maximize2,
       onSelect: toggleFullscreen,
     },
+    !isLocal && {
+      label: isStreamDetached ? 'Yerine tak' : 'Ayrı pencereye al',
+      icon: isStreamDetached ? PanelTop : ExternalLink,
+      onSelect: () => togglePanel('stream'),
+    },
     {
       label: isLocal ? 'Yayını durdur' : 'İzlemeyi bırak',
       icon: isLocal ? MonitorOff : X,
@@ -179,7 +191,7 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
         setMenuPosition({ x: e.clientX, y: e.clientY });
       }}
       className={`group relative flex items-center justify-center overflow-hidden bg-black ${
-        isFullscreen ? 'h-full w-full' : 'aspect-video rounded-2xl'
+        isFullscreen || isStreamDetached ? 'h-full w-full' : 'aspect-video rounded-2xl'
       }`}
     >
       {stream ? (
@@ -201,7 +213,7 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
         </div>
       )}
 
-      <div className="absolute left-2.5 top-2.5 z-30 flex items-center gap-1.5">
+      <div className="absolute left-2.5 top-5 z-30 flex items-center gap-1.5">
         {!isFullscreen && (
           <div className={`${LIVE_BADGE} opacity-0 transition-opacity group-hover:opacity-100`}>
             <Radio className="h-3 w-3" />
@@ -224,7 +236,7 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
       </div>
 
       {!isFullscreen && (
-        <div className="absolute right-2.5 top-2.5 z-30 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+        <div className="absolute right-2.5 top-5 z-30 flex gap-1.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
           <button
             type="button"
             onClick={toggleFullscreen}
@@ -243,6 +255,8 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
           </button>
         </div>
       )}
+
+      {!isLocal && !isFullscreen && !isStreamDetached && <PanelDockStrip id="stream" />}
 
       {menuPosition && (
         <ContextMenu

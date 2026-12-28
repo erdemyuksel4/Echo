@@ -1221,3 +1221,15 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Denendi (yerel sunucu, 2-3 istemci): sohbet, yayın, tema, gerçek YouTube ile müzik (sıradaki şarkı, duraklatma, sonradan katılan), ses senaryoları.
 - **Denenmedi:** şarkı kendiliğinden bitince sıradakine geçiş, müziği açan kişi odadan çıkınca devir, gerçek oyun, iki ekran.
 - Bilinen: Müzik ilk kullanımda geç başlar, çünkü YouTube sayfayı bir kez yeniler ve reklam gösterebilir.
+
+## Echo: İkinci ve Üçüncü Yayın (widget'lar, menüler, fotoğraf, kişisel sesler)
+
+- **Ayrılabilir paneller:** Sunucular, kanallar, üyeler, sohbet, ses odası, gelen kutusu ve izlenen yayın. Gri çubuğa çift tık ayırır ve yerine takar, çubuk pencereyi taşır, çarpı yok (`main/panelWindows.ts`, `services/panelWindows.ts`, `components/panels/`, `packages/shared/src/panels.ts`). Yer ve boyut panel başına hatırlanır.
+- **Yayın penceresi:** İzlerken odadan başka görünüme geçince kendiliğinden açılır, odaya dönünce kapanır; elle ayrılırsa ayrı kalır (`hooks/useStreamWindow.ts`). Bağlantı yeniden kurulmaz.
+- **Arkaya tıklama:** Ayarlar > Widget, açık başlar. Açıkken arka plan karartılmaz. İmlecin yeri 30 ms'de bir okunur; Electron'un kendi iletimi sistem geneli fare kancası kurduğu için kullanılmadı.
+- **Sağ tık menüleri:** Tek menü sistemi (`services/menus/`, `ContextMenuHost`). Kanal yeniden adlandırma ve grup/kanal/kişi susturma eklendi; susturulan yerden yalnızca bahsedilince bildirim gelir.
+- **Grup fotoğrafı:** Yalnızca grup sahibi değiştirir. 256x256 WebP, en fazla 64 KB, sahibin imzasıyla (`packages/shared/src/groupPhoto.ts`). Sunucu yalnızca iletir, saklamaz (0 satır, kişi başı dakikada 30 olay). Çevrimdışı üye sonra çevrimiçi bir üyeden alır; fotoğrafı olan kimse çevrimiçi değilse harf görünür.
+- **Giriş/çıkış sesi:** Ayarlar > Profil, en fazla 3 sn. Dosya bilgisayarda kalır, ses mikrofon bağlantısından gider; mikrofon kapalıyken de duyulur, konuşma sızmaz. Çıkışta mikrofon hemen kesilir, bağlantı ses bitene kadar durur (`services/voiceClip.ts`).
+- Denendi (yerel sunucu, 1-3 istemci): bütün paneller, menüler, yayın penceresi, fotoğraf (sonradan katılan dahil), sesler (hoparlöre giden sinyal ölçüldü), 8 ses senaryosu. Gerçek fareyle: taşıma, çift tık, arkaya tıklama. Gerçek ekranda: ayrı pencerenin tam ekranı.
+- **Denenmedi:** gerçek oyun, iki ekran, %125/%150 ölçek, eski sürümle karışık kullanım.
+- Eski sürüm kullananlar özel giriş/çıkış sesini duyar ama üstüne varsayılan ses de çalar; grup fotoğrafını görmez. Mobil uygulama değişmedi.

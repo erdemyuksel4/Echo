@@ -1,10 +1,9 @@
 import { create } from 'zustand';
 import { isOverlayOpen } from './useOverlayStore';
+import { isPanelDetached } from './usePanelWindowStore';
 
 interface ChatWindowState {
-  /** The detached chat window, or null while the chat is one of the panels. */
-  host: Window | null;
-  /** Channel or peer shown in the detached window. */
+  /** Channel or peer shown in the detached chat window. */
   conversationId: string | null;
   /** Unsent text per channel or peer, kept when the chat moves between windows. */
   drafts: Record<string, string>;
@@ -13,7 +12,6 @@ interface ChatWindowState {
 }
 
 export const useChatWindowStore = create<ChatWindowState>((set) => ({
-  host: null,
   conversationId: null,
   drafts: {},
   setConversation: (conversationId) => set({ conversationId }),
@@ -23,6 +21,7 @@ export const useChatWindowStore = create<ChatWindowState>((set) => ({
 
 /** Messages only count as read while their conversation is on screen. */
 export function isConversationVisible(conversationId: string, isSelected: boolean): boolean {
-  const { host, conversationId: detachedId } = useChatWindowStore.getState();
-  return host ? detachedId === conversationId : isSelected && isOverlayOpen();
+  return isPanelDetached('chat')
+    ? useChatWindowStore.getState().conversationId === conversationId
+    : isSelected && isOverlayOpen();
 }

@@ -10,7 +10,7 @@ import { e2eeService } from '../services/e2eeService';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
-import { ChatDockStrip, ChatWindowClose } from './ChatWindow';
+import { PanelDockStrip } from './panels/PanelDockStrip';
 import { NewMessagesLine, OlderMessages } from './ConversationParts';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
@@ -396,10 +396,9 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 <span className="font-semibold text-[12px] tracking-wide">Çevrimdışı</span>
               </div>
             )}
-            {isDetached && <ChatWindowClose />}
           </div>
         </div>
-        <ChatDockStrip />
+        <PanelDockStrip id="chat" />
 
         {/* Message History */}
         <div
@@ -431,14 +430,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
               </div>
             ) : (
               timeline.visibleMessages.map((msg) => {
-                const member = members.find((m) => m.userId === msg.authorId);
                 return (
                   <React.Fragment key={msg.id}>
                     {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
                     <ChatMessageItem
                       message={msg}
                       channelId={activeChannel.id}
-                      member={member}
                       currentUserRole={myMember?.role ?? 'member'}
                       onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
                     />
@@ -684,7 +681,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
           channelId={activeChannel.id}
           rootMessage={activeThreadMessage}
           channelName={activeChannel.name}
-          members={members}
           currentUserRole={myMember?.role ?? 'member'}
           onClose={() => setActiveThreadMessage(null)}
         />

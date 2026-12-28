@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { DEFAULT_OVERLAY_HOTKEY, DEFAULT_OVERLAY_PLACEMENT, type OverlayState } from '@echo/shared';
 
 export type SettingsTab =
+  | 'profile'
   | 'voice'
   | 'shortcuts'
   | 'overlay'
@@ -20,7 +21,7 @@ interface OverlayUiState extends OverlayState {
   toggleMemberList: () => void;
 }
 
-export const useOverlayStore = create<OverlayUiState>((set) => ({
+export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   mode: 'passive',
   hotkey: DEFAULT_OVERLAY_HOTKEY,
   hotkeyRegistered: true,
@@ -28,13 +29,18 @@ export const useOverlayStore = create<OverlayUiState>((set) => ({
   unavailableShortcuts: [],
   placement: DEFAULT_OVERLAY_PLACEMENT,
   introSeen: true,
+  clickThrough: true,
 
   settingsTab: null,
   isPlacingWidget: false,
   // Small screens start without the member list so the chat keeps its width.
   isMemberListOpen: window.screen.width >= 1400,
 
-  openSettings: (settingsTab = 'voice') => set({ settingsTab, isPlacingWidget: false }),
+  openSettings: (settingsTab = 'voice') => {
+    set({ settingsTab, isPlacingWidget: false });
+    // A detached panel can ask for the settings while the overlay is closed.
+    if (get().mode !== 'open') void window.echoApi.overlay.open();
+  },
   closeSettings: () => set({ settingsTab: null }),
   setPlacingWidget: (isPlacingWidget) => set({ isPlacingWidget, settingsTab: null }),
   toggleMemberList: () => set((state) => ({ isMemberListOpen: !state.isMemberListOpen })),

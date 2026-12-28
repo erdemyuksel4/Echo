@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import {
+  CircleUser,
   Volume2,
   Bell,
   Palette,
@@ -38,6 +39,7 @@ import {
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import type { SettingsTab } from '../stores/useOverlayStore';
 import appIconUrl from '../../../../resources/icon.svg';
+import { VoiceSoundSettings } from './VoiceSoundSettings';
 import { ThemeSettings } from './ThemeSettings';
 import { SoundSettings } from './SoundSettings';
 import { ShortcutSettings } from './overlay/ShortcutSettings';
@@ -57,6 +59,7 @@ interface Props {
 
 const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: 'voice', label: 'Ses', icon: Mic },
+  { id: 'profile', label: 'Profil', icon: CircleUser },
   { id: 'shortcuts', label: 'Kısayollar', icon: Keyboard },
   { id: 'overlay', label: 'Widget', icon: PictureInPicture2 },
   { id: 'appearance', label: 'Görünüm', icon: Palette },
@@ -445,6 +448,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
           {activeTab === 'shortcuts' && <ShortcutSettings />}
 
           {activeTab === 'overlay' && <OverlaySettings />}
+
+          {activeTab === 'profile' && <VoiceSoundSettings />}
 
           {activeTab === 'appearance' && <ThemeSettings />}
 
@@ -981,7 +986,9 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     </div>
                     <div>
                       <h3 className="text-sm font-semibold text-white">Bildirim Sesleri</h3>
-                      <p className="text-xs text-fg-mute">Mesaj, giriş, çıkış, yayın ve müzik sesleri</p>
+                      <p className="text-xs text-fg-mute">
+                        Mesaj, giriş, çıkış, yayın ve müzik sesleri
+                      </p>
                     </div>
                   </div>
                   <button

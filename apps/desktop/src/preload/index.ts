@@ -8,6 +8,7 @@ import type {
   HotkeyResult,
   ShortcutAction,
   OverlayWidgetSize,
+  PanelId,
 } from '@echo/shared';
 
 export interface AppInfo {
@@ -75,7 +76,12 @@ export interface EchoApi {
     onState: (cb: (state: OverlayState) => void) => () => void;
     onOpenSettings: (cb: () => void) => () => void;
     notifyRendered: () => Promise<void>;
+    open: () => Promise<void>;
     close: () => Promise<void>;
+    setClickThrough: (isOn: boolean) => Promise<void>;
+    setPointerOverEmpty: (isEmpty: boolean) => void;
+    /** Where the pointer is while the window lets clicks through. */
+    onPointer: (callback: (point: { x: number; y: number }) => void) => () => void;
     setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
     setPlacement: (placement: OverlayPlacement) => Promise<void>;
     setHotkey: (hotkey: string) => Promise<HotkeyResult>;
@@ -83,6 +89,18 @@ export interface EchoApi {
     suspendHotkeys: (isSuspended: boolean) => Promise<void>;
     onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
     setIntroSeen: () => Promise<void>;
+  };
+  edit: {
+    run: (command: 'cut' | 'copy' | 'paste' | 'selectAll') => Promise<void>;
+    copyImage: (png: Uint8Array) => Promise<boolean>;
+    saveImage: (name: string, bytes: Uint8Array) => Promise<boolean>;
+  };
+  panel: {
+    dragStart: (id: PanelId) => void;
+    dragMove: () => void;
+    dragEnd: () => void;
+    resetPlace: (id: PanelId) => Promise<void>;
+    onDock: (callback: (id: PanelId) => void) => () => void;
   };
   music: {
     loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
@@ -97,7 +115,11 @@ export interface EchoApi {
     logoutGoogle: () => Promise<boolean>;
     onAuthChange: (cb: (auth: { isLoggedIn: boolean }) => void) => () => void;
     onAdState: (cb: (data: { isAd: boolean }) => void) => () => void;
-    handleBotSignal: (fromUserId: string, signal: unknown, iceServers?: unknown[]) => Promise<boolean>;
+    handleBotSignal: (
+      fromUserId: string,
+      signal: unknown,
+      iceServers?: unknown[],
+    ) => Promise<boolean>;
     removeBotPeer: (userId: string) => Promise<boolean>;
     onBotSignal: (cb: (data: { toUserId: string; signal: unknown }) => void) => () => void;
   };
@@ -243,7 +265,16 @@ const echoApi: EchoApi = {
       };
     },
     notifyRendered: () => ipcRenderer.invoke('overlay:rendered'),
+    open: () => ipcRenderer.invoke('overlay:open'),
     close: () => ipcRenderer.invoke('overlay:close'),
+    setClickThrough: (isOn) => ipcRenderer.invoke('overlay:setClickThrough', isOn),
+    onPointer: (callback) => {
+      const listener = (_: Electron.IpcRendererEvent, point: { x: number; y: number }): void =>
+        callback(point);
+      ipcRenderer.on('overlay:pointer', listener);
+      return () => ipcRenderer.removeListener('overlay:pointer', listener);
+    },
+    setPointerOverEmpty: (isEmpty) => ipcRenderer.send('overlay:setPointerOverEmpty', isEmpty),
     setWidgetSize: (size) => ipcRenderer.invoke('overlay:setWidgetSize', size),
     setPlacement: (placement) => ipcRenderer.invoke('overlay:setPlacement', placement),
     setHotkey: (hotkey) => ipcRenderer.invoke('overlay:setHotkey', hotkey),
@@ -258,6 +289,22 @@ const echoApi: EchoApi = {
       };
     },
     setIntroSeen: () => ipcRenderer.invoke('overlay:setIntroSeen'),
+  },
+  edit: {
+    run: (command) => ipcRenderer.invoke('edit:run', command),
+    copyImage: (png) => ipcRenderer.invoke('edit:copyImage', png),
+    saveImage: (name, bytes) => ipcRenderer.invoke('edit:saveImage', name, bytes),
+  },
+  panel: {
+    dragStart: (id) => ipcRenderer.send('panel:dragStart', id),
+    dragMove: () => ipcRenderer.send('panel:dragMove'),
+    dragEnd: () => ipcRenderer.send('panel:dragEnd'),
+    resetPlace: (id) => ipcRenderer.invoke('panel:resetPlace', id),
+    onDock: (callback) => {
+      const listener = (_: Electron.IpcRendererEvent, id: PanelId): void => callback(id);
+      ipcRenderer.on('panel:dock', listener);
+      return () => ipcRenderer.removeListener('panel:dock', listener);
+    },
   },
   music: {
     loadTrack: (videoId: string, startSeconds?: number): Promise<boolean> => {
@@ -324,9 +371,7 @@ const echoApi: EchoApi = {
     removeBotPeer: (userId: string): Promise<boolean> => {
       return ipcRenderer.invoke('music:removeBotPeer', { userId });
     },
-    onBotSignal: (
-      cb: (data: { toUserId: string; signal: unknown }) => void,
-    ): (() => void) => {
+    onBotSignal: (cb: (data: { toUserId: string; signal: unknown }) => void): (() => void) => {
       const handler = (
         _event: Electron.IpcRendererEvent,
         data: { toUserId: string; signal: unknown },

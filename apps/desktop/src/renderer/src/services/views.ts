@@ -1,4 +1,5 @@
 import { useChatStore } from '../stores/useChatStore';
+import { isPanelDetached, usePanelWindowStore } from '../stores/usePanelWindowStore';
 import { useDmStore } from '../stores/useDmStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { wsService } from './websocket';
@@ -22,6 +23,10 @@ export function selectGroup(groupId: string): void {
 }
 
 export function showInbox(): void {
+  if (isPanelDetached('inbox')) {
+    usePanelWindowStore.getState().hosts.inbox?.focus();
+    return;
+  }
   useDmStore.getState().setActivePeer(null);
   useChatStore.getState().setActiveGroup(null);
 }
@@ -37,7 +42,7 @@ function ensureGroup(preferredId?: string | null): string | null {
   return groupId;
 }
 
-function showChat(): void {
+export function showChat(): void {
   const groupId = ensureGroup();
   if (!groupId) return;
   const { channels, activeChannelId, setActiveChannel } = useChatStore.getState();
@@ -48,13 +53,23 @@ function showChat(): void {
 }
 
 /** Shows the joined voice channel, or the group's first one. It never joins by itself. */
-function showVoice(): void {
+export function showVoice(): void {
   const { currentChannelId, currentGroupId } = useVoiceStore.getState();
   if (!ensureGroup(currentChannelId ? currentGroupId : null)) return;
-  const { channels, setActiveChannel } = useChatStore.getState();
+  const { channels } = useChatStore.getState();
   const voices = channels.filter((c) => c.type === 'voice');
   const target = voices.find((c) => c.id === currentChannelId) ?? voices[0];
-  if (target) setActiveChannel(target.id);
+  if (target) openVoiceChannel(target.id);
+}
+
+/** Shows a voice channel in its own window when it has one, else in the main view. */
+export function openVoiceChannel(channelId: string): void {
+  if (!isPanelDetached('voice')) {
+    useChatStore.getState().setActiveChannel(channelId);
+    return;
+  }
+  usePanelWindowStore.setState({ voiceChannelId: channelId });
+  usePanelWindowStore.getState().hosts.voice?.focus();
 }
 
 const VIEWS: Record<string, () => void> = { '1': showChat, '2': showVoice, '3': showInbox };
@@ -70,7 +85,7 @@ export function handleViewKey(event: KeyboardEvent): boolean {
   if (!view || event.repeat || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   if (!event.altKey && isTyping(event.target)) return false;
   // Dialogs cover the panels, so changing what is behind them would go unnoticed.
-  if (document.querySelector('.fixed.inset-0.z-50')) return false;
+  if (document.querySelector('.fixed.inset-0.z-50, [role=menu]')) return false;
   event.preventDefault();
   view();
   return true;
