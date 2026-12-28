@@ -1277,3 +1277,12 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - **Çözüm:** Uygulama 15 saniyede bir gönderdiği ping'e 10 saniyede cevap gelmezse bağlantıyı yeniler ve odaya geri girer (`services/heartbeat.ts`). Özel mesaj bağlantısında da aynı. Sunucu değişmedi.
 - Denendi: `deadsocket` ses senaryosu (iki istemci, konuşma sesi); düzeltmeden önce ses geri gelmiyordu, şimdi geliyor. Ses senaryoları `ECHO_E2E_WAV` ile konuşma dosyası ister, yoksa gürültü engelleme test sesini keser.
 - **Denenmedi:** gerçek iki bilgisayar arasında ağ kopması. Mobil uygulamada bu koruma yok.
+
+## Echo: Açma Tuşu Serbest
+
+- **Sorun:** "Echo'yu aç / kapat" satırı yalnızca Ctrl/Alt ile harf-rakam ve F tuşlarını alıyordu; `"`, noktalama ve fare tuşları "kullanılamaz" diyordu.
+- **Çözüm:** Patronun kararıyla her tuş ve fare yan/orta tuşu atanır. Windows'un ayırabildiği tuşlar (Alt+E gibi) eskisi gibi çalışır ve oyuna gitmez. Diğerleri EchoKeys üzerinden gelir (`openKey`), oyuna ve yazıya da gider; Echo'da yazarken açıp kapatmaz. EchoKeys çalışmazsa son Windows tuşuna (başta Alt+E) dönülür.
+- 1, 2, 3 (görünüm tuşları), Alt+F4, Alt+Tab, Shift+Tab atanamaz.
+- **Odak:** Windows, EchoKeys'ten gelen tuşta klavyeyi oyunda bırakıyordu. Pencere saydamken küçültülüp geri açılıyor, böylece klavye Echo'ya geçiyor (`main/overlay.ts`, `open`). Sahte girdi ve kanca yok.
+- Denendi (ayrı profil, Windows'a gönderilen tuşlar, ayrı bir pencere öndeyken): `"`, Alt+`"`, fare yan tuşu, Alt+Q ile açma, kapama, odağın geri dönmesi; ayarlardan atama.
+- **Denenmedi:** gerçek oyun (tam ekran dahil), fiziksel klavye ve fare, iki ekran.

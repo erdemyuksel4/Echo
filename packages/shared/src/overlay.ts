@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { acceleratorToCombo, KeyBindingSchema, type KeyBinding } from './keyBinding';
+import {
+  acceleratorToCombo,
+  comboToAccelerator,
+  KeyBindingSchema,
+  type KeyBinding,
+} from './keyBinding';
 import type { PanelId } from './panels';
 
 /** What the overlay window is currently showing. */
@@ -47,6 +52,17 @@ export function normalizeOverlayHotkey(input: string): string | null {
   return RESERVED_HOTKEYS.has(hotkey) ? null : hotkey;
 }
 
+/** The form in which Windows can reserve a combination for Echo, where that is possible. */
+export function reservableHotkey(combo: string): string | null {
+  const accelerator = comboToAccelerator(combo);
+  return accelerator && normalizeOverlayHotkey(accelerator);
+}
+
+/** Combinations that already mean something to Windows or Steam. */
+export function isReservedCombo(combo: string): boolean {
+  return RESERVED_HOTKEYS.has(comboToAccelerator(combo) ?? '');
+}
+
 /** What a person can put on a key of their own choice. Nothing is assigned at first. */
 export const SHORTCUT_ACTIONS = ['mute', 'deafen', 'camera', 'leave'] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
@@ -72,17 +88,21 @@ export function createPressFilter(): (now: number) => boolean {
   };
 }
 
-/** Alt+1, 2 and 3 switch views while the panels are open. */
+/** Alt+1, 2 and 3 switch views while the panels are open; so do the bare digits. */
 const VIEW_COMBOS = ['Alt+Digit1', 'Alt+Digit2', 'Alt+Digit3'];
+const BARE_VIEW_COMBOS = ['Digit1', 'Digit2', 'Digit3'];
 
 /** True when the combination already does something else in Echo. */
 export function isComboInUse(
   combo: string,
-  settings: Pick<OverlaySettings, 'hotkey' | 'shortcuts'>,
+  settings: Pick<OverlaySettings, 'hotkey' | 'openKey' | 'shortcuts'>,
   target: ShortcutAction | 'open',
 ): boolean {
   if (VIEW_COMBOS.includes(combo)) return true;
-  if (target !== 'open' && acceleratorToCombo(settings.hotkey) === combo) return true;
+  // The key that opens Echo would close it again instead of switching the view.
+  if (target === 'open' && BARE_VIEW_COMBOS.includes(combo)) return true;
+  const openCombo = settings.openKey?.combo ?? acceleratorToCombo(settings.hotkey);
+  if (target !== 'open' && openCombo === combo) return true;
   return SHORTCUT_ACTIONS.some((a) => a !== target && settings.shortcuts[a]?.combo === combo);
 }
 
@@ -126,10 +146,15 @@ const PanelPlacesSchema = z.object({
 const NO_PANEL_PLACES: Record<PanelId, Rect | null> = PanelPlacesSchema.parse({});
 
 export const OverlaySettingsSchema = z.object({
+  /** Opens Echo and is reserved with Windows. With an openKey it only waits as a fallback. */
   hotkey: z
     .string()
     .refine((value) => normalizeOverlayHotkey(value) === value)
     .catch(DEFAULT_OVERLAY_HOTKEY),
+  /** Opens Echo through the key helper: a key or mouse button Windows cannot reserve. */
+  openKey: KeyBindingSchema.refine(({ combo }) => !isReservedCombo(combo))
+    .nullable()
+    .catch(null),
   shortcuts: z
     .object({
       mute: ShortcutKeySchema,
@@ -159,7 +184,10 @@ export function parseOverlaySettings(raw: unknown): OverlaySettings {
 
 export interface OverlayState {
   mode: OverlayMode;
+  /** The key that opens Echo right now, as shown to the person. */
   hotkey: string;
+  /** Set while that key comes from the key helper. */
+  openKey: KeyBinding | null;
   /** False when another application already owns the hotkey. */
   hotkeyRegistered: boolean;
   shortcuts: ShortcutKeys;

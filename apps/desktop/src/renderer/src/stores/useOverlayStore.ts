@@ -24,6 +24,7 @@ interface OverlayUiState extends OverlayState {
 export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   mode: 'passive',
   hotkey: DEFAULT_OVERLAY_HOTKEY,
+  openKey: null,
   hotkeyRegistered: true,
   shortcuts: { mute: null, deafen: null, camera: null, leave: null },
   unavailableShortcuts: [],

@@ -9,21 +9,21 @@ import {
   type Display,
 } from 'electron';
 import {
-  acceleratorToCombo,
-  comboToAccelerator,
   computeWidgetBounds,
   createPressFilter,
   isComboInUse,
   isKeyCombo,
+  isReservedCombo,
   KeyBindingSchema,
   KeyTracker,
-  normalizeOverlayHotkey,
   OverlayPlacementSchema,
   OverlayWidgetSizeSchema,
   parseOverlaySettings,
+  reservableHotkey,
   SHORTCUT_ACTIONS,
   ShortcutActionSchema,
   type HotkeyResult,
+  type KeyBinding,
   type OverlayMode,
   type OverlaySettings,
   type OverlayState,
@@ -42,11 +42,15 @@ const POINTER_REPEAT_TICKS = 10;
 const RENDER_TIMEOUT_MS = 250;
 const PARKED_DISTANCE = 100;
 
+/** What a watched key can do: an action, talking while held, or opening Echo. */
+type KeyId = ShortcutAction | 'talk' | 'open';
+
 /**
  * Switches Echo's single window between a small click-through widget and the full set of
  * panels. It is an ordinary top-level window: nothing is injected into other processes,
  * no keyboard hook is installed, and it is not hidden from capture or process lists.
- * Shortcuts come from the key helper; only the key that opens Echo is reserved with Windows.
+ * Shortcuts come from the key helper; only the key that opens Echo is reserved with Windows,
+ * unless the person chose one that Windows cannot reserve.
  */
 export class OverlayController {
   private readonly settingsPath = join(app.getPath('userData'), 'overlay.json');
@@ -59,7 +63,7 @@ export class OverlayController {
   private areHotkeysSuspended = false;
   /** Set while the microphone only transmits as long as this combination is held. */
   private talkCombo: string | null = null;
-  private readonly tracker = new KeyTracker<ShortcutAction | 'talk'>();
+  private readonly tracker = new KeyTracker<KeyId>();
   private readonly keys = new KeyHelper({
     onKey: (code, isDown) => {
       if (isDown) this.startActions(this.tracker.press(code));
@@ -134,6 +138,13 @@ export class OverlayController {
 
     if (!(await this.switchMode('open', this.displayUnderCursor()))) return;
     window.setIgnoreMouseEvents(false);
+    // Windows only lets a program take the keyboard for a hotkey it reserved. After a key from
+    // the helper it would stay with the game, unless the window is restored. Nobody sees this:
+    // the window is still transparent.
+    if (this.activeOpenKey) {
+      window.minimize();
+      window.restore();
+    }
     window.show();
     window.focus();
     window.setOpacity(1);
@@ -215,20 +226,21 @@ export class OverlayController {
   /** Takes the assigned keys from Windows again, e.g. after one changed. */
   private registerHotkeys(): void {
     globalShortcut.unregisterAll();
-    this.hotkeyRegistered = this.register(this.settings.hotkey, () => this.toggle());
+    this.hotkeyRegistered =
+      this.activeOpenKey !== null || this.register(this.settings.hotkey, () => this.toggle());
     this.watchKeys();
     // Without the helper, Windows can still give Echo some combinations for itself.
     this.unavailableShortcuts = SHORTCUT_ACTIONS.filter((action) => {
       const binding = this.settings.shortcuts[action];
       if (!binding || this.keys.isAvailable) return false;
-      const accelerator = this.fallbackHotkey(binding.combo);
+      const accelerator = reservableHotkey(binding.combo);
       return !accelerator || !this.register(accelerator, () => this.startActions([action]));
     });
   }
 
-  private fallbackHotkey(combo: string): string | null {
-    const accelerator = comboToAccelerator(combo);
-    return accelerator && normalizeOverlayHotkey(accelerator);
+  /** Null when Windows reserves the key that opens Echo, also because the helper cannot run. */
+  private get activeOpenKey(): KeyBinding | null {
+    return this.keys.isAvailable ? this.settings.openKey : null;
   }
 
   private watchKeys(): void {
@@ -237,17 +249,21 @@ export class OverlayController {
       return binding ? [{ id: action, combo: binding.combo }] : [];
     });
     const talk = this.talkCombo ? [{ id: 'talk' as const, combo: this.talkCombo }] : [];
-    this.keys.watch(this.tracker.setBindings([...bindings, ...talk]));
+    const openKey = this.activeOpenKey;
+    const open = openKey ? [{ id: 'open' as const, combo: openKey.combo }] : [];
+    this.keys.watch(this.tracker.setBindings([...bindings, ...talk, ...open]));
   }
 
-  private startActions(ids: (ShortcutAction | 'talk')[]): void {
+  private startActions(ids: KeyId[]): void {
     for (const id of ids) {
-      if (id === 'talk') this.send('overlay:pushToTalk', true);
+      // The page knows whether somebody is typing, where the key must only write.
+      if (id === 'open') this.send('overlay:openKey', null);
+      else if (id === 'talk') this.send('overlay:pushToTalk', true);
       else this.send('overlay:shortcut', id);
     }
   }
 
-  private endActions(ids: (ShortcutAction | 'talk')[]): void {
+  private endActions(ids: KeyId[]): void {
     if (ids.includes('talk')) this.send('overlay:pushToTalk', false);
   }
 
@@ -269,7 +285,7 @@ export class OverlayController {
 
   /** Keeps the previous key when the new one cannot be used. */
   private assign(
-    patch: Pick<Partial<OverlaySettings>, 'hotkey' | 'shortcuts'>,
+    patch: Pick<Partial<OverlaySettings>, 'hotkey' | 'openKey' | 'shortcuts'>,
     isWorking: () => boolean,
   ): HotkeyResult {
     const previous = this.settings;
@@ -285,12 +301,16 @@ export class OverlayController {
     return 'taken';
   }
 
-  private assignOpenHotkey(input: unknown): HotkeyResult {
-    const hotkey = typeof input === 'string' ? normalizeOverlayHotkey(input) : null;
-    const combo = hotkey && acceleratorToCombo(hotkey);
-    if (!combo) return 'invalid';
+  private assignOpenKey(input: unknown): HotkeyResult {
+    const binding = KeyBindingSchema.safeParse(input);
+    if (!binding.success || isReservedCombo(binding.data.combo)) return 'invalid';
+    const { combo } = binding.data;
     if (isComboInUse(combo, this.settings, 'open')) return 'duplicate';
-    return this.assign({ hotkey }, () => this.hotkeyRegistered);
+    // Preferred where possible: the key does not reach the game as well.
+    const hotkey = reservableHotkey(combo);
+    if (!hotkey && !this.keys.isAvailable) return 'unsupported';
+    const patch = hotkey ? { hotkey, openKey: null } : { openKey: binding.data };
+    return this.assign(patch, () => this.hotkeyRegistered);
   }
 
   private assignShortcut(action: ShortcutAction, input: unknown): HotkeyResult {
@@ -298,7 +318,7 @@ export class OverlayController {
     if (!binding.success) return 'invalid';
     const { combo } = binding.data;
     if (isComboInUse(combo, this.settings, action)) return 'duplicate';
-    if (!this.keys.isAvailable && !this.fallbackHotkey(combo)) return 'unsupported';
+    if (!this.keys.isAvailable && !reservableHotkey(combo)) return 'unsupported';
     const shortcuts = { ...this.settings.shortcuts, [action]: binding.data };
     return this.assign({ shortcuts }, () => !this.unavailableShortcuts.includes(action));
   }
@@ -306,7 +326,8 @@ export class OverlayController {
   private state(): OverlayState {
     return {
       mode: this.mode,
-      hotkey: this.settings.hotkey,
+      hotkey: this.activeOpenKey?.label ?? this.settings.hotkey,
+      openKey: this.activeOpenKey,
       hotkeyRegistered: this.hotkeyRegistered,
       shortcuts: this.settings.shortcuts,
       unavailableShortcuts: this.unavailableShortcuts,
@@ -386,7 +407,7 @@ export class OverlayController {
 
     appIpc.handle('overlay:setIntroSeen', () => this.updateSettings({ introSeen: true }));
 
-    appIpc.handle('overlay:setHotkey', (_, input: unknown) => this.assignOpenHotkey(input));
+    appIpc.handle('overlay:setOpenKey', (_, input: unknown) => this.assignOpenKey(input));
 
     appIpc.handle('overlay:setShortcut', (_, target: unknown, input: unknown): HotkeyResult => {
       const action = ShortcutActionSchema.safeParse(target);

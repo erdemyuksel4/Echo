@@ -88,7 +88,9 @@ export interface EchoApi {
     onPointer: (callback: (point: { x: number; y: number }) => void) => () => void;
     setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
     setPlacement: (placement: OverlayPlacement) => Promise<void>;
-    setHotkey: (hotkey: string) => Promise<HotkeyResult>;
+    setOpenKey: (binding: KeyBinding) => Promise<HotkeyResult>;
+    /** The key that opens Echo was pressed, where Windows does not reserve it. */
+    onOpenKey: (cb: () => void) => () => void;
     setShortcut: (action: ShortcutAction, binding: KeyBinding | null) => Promise<HotkeyResult>;
     suspendHotkeys: (isSuspended: boolean) => Promise<void>;
     onShortcut: (cb: (action: ShortcutAction) => void) => () => void;

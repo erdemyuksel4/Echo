@@ -90,7 +90,9 @@ export interface EchoApi {
     onPointer: (callback: (point: { x: number; y: number }) => void) => () => void;
     setWidgetSize: (size: OverlayWidgetSize) => Promise<void>;
     setPlacement: (placement: OverlayPlacement) => Promise<void>;
-    setHotkey: (hotkey: string) => Promise<HotkeyResult>;
+    setOpenKey: (binding: KeyBinding) => Promise<HotkeyResult>;
+    /** The key that opens Echo was pressed, where Windows does not reserve it. */
+    onOpenKey: (cb: () => void) => () => void;
     setShortcut: (action: ShortcutAction, binding: KeyBinding | null) => Promise<HotkeyResult>;
     suspendHotkeys: (isSuspended: boolean) => Promise<void>;
     onShortcut: (cb: (action: ShortcutAction) => void) => () => void;
@@ -282,7 +284,14 @@ const echoApi: EchoApi = {
     setPointerOverEmpty: (isEmpty) => ipcRenderer.send('overlay:setPointerOverEmpty', isEmpty),
     setWidgetSize: (size) => ipcRenderer.invoke('overlay:setWidgetSize', size),
     setPlacement: (placement) => ipcRenderer.invoke('overlay:setPlacement', placement),
-    setHotkey: (hotkey) => ipcRenderer.invoke('overlay:setHotkey', hotkey),
+    setOpenKey: (binding) => ipcRenderer.invoke('overlay:setOpenKey', binding),
+    onOpenKey: (cb) => {
+      const handler = (): void => cb();
+      ipcRenderer.on('overlay:openKey', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:openKey', handler);
+      };
+    },
     setShortcut: (action, binding) => ipcRenderer.invoke('overlay:setShortcut', action, binding),
     suspendHotkeys: (isSuspended) => ipcRenderer.invoke('overlay:suspendHotkeys', isSuspended),
     onShortcut: (cb) => {

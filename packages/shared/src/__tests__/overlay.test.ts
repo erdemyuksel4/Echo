@@ -5,11 +5,13 @@ import {
   DEFAULT_OVERLAY_PLACEMENT,
   createPressFilter,
   isComboInUse,
+  isReservedCombo,
   normalizeOverlayHotkey,
   OverlaySettingsSchema,
   parseOverlaySettings,
   OverlayWidgetSizeSchema,
   placementFromDrop,
+  reservableHotkey,
 } from '../overlay';
 
 describe('overlay hotkey', () => {
@@ -72,6 +74,7 @@ describe('overlay settings', () => {
       }),
     ).toEqual({
       hotkey: DEFAULT_OVERLAY_HOTKEY,
+      openKey: null,
       shortcuts: { mute: null, deafen: null, camera: null, leave: null },
       placement: DEFAULT_OVERLAY_PLACEMENT,
       displayId: null,
@@ -116,6 +119,37 @@ describe('shortcuts', () => {
     expect(isComboInUse('Equal', settings, 'mute')).toBe(false);
     expect(isComboInUse('Alt+KeyE', settings, 'open')).toBe(false);
     expect(isComboInUse('F10', settings, 'mute')).toBe(false);
+  });
+});
+
+describe('the key that opens Echo', () => {
+  it('is reserved with Windows only where that is possible', () => {
+    expect(reservableHotkey('Alt+KeyQ')).toBe('Alt+Q');
+    expect(reservableHotkey('F8')).toBe('F8');
+    for (const combo of ['Backquote', 'Alt+Backquote', 'KeyQ', 'Mouse4', 'Ctrl+Mouse5']) {
+      expect(reservableHotkey(combo)).toBeNull();
+      expect(isReservedCombo(combo)).toBe(false);
+    }
+    expect(['Alt+F4', 'Alt+Tab', 'Shift+Tab'].every(isReservedCombo)).toBe(true);
+  });
+
+  it('is stored next to the hotkey it falls back to', () => {
+    const openKey = { combo: 'Backquote', label: '"' };
+    expect(parseOverlaySettings({ hotkey: 'F8', openKey })).toMatchObject({
+      hotkey: 'F8',
+      openKey,
+    });
+    for (const combo of ['Alt+F4', 'Nope']) {
+      expect(parseOverlaySettings({ openKey: { combo, label: 'x' } }).openKey).toBeNull();
+    }
+  });
+
+  it('cannot be shared with another action or a view key', () => {
+    const settings = parseOverlaySettings({ openKey: { combo: 'Backquote', label: '"' } });
+    expect(isComboInUse('Backquote', settings, 'mute')).toBe(true);
+    expect(isComboInUse('Backquote', settings, 'open')).toBe(false);
+    expect(isComboInUse('Digit1', settings, 'open')).toBe(true);
+    expect(isComboInUse('Digit1', settings, 'mute')).toBe(false);
   });
 });
 

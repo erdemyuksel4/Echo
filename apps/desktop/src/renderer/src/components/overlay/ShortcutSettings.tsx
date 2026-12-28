@@ -19,17 +19,17 @@ const ROWS: Record<ShortcutAction, { label: string; icon: LucideIcon }> = {
 };
 
 export const ShortcutSettings: React.FC = () => {
-  const { hotkey, hotkeyRegistered, shortcuts, unavailableShortcuts, hasKeyHelper } =
+  const { hotkey, openKey, hotkeyRegistered, shortcuts, unavailableShortcuts, hasKeyHelper } =
     useOverlayStore();
   const { overlay } = window.echoApi;
 
-  const assignShortcut = async (
-    action: ShortcutAction,
+  const assign = async (
     binding: KeyBinding,
+    save: (binding: KeyBinding) => Promise<HotkeyResult>,
   ): Promise<HotkeyResult> => {
     const { inputMode, pttKey } = useVoiceStore.getState();
     if (inputMode === 'ptt' && pttKey === binding.combo) return 'duplicate';
-    return overlay.setShortcut(action, binding);
+    return save(binding);
   };
   const problemOf = (action: ShortcutAction): 'taken' | 'unsupported' | undefined => {
     if (!unavailableShortcuts.includes(action)) return undefined;
@@ -43,8 +43,9 @@ export const ShortcutSettings: React.FC = () => {
           icon={PictureInPicture2}
           label="Echo'yu aç / kapat"
           keyLabel={hotkey}
+          combo={openKey?.combo}
           problem={hotkeyRegistered ? undefined : 'taken'}
-          onAssign={({ combo }) => overlay.setHotkey(comboToAccelerator(combo) ?? '')}
+          onAssign={(binding) => assign(binding, overlay.setOpenKey)}
         />
         {SHORTCUT_ACTIONS.map((action) => (
           <HotkeyRow
@@ -53,7 +54,7 @@ export const ShortcutSettings: React.FC = () => {
             keyLabel={shortcuts[action]?.label ?? null}
             combo={shortcuts[action]?.combo}
             problem={problemOf(action)}
-            onAssign={(binding) => assignShortcut(action, binding)}
+            onAssign={(binding) => assign(binding, (b) => overlay.setShortcut(action, b))}
             onClear={() => void overlay.setShortcut(action, null)}
           />
         ))}
@@ -61,7 +62,7 @@ export const ShortcutSettings: React.FC = () => {
 
       <p className="rounded-xl bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
         {hasKeyHelper
-          ? 'Tek tuş, istediğin birleşim ya da fare yan tuşu atayabilirsin. Tuş oyuna da gider, o yüzden oyunda kullanmadığın birini seç. Echo’yu açan tuş Ctrl, Alt veya bir F tuşu içermeli ve oyuna gitmez.'
+          ? 'Tek tuş, istediğin birleşim ya da fare yan tuşu atayabilirsin. Tuş oyuna da gider, o yüzden oyunda kullanmadığın birini seç. Echo’yu açan tuş, Ctrl veya Alt ile bir harf ya da rakamsa veya bir F tuşuysa oyuna gitmez.'
           : 'Echo’nun tuş programı çalışmıyor. Yalnızca Ctrl veya Alt içeren birleşimler ve F tuşları çalışır, bunlar da oyuna gitmez.'}{' '}
         Oyunu yönetici olarak açtıysan tuşlar çalışmayabilir.
       </p>

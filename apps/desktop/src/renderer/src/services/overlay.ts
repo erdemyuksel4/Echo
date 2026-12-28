@@ -5,7 +5,7 @@ import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { attachPanel } from './panelWindows';
-import { runShortcut } from './shortcuts';
+import { runOpenKey, runShortcut } from './shortcuts';
 import { handleViewKey, trackSelection } from './views';
 
 const PAINT_TIMEOUT_MS = 80;
@@ -68,6 +68,7 @@ export function startOverlay(): () => void {
   const stopState = overlay.onState(applyState);
   const stopSettings = overlay.onOpenSettings(() => useOverlayStore.getState().openSettings());
   const stopShortcuts = overlay.onShortcut(runShortcut);
+  const stopOpenKey = overlay.onOpenKey(runOpenKey);
   const stopDocking = window.echoApi.panel.onDock(attachPanel);
   const stopTracking = trackSelection();
   void overlay.getState().then(applyState);
@@ -76,6 +77,7 @@ export function startOverlay(): () => void {
     stopState();
     stopSettings();
     stopShortcuts();
+    stopOpenKey();
     stopDocking();
     stopTracking();
     window.removeEventListener('keydown', handleKeyDown);

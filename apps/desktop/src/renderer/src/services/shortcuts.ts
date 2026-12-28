@@ -15,6 +15,14 @@ const ACTIONS: Record<ShortcutAction, () => void> = {
   leave: () => webrtcService.leave(),
 };
 
+/** Opens or closes Echo, unless the key is only writing in one of its windows. */
+export function runOpenKey(): void {
+  const { mode, openKey } = useOverlayStore.getState();
+  if (openKey && comboTypesText(openKey.combo) && isTypingInEcho()) return;
+  const { overlay } = window.echoApi;
+  void (mode === 'open' ? overlay.close() : overlay.open());
+}
+
 /**
  * Every action belongs to a voice channel; outside one a stray key press does nothing. A
  * key that types is left alone while somebody writes in Echo.
