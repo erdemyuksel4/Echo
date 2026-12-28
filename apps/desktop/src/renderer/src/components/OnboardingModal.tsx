@@ -24,8 +24,8 @@ const COLOR_PALETTE = [
 ];
 
 export const OnboardingModal: React.FC = () => {
-  const { createIdentity } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<'create' | 'link'>('create');
+  const { createIdentity, isDamaged, loadIdentity } = useAuthStore();
+  const [activeTab, setActiveTab] = useState<'create' | 'link'>(isDamaged ? 'link' : 'create');
 
   // Create Identity State
   const [displayName, setDisplayName] = useState('');
@@ -96,7 +96,12 @@ export const OnboardingModal: React.FC = () => {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
           // Transfer identity
-          await deviceLinkService.completeTransfer(state, linkSession.keypair);
+          try {
+            await deviceLinkService.completeTransfer(state);
+          } catch (err) {
+            console.error('Identity could not be taken over:', err);
+            setLinkError('Hesap alınamadı. Yeni bir kod oluşturup tekrar dene.');
+          }
         } else if (state.status === 'rejected' || state.status === 'expired') {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
@@ -147,6 +152,24 @@ export const OnboardingModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
       <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
+        {isDamaged && (
+          <div
+            role="alert"
+            className="mb-5 space-y-3 rounded-2xl bg-ink p-4 text-xs leading-relaxed text-fg-soft"
+          >
+            <p className="flex items-center gap-2 text-sm font-semibold text-white">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+              Bu bilgisayardaki hesabın okunamadı
+            </p>
+            <p>
+              Hesabın başka bir cihazında açıksa aşağıdaki kodla onu buraya al. Yeni hesap açarsan
+              gruplarına yeniden davet edilmen gerekir. Okunamayan dosya silinmez.
+            </p>
+            <button type="button" onClick={() => void loadIdentity()} className="pill-quiet">
+              Tekrar dene
+            </button>
+          </div>
+        )}
         {/* Tab Selection */}
         <div className="flex rounded-xl bg-ink p-1 mb-6 border border-line">
           <button

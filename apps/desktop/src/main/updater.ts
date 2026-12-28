@@ -1,12 +1,14 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { appendFileSync, renameSync, statSync } from 'fs';
+import { join } from 'path';
+import { app, BrowserWindow } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { is } from '@electron-toolkit/utils';
+import { appIpc } from './appIpc';
+
+const MAX_LOG_BYTES = 512 * 1024;
 
 let targetWindow: BrowserWindow | null = null;
 let isInitialized = false;
-
-import { appendFileSync } from 'fs';
-import { join } from 'path';
 
 function getUpdaterLogPath(): string {
   try {
@@ -18,8 +20,12 @@ function getUpdaterLogPath(): string {
 
 function writeLog(level: string, message: string): void {
   try {
-    const entry = `[${new Date().toISOString()}] [${level}] ${message}\n`;
-    appendFileSync(getUpdaterLogPath(), entry, 'utf8');
+    const path = getUpdaterLogPath();
+    // One earlier file is kept, so the log never grows past twice this size.
+    if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > MAX_LOG_BYTES) {
+      renameSync(path, `${path}.old`);
+    }
+    appendFileSync(path, `[${new Date().toISOString()}] [${level}] ${message}\n`, 'utf8');
   } catch {
     // Ignore logging failure
   }
@@ -196,11 +202,11 @@ export function initAutoUpdater(window: BrowserWindow): void {
   });
 
   // IPC Handlers
-  ipcMain.handle('updater:check', async () => {
+  appIpc.handle('updater:check', async () => {
     return await checkForUpdate();
   });
 
-  ipcMain.handle('updater:download', async () => {
+  appIpc.handle('updater:download', async () => {
     if (!app.isPackaged || is.dev) return null;
     try {
       return await autoUpdater.downloadUpdate();
@@ -210,7 +216,7 @@ export function initAutoUpdater(window: BrowserWindow): void {
     }
   });
 
-  ipcMain.handle('updater:install', () => {
+  appIpc.handle('updater:install', () => {
     if (!app.isPackaged || is.dev) {
       console.log('[Echo Updater] Skipped quitAndInstall in development mode.');
       return;

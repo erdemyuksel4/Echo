@@ -1,4 +1,5 @@
-import { BrowserWindow, ipcMain, session } from 'electron';
+import { BrowserWindow, session } from 'electron';
+import { appIpc } from './appIpc';
 import {
   INSTALL_SCRIPT,
   handleSignalScript,
@@ -45,6 +46,11 @@ class MusicPlayerManager {
     ];
     try {
       const ytSession = session.fromPartition('persist:youtube');
+      // The player needs none of the camera, microphone, location or notification permissions.
+      ytSession.setPermissionRequestHandler((_contents, permission, callback) =>
+        callback(permission === 'mediaKeySystem'),
+      );
+      ytSession.setPermissionCheckHandler((_contents, permission) => permission === 'mediaKeySystem');
       ytSession.webRequest.onBeforeRequest({ urls: adFilterPatterns }, (_details, callback) => {
         callback({ cancel: true });
       });
@@ -52,7 +58,7 @@ class MusicPlayerManager {
       console.warn('[MusicPlayer] Failed to register ad network filter:', e);
     }
 
-    ipcMain.handle(
+    appIpc.handle(
       'music:loadTrack',
       async (_, { videoId, startSeconds = 0 }: { videoId: string; startSeconds?: number }) => {
         this.playTrack(videoId, startSeconds);
@@ -60,24 +66,24 @@ class MusicPlayerManager {
       },
     );
 
-    ipcMain.handle('music:pause', async () => {
+    appIpc.handle('music:pause', async () => {
       this.isPaused = true;
       this.syncPage();
       return true;
     });
 
-    ipcMain.handle('music:resume', async () => {
+    appIpc.handle('music:resume', async () => {
       this.isPaused = false;
       this.syncPage();
       return true;
     });
 
-    ipcMain.handle('music:seek', async (_, { seconds }: { seconds: number }) => {
+    appIpc.handle('music:seek', async (_, { seconds }: { seconds: number }) => {
       this.syncPage(Math.max(0, seconds));
       return true;
     });
 
-    ipcMain.handle(
+    appIpc.handle(
       'music:setVolume',
       async (_, { volume, isMuted }: { volume: number; isMuted: boolean }) => {
         this.volume = Math.max(0, Math.min(100, volume));
@@ -88,28 +94,28 @@ class MusicPlayerManager {
       },
     );
 
-    ipcMain.handle('music:stop', async () => {
+    appIpc.handle('music:stop', async () => {
       this.stop();
       return true;
     });
 
     // Google / YouTube Login
-    ipcMain.handle('music:loginGoogle', async () => {
+    appIpc.handle('music:loginGoogle', async () => {
       return await this.openGoogleLoginWindow();
     });
 
     // Check YouTube Auth status
-    ipcMain.handle('music:checkAuth', async () => {
+    appIpc.handle('music:checkAuth', async () => {
       return await this.checkYouTubeAuth();
     });
 
     // Logout from YouTube / Google
-    ipcMain.handle('music:logoutGoogle', async () => {
+    appIpc.handle('music:logoutGoogle', async () => {
       return await this.logoutYouTube();
     });
 
     // WebRTC Bot Streaming signals for Echo Müzik [BOT]
-    ipcMain.handle(
+    appIpc.handle(
       'music:handleBotSignal',
       async (
         _,
@@ -127,7 +133,7 @@ class MusicPlayerManager {
       },
     );
 
-    ipcMain.handle('music:removeBotPeer', async (_, { userId }: { userId: string }) => {
+    appIpc.handle('music:removeBotPeer', async (_, { userId }: { userId: string }) => {
       return this.removeBotPeer(userId);
     });
   }
@@ -229,12 +235,16 @@ class MusicPlayerManager {
       skipTaskbar: true,
       webPreferences: {
         partition: 'persist:youtube',
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
         backgroundThrottling: false,
         autoplayPolicy: 'no-user-gesture-required',
       },
     });
 
     const { webContents } = this.playerWindow;
+    webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     webContents.on('did-start-navigation', (details) => {
       if (details.isMainFrame && !details.isSameDocument) this.isPageReady = false;
     });

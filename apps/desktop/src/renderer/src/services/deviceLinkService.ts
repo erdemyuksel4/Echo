@@ -1,13 +1,8 @@
 import QRCode from 'qrcode';
-import {
-  generateX25519KeyPair,
-  computeSharedSecretHex,
-  encryptIdentity,
-  decryptIdentity,
-  type X25519KeyPair,
-  type DeviceLinkInitResponse,
-  type DeviceLinkClaimResponse,
-  type DeviceLinkSessionState,
+import type {
+  DeviceLinkInitResponse,
+  DeviceLinkClaimResponse,
+  DeviceLinkSessionState,
 } from '@echo/shared';
 import { SERVER_HTTP_URL } from '../config';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -15,7 +10,6 @@ import { useAuthStore } from '../stores/useAuthStore';
 export interface DeviceLinkInitResult extends DeviceLinkInitResponse {
   qrDataUrl: string;
   qrPayload: string;
-  keypair: X25519KeyPair;
 }
 
 export class DeviceLinkService {
@@ -23,13 +17,14 @@ export class DeviceLinkService {
    * Yeni cihazda (Cihaz B) eşleme oturumu başlatır ve QR kod üretir.
    */
   async initSession(): Promise<DeviceLinkInitResult> {
-    const keypair = generateX25519KeyPair();
+    // The matching private key stays in the main process.
+    const publicKeyHex = await window.echoApi.startDeviceLink();
 
     const res = await fetch(`${SERVER_HTTP_URL}/api/auth/link/init`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        tempPublicKeyHex: keypair.publicKeyHex,
+        tempPublicKeyHex: publicKeyHex,
         deviceInfo: 'Echo Masaüstü',
       }),
     });
@@ -42,7 +37,7 @@ export class DeviceLinkService {
     const data = (await res.json()) as DeviceLinkInitResponse;
 
     // QR Kod içeriği: uygulama bağlantısı formatında
-    const qrPayload = `echo-link://${data.sessionId}?code=${data.linkCode}&key=${keypair.publicKeyHex}`;
+    const qrPayload = `echo-link://${data.sessionId}?code=${data.linkCode}&key=${publicKeyHex}`;
 
     // SVG / Canvas QR Kod veri URL'i oluştur (karanlık temaya uyumlu)
     const qrDataUrl = await QRCode.toDataURL(qrPayload, {
@@ -58,7 +53,6 @@ export class DeviceLinkService {
       ...data,
       qrDataUrl,
       qrPayload,
-      keypair,
     };
   }
 
@@ -77,10 +71,7 @@ export class DeviceLinkService {
   /**
    * Cihaz B oturum onaylandığında kimliği çözer ve içeri aktarır.
    */
-  async completeTransfer(
-    sessionState: DeviceLinkSessionState,
-    myKeyPair: X25519KeyPair,
-  ): Promise<boolean> {
+  async completeTransfer(sessionState: DeviceLinkSessionState): Promise<boolean> {
     if (
       sessionState.status !== 'approved' ||
       !sessionState.encryptedPayload ||
@@ -89,17 +80,10 @@ export class DeviceLinkService {
       return false;
     }
 
-    const sharedSecret = computeSharedSecretHex(
-      myKeyPair.privateKeyHex,
-      sessionState.claimerTempPublicKeyHex,
-    );
-
-    const transferredIdentity = await decryptIdentity(
-      sessionState.encryptedPayload,
-      sharedSecret,
-    );
-
-    await useAuthStore.getState().importTransferredIdentity(transferredIdentity);
+    await useAuthStore.getState().receiveIdentity({
+      claimerTempPublicKeyHex: sessionState.claimerTempPublicKeyHex,
+      encryptedPayload: sessionState.encryptedPayload,
+    });
     return true;
   }
 
@@ -135,29 +119,17 @@ export class DeviceLinkService {
     sessionId: string,
     targetTempPublicKeyHex: string,
   ): Promise<void> {
-    if (!window.echoApi?.exportFullIdentity) {
-      throw new Error('Mevcut kimlik dışa aktarılamadı');
-    }
-
-    const fullIdentity = await window.echoApi.exportFullIdentity();
-    if (!fullIdentity) {
+    const sealed = await window.echoApi.sealIdentityFor(targetTempPublicKeyHex);
+    if (!sealed) {
       throw new Error('Aktarılacak kimlik bulunamadı');
     }
-
-    // Cihaz A ephemeral X25519 anahtar çifti üretir
-    const myKp = generateX25519KeyPair();
-    const sharedSecret = computeSharedSecretHex(myKp.privateKeyHex, targetTempPublicKeyHex);
-
-    // E2EE AES-GCM ile kimliği şifrele
-    const encrypted = await encryptIdentity(fullIdentity, sharedSecret);
 
     const res = await fetch(`${SERVER_HTTP_URL}/api/auth/link/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionId,
-        claimerTempPublicKeyHex: myKp.publicKeyHex,
-        encryptedPayload: encrypted,
+        ...sealed,
       }),
     });
 

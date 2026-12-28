@@ -2,7 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type {
   UserProfile,
   ScreenShareSource,
-  TransferredIdentity,
+  IdentityState,
+  SealedIdentity,
   OverlayPlacement,
   OverlayState,
   HotkeyResult,
@@ -35,11 +36,14 @@ export interface SignedAuthResult {
 
 export interface EchoApi {
   getAppInfo: () => Promise<AppInfo>;
-  getIdentity: () => Promise<StoredIdentityProfile | null>;
+  getIdentityState: () => Promise<IdentityState>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
-  importIdentity: (data: TransferredIdentity) => Promise<StoredIdentityProfile>;
+  /** Starts waiting for another device's account; the answer is the key to encrypt it for. */
+  startDeviceLink: () => Promise<string>;
+  finishDeviceLink: (sealed: SealedIdentity) => Promise<StoredIdentityProfile>;
+  /** The account, readable only by the device behind this key. */
+  sealIdentityFor: (publicKeyHex: string) => Promise<SealedIdentity | null>;
   renameIdentity: (displayName: string) => Promise<StoredIdentityProfile | null>;
-  exportFullIdentity: () => Promise<TransferredIdentity | null>;
   signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
   signPayload: (payload: string) => Promise<SignedAuthResult | null>;
   showNotification: (options: {
@@ -134,19 +138,14 @@ const echoApi: EchoApi = {
   getAppInfo: (): Promise<AppInfo> => {
     return ipcRenderer.invoke('app:get-info');
   },
-  getIdentity: (): Promise<StoredIdentityProfile | null> => {
-    return ipcRenderer.invoke('identity:get');
-  },
+  getIdentityState: () => ipcRenderer.invoke('identity:getState'),
   createIdentity: (displayName: string, avatarColor: string): Promise<StoredIdentityProfile> => {
     return ipcRenderer.invoke('identity:create', { displayName, avatarColor });
   },
-  importIdentity: (data: TransferredIdentity): Promise<StoredIdentityProfile> => {
-    return ipcRenderer.invoke('identity:import', { data });
-  },
+  startDeviceLink: () => ipcRenderer.invoke('identity:startLink'),
+  finishDeviceLink: (sealed) => ipcRenderer.invoke('identity:finishLink', sealed),
+  sealIdentityFor: (publicKeyHex) => ipcRenderer.invoke('identity:sealFor', publicKeyHex),
   renameIdentity: (displayName) => ipcRenderer.invoke('identity:rename', displayName),
-  exportFullIdentity: (): Promise<TransferredIdentity | null> => {
-    return ipcRenderer.invoke('identity:exportFull');
-  },
   signAuth: (targetId: string, timestamp: number): Promise<SignedAuthResult | null> => {
     return ipcRenderer.invoke('identity:signAuth', { targetId, timestamp });
   },

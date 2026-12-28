@@ -105,6 +105,9 @@ importers:
       vite:
         specifier: ^6.1.1
         version: 6.4.3(@types/node@20.19.43)(jiti@1.21.7)
+      vitest:
+        specifier: ^3.0.7
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1)
 
   apps/server:
     dependencies:
@@ -129,7 +132,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^3.0.7
-        version: 3.2.7(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1)
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1)
       wrangler:
         specifier: ^3.111.0
         version: 3.114.17(@cloudflare/workers-types@4.20260702.1)
@@ -151,7 +154,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^3.0.7
-        version: 3.2.7(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1)
+        version: 3.2.7(@types/debug@4.1.13)(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1)
 
 packages:
 
@@ -6152,7 +6155,7 @@ snapshots:
       fsevents: 2.3.3
       jiti: 1.21.7
 
-  vitest@3.2.7(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1):
+  vitest@3.2.7(@types/debug@4.1.13)(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/expect': 3.2.7
@@ -6178,6 +6181,7 @@ snapshots:
       vite-node: 3.2.4(@types/node@20.19.43)(jiti@1.21.7)(supports-color@8.1.1)
       why-is-node-running: 2.3.0
     optionalDependencies:
+      '@types/debug': 4.1.13
       '@types/node': 20.19.43
     transitivePeerDependencies:
       - jiti

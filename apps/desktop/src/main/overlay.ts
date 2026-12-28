@@ -3,7 +3,6 @@ import { join } from 'path';
 import {
   app,
   globalShortcut,
-  ipcMain,
   powerMonitor,
   screen,
   type BrowserWindow,
@@ -33,6 +32,7 @@ import {
   type Rect,
   type ShortcutAction,
 } from '@echo/shared';
+import { appIpc } from './appIpc';
 import { KeyHelper } from './keyHelper';
 
 // Above the taskbar, so the widget and panels are not covered by it.
@@ -350,25 +350,25 @@ export class OverlayController {
   }
 
   private registerIpc(): void {
-    ipcMain.handle('overlay:getState', () => this.state());
-    ipcMain.handle('overlay:open', () => this.open());
-    ipcMain.handle('overlay:close', () => this.close());
+    appIpc.handle('overlay:getState', () => this.state());
+    appIpc.handle('overlay:open', () => this.open());
+    appIpc.handle('overlay:close', () => this.close());
 
-    ipcMain.handle('overlay:setClickThrough', (_, isOn: unknown) => {
+    appIpc.handle('overlay:setClickThrough', (_, isOn: unknown) => {
       if (typeof isOn !== 'boolean') return;
       this.updateSettings({ clickThrough: isOn });
       if (this.mode === 'open') this.setLetsClicksThrough(false);
     });
 
-    ipcMain.on('overlay:setPointerOverEmpty', (_, isEmpty: unknown) => {
+    appIpc.on('overlay:setPointerOverEmpty', (_, isEmpty: unknown) => {
       if (this.mode === 'open') this.setLetsClicksThrough(isEmpty === true);
     });
-    ipcMain.handle('overlay:rendered', () => {
+    appIpc.handle('overlay:rendered', () => {
       this.resolveRendered?.();
       this.resolveRendered = null;
     });
 
-    ipcMain.handle('overlay:setWidgetSize', (_, input: unknown) => {
+    appIpc.handle('overlay:setWidgetSize', (_, input: unknown) => {
       const parsed = OverlayWidgetSizeSchema.safeParse(input);
       if (!parsed.success) return;
       this.widgetSize = parsed.data;
@@ -376,7 +376,7 @@ export class OverlayController {
       this.applyBounds();
     });
 
-    ipcMain.handle('overlay:setPlacement', (_, input: unknown) => {
+    appIpc.handle('overlay:setPlacement', (_, input: unknown) => {
       const parsed = OverlayPlacementSchema.safeParse(input);
       if (!parsed.success || !this.window) return;
       // The widget is dragged on the open overlay, so it belongs to that screen.
@@ -384,11 +384,11 @@ export class OverlayController {
       this.updateSettings({ placement: parsed.data, displayId: display.id });
     });
 
-    ipcMain.handle('overlay:setIntroSeen', () => this.updateSettings({ introSeen: true }));
+    appIpc.handle('overlay:setIntroSeen', () => this.updateSettings({ introSeen: true }));
 
-    ipcMain.handle('overlay:setHotkey', (_, input: unknown) => this.assignOpenHotkey(input));
+    appIpc.handle('overlay:setHotkey', (_, input: unknown) => this.assignOpenHotkey(input));
 
-    ipcMain.handle('overlay:setShortcut', (_, target: unknown, input: unknown): HotkeyResult => {
+    appIpc.handle('overlay:setShortcut', (_, target: unknown, input: unknown): HotkeyResult => {
       const action = ShortcutActionSchema.safeParse(target);
       if (!action.success) return 'invalid';
       if (input !== null) return this.assignShortcut(action.data, input);
@@ -398,7 +398,7 @@ export class OverlayController {
     });
 
     // While a new key is being chosen, the old ones must reach the page instead of acting.
-    ipcMain.handle('overlay:suspendHotkeys', (_, isSuspended: unknown) => {
+    appIpc.handle('overlay:suspendHotkeys', (_, isSuspended: unknown) => {
       this.areHotkeysSuspended = isSuspended === true;
       if (this.areHotkeysSuspended) {
         globalShortcut.unregisterAll();
@@ -410,7 +410,7 @@ export class OverlayController {
       this.sendState();
     });
 
-    ipcMain.handle('overlay:setPushToTalk', (_, combo: unknown) => {
+    appIpc.handle('overlay:setPushToTalk', (_, combo: unknown) => {
       this.talkCombo = typeof combo === 'string' && isKeyCombo(combo) ? combo : null;
       if (!this.areHotkeysSuspended) this.watchKeys();
     });

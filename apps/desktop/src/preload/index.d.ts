@@ -1,7 +1,8 @@
 import type {
   UserProfile,
   ScreenShareSource,
-  TransferredIdentity,
+  IdentityState,
+  SealedIdentity,
   OverlayPlacement,
   OverlayState,
   HotkeyResult,
@@ -30,11 +31,14 @@ export interface SignedAuthResult {
 }
 export interface EchoApi {
   getAppInfo: () => Promise<AppInfo>;
-  getIdentity: () => Promise<StoredIdentityProfile | null>;
+  getIdentityState: () => Promise<IdentityState>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<StoredIdentityProfile>;
-  importIdentity: (data: TransferredIdentity) => Promise<StoredIdentityProfile>;
+  /** Starts waiting for another device's account; the answer is the key to encrypt it for. */
+  startDeviceLink: () => Promise<string>;
+  finishDeviceLink: (sealed: SealedIdentity) => Promise<StoredIdentityProfile>;
+  /** The account, readable only by the device behind this key. */
+  sealIdentityFor: (publicKeyHex: string) => Promise<SealedIdentity | null>;
   renameIdentity: (displayName: string) => Promise<StoredIdentityProfile | null>;
-  exportFullIdentity: () => Promise<TransferredIdentity | null>;
   signAuth: (targetId: string, timestamp: number) => Promise<SignedAuthResult | null>;
   signPayload: (payload: string) => Promise<SignedAuthResult | null>;
   showNotification: (options: {

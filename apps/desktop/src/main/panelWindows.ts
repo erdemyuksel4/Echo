@@ -1,5 +1,4 @@
 import {
-  ipcMain,
   screen,
   type BrowserWindow,
   type Rectangle,
@@ -13,6 +12,7 @@ import {
   panelIdFromWindowName,
   type PanelId,
 } from '@echo/shared';
+import { appIpc } from './appIpc';
 import type { OverlayController } from './overlay';
 
 const SAVE_DELAY_MS = 400;
@@ -39,13 +39,13 @@ export class PanelWindows {
   ) {
     // The grey bar is moved here instead of with a drag region: Windows keeps the clicks on a
     // drag region to itself, and the bar needs its double-click and right-click.
-    ipcMain.on('panel:dragStart', (_, input: unknown) => {
+    appIpc.on('panel:dragStart', (_, input: unknown) => {
       const window = this.find(input);
       this.drag = window
         ? { window, cursor: screen.getCursorScreenPoint(), bounds: window.getBounds() }
         : null;
     });
-    ipcMain.on('panel:dragMove', () => {
+    appIpc.on('panel:dragMove', () => {
       if (!this.drag || this.drag.window.isDestroyed()) return;
       const { window, cursor, bounds } = this.drag;
       const now = screen.getCursorScreenPoint();
@@ -56,10 +56,10 @@ export class PanelWindows {
         y: bounds.y + now.y - cursor.y,
       });
     });
-    ipcMain.on('panel:dragEnd', () => {
+    appIpc.on('panel:dragEnd', () => {
       this.drag = null;
     });
-    ipcMain.handle('panel:resetPlace', (_, input: unknown) => {
+    appIpc.handle('panel:resetPlace', (_, input: unknown) => {
       const window = this.find(input);
       const id = PanelIdSchema.safeParse(input);
       if (!window || !id.success) return;
@@ -78,6 +78,13 @@ export class PanelWindows {
       const id = panelIdFromWindowName(frameName);
       if (id) this.track(id, window, mainWindow);
     });
+  }
+
+  /** Without the page that draws into them, the windows would stay empty. */
+  closeAll(): void {
+    for (const window of this.windows.values()) {
+      if (!window.isDestroyed()) window.destroy();
+    }
   }
 
   private find(input: unknown): BrowserWindow | null {

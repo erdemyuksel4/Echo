@@ -1,11 +1,10 @@
 import { existsSync, promises as fsPromises } from 'fs';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname, join } from 'path';
 import {
   app,
   shell,
   BrowserWindow,
-  ipcMain,
   Tray,
   Menu,
   nativeImage,
@@ -16,8 +15,9 @@ import {
   dialog,
 } from 'electron';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
-import { APP_NAME, PROTOCOL_VERSION, type TransferredIdentity } from '@echo/shared';
-import { IdentityManager } from './identity';
+import { APP_NAME, PROTOCOL_VERSION } from '@echo/shared';
+import { appIpc, isAppPage, trustPage } from './appIpc';
+import { registerIdentityIpc } from './identityIpc';
 import { initAutoUpdater } from './updater';
 import { musicPlayerManager } from './musicPlayer';
 import { OverlayController } from './overlay';
@@ -165,6 +165,40 @@ function createTray(): void {
   });
 }
 
+const CRASH_WINDOW_MS = 60_000;
+const MAX_CRASHES = 3;
+
+/**
+ * The window covers the whole screen while open, so a page that is gone or was replaced would
+ * leave the user with an invisible wall in front of everything.
+ */
+function keepPageAlive(window: BrowserWindow): void {
+  // A dropped file or a stray link must not replace the page.
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!isAppPage(url)) event.preventDefault();
+  });
+
+  let crashes: number[] = [];
+  window.webContents.on('render-process-gone', (_event, { reason }) => {
+    if (isQuitting || reason === 'clean-exit') return;
+    console.error('[Echo Main] The page is gone:', reason);
+    musicPlayerManager.stop();
+    panelWindows?.closeAll();
+    void overlay?.close();
+    const now = Date.now();
+    crashes = [...crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
+    if (crashes.length <= MAX_CRASHES) {
+      window.webContents.reload();
+      return;
+    }
+    crashes = [];
+    dialog.showErrorBox(
+      'Echo açılamıyor',
+      'Echo art arda kapandı. Simge menüsünden Çıkış seçip yeniden başlat.',
+    );
+  });
+}
+
 function createWindow(): void {
   mainWindow = new BrowserWindow({
     width: 320,
@@ -216,11 +250,11 @@ function createWindow(): void {
 
   panelWindows?.attach(mainWindow);
 
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-    void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL']);
-  } else {
-    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'));
-  }
+  const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined;
+  const pageUrl = devUrl ?? pathToFileURL(join(__dirname, '../renderer/index.html')).toString();
+  trustPage(mainWindow.webContents, pageUrl);
+  keepPageAlive(mainWindow);
+  void mainWindow.loadURL(pageUrl);
 
   initAutoUpdater(mainWindow);
   musicPlayerManager.init(mainWindow);
@@ -326,10 +360,8 @@ if (!gotTheLock) {
       optimizer.watchWindowShortcuts(window);
     });
 
-    const identityManager = new IdentityManager();
-
     // Handle basic IPC for app info
-    ipcMain.handle('app:get-info', () => {
+    appIpc.handle('app:get-info', () => {
       return {
         appName: APP_NAME,
         protocolVersion: PROTOCOL_VERSION,
@@ -343,7 +375,7 @@ if (!gotTheLock) {
     });
 
     // Handle Safe External Link Opening
-    ipcMain.handle('desktop:openExternal', async (_, { url }: { url: string }) => {
+    appIpc.handle('desktop:openExternal', async (_, { url }: { url: string }) => {
       try {
         const parsed = new URL(url);
         if (parsed.protocol === 'https:') {
@@ -356,43 +388,10 @@ if (!gotTheLock) {
       return false;
     });
 
-    // Handle Identity IPC
-    ipcMain.handle('identity:get', () => {
-      return identityManager.getIdentity();
-    });
-
-    ipcMain.handle(
-      'identity:create',
-      (_, { displayName, avatarColor }: { displayName: string; avatarColor: string }) => {
-        return identityManager.createIdentity(displayName, avatarColor);
-      },
-    );
-
-    ipcMain.handle('identity:rename', (_, displayName: unknown) =>
-      typeof displayName === 'string' ? identityManager.rename(displayName) : null,
-    );
-
-    ipcMain.handle(
-      'identity:signAuth',
-      (_, { targetId, timestamp }: { targetId: string; timestamp: number }) => {
-        return identityManager.signAuth(targetId, timestamp);
-      },
-    );
-
-    ipcMain.handle('identity:signPayload', (_, { payload }: { payload: string }) => {
-      return identityManager.signPayload(payload);
-    });
-
-    ipcMain.handle('identity:import', (_, { data }: { data: TransferredIdentity }) => {
-      return identityManager.importIdentity(data);
-    });
-
-    ipcMain.handle('identity:exportFull', () => {
-      return identityManager.exportFullIdentity();
-    });
+    registerIdentityIpc();
 
     // Handle Notification & Badge IPC
-    ipcMain.handle(
+    appIpc.handle(
       'desktop:notify',
       (_, { title, body, silent }: { title: string; body: string; silent?: boolean }) => {
         if (Notification.isSupported()) {
@@ -410,20 +409,20 @@ if (!gotTheLock) {
       },
     );
 
-    ipcMain.handle('desktop:setBadge', (_, { count }: { count: number }) => {
+    appIpc.handle('desktop:setBadge', (_, { count }: { count: number }) => {
       if (app.setBadgeCount) {
         app.setBadgeCount(count);
       }
       return true;
     });
 
-    ipcMain.handle('desktop:copyToClipboard', (_, { text }: { text: string }) => {
+    appIpc.handle('desktop:copyToClipboard', (_, { text }: { text: string }) => {
       clipboard.writeText(text);
       return true;
     });
 
     // Handle Desktop Capturer for Screen Sharing
-    ipcMain.handle('desktop:getSources', async () => {
+    appIpc.handle('desktop:getSources', async () => {
       const sources = await desktopCapturer.getSources({
         types: ['screen', 'window'],
         thumbnailSize: { width: 320, height: 180 },
@@ -440,12 +439,12 @@ if (!gotTheLock) {
     });
 
     // Handle Auto-Start (Windows Login Item)
-    ipcMain.handle('desktop:getLoginItemSettings', () => {
+    appIpc.handle('desktop:getLoginItemSettings', () => {
       const settings = app.getLoginItemSettings({ args: [HIDDEN_ARG] });
       return { openAtLogin: settings.openAtLogin };
     });
 
-    ipcMain.handle(
+    appIpc.handle(
       'desktop:setLoginItemSettings',
       (_, { openAtLogin }: { openAtLogin: boolean }) => {
         app.setLoginItemSettings({
@@ -457,7 +456,7 @@ if (!gotTheLock) {
     );
 
     // Handle Screen Stream Recording Save Dialog & File Write
-    ipcMain.handle(
+    appIpc.handle(
       'recording:saveFile',
       async (_, { defaultName, buffer }: { defaultName: string; buffer: Uint8Array }) => {
         if (!mainWindow) return { canceled: true, filePath: null };

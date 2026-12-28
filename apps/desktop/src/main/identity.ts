@@ -1,195 +1,127 @@
 import { app, safeStorage } from 'electron';
 import { join } from 'path';
-import { existsSync, readFileSync, writeFileSync } from 'fs';
 import {
-  generateKeyPair,
-  deriveUserId,
-  signMessage,
   buildAuthPayload,
-  type UserProfile,
+  computeSharedSecretHex,
+  decryptIdentity,
+  deriveUserId,
+  encryptIdentity,
+  generateKeyPair,
+  generateX25519KeyPair,
+  signMessage,
+  TransferredIdentitySchema,
+  UserProfileSchema,
+  type IdentityState,
+  type SealedIdentity,
   type TransferredIdentity,
+  type X25519KeyPair,
 } from '@echo/shared';
+import { IdentityFile } from './identityFile';
 
-interface StoredIdentity {
+export type PublicIdentity = Omit<TransferredIdentity, 'privateKeyHex'>;
+
+export interface Signed {
+  sig: string;
+  pubkey: string;
   userId: string;
-  displayName: string;
-  avatarColor: string;
-  publicKeyHex: string;
-  encryptedPrivateKeyHex: string;
-  createdAt: number;
 }
 
+function withoutKey(identity: TransferredIdentity): PublicIdentity {
+  const { userId, displayName, avatarColor, publicKeyHex, createdAt } = identity;
+  return { userId, displayName, avatarColor, publicKeyHex, createdAt };
+}
+
+/** Owns the account. The private key never leaves this process unencrypted. */
 export class IdentityManager {
-  private identityPath: string;
+  private readonly file = new IdentityFile(join(app.getPath('userData'), 'echo-identity.json'), {
+    isAvailable: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (text) => safeStorage.encryptString(text),
+    decrypt: (data) => safeStorage.decryptString(data),
+  });
+  private current: { identity: TransferredIdentity; isProtected: boolean } | null = null;
+  /** Keys of the link this device waits on, until the other device has sent the account. */
+  private linkKeys: X25519KeyPair | null = null;
 
-  constructor() {
-    this.identityPath = join(app.getPath('userData'), 'echo-identity.json');
+  getState(): IdentityState {
+    if (!this.current) {
+      const reading = this.file.read();
+      if (reading.status !== 'ready') return reading;
+      this.current = reading;
+    }
+    const { identity, isProtected } = this.current;
+    return { status: 'ready', identity: withoutKey(identity), isProtected };
   }
 
-  getIdentity(): (UserProfile & { publicKeyHex: string }) | null {
-    if (!existsSync(this.identityPath)) return null;
-
-    try {
-      const raw = readFileSync(this.identityPath, 'utf8');
-      const data = JSON.parse(raw) as StoredIdentity;
-      return {
-        userId: data.userId,
-        displayName: data.displayName,
-        avatarColor: data.avatarColor,
-        publicKeyHex: data.publicKeyHex,
-        createdAt: data.createdAt,
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  createIdentity(displayName: string, avatarColor: string): UserProfile & { publicKeyHex: string } {
-    const keypair = generateKeyPair();
-    const userId = deriveUserId(keypair.publicKey);
-    const now = Date.now();
-
-    // Encrypt private key with safeStorage if available (with fallback on Linux/headless environments)
-    let encryptedPrivKeyHex: string;
-    try {
-      if (safeStorage.isEncryptionAvailable()) {
-        const encryptedBuffer = safeStorage.encryptString(keypair.privateKeyHex);
-        encryptedPrivKeyHex = encryptedBuffer.toString('hex');
-      } else {
-        encryptedPrivKeyHex = Buffer.from(keypair.privateKeyHex).toString('base64');
-      }
-    } catch {
-      encryptedPrivKeyHex = Buffer.from(keypair.privateKeyHex).toString('base64');
-    }
-
-    const stored: StoredIdentity = {
-      userId,
+  create(displayName: string, avatarColor: string): PublicIdentity {
+    const keys = generateKeyPair();
+    const profile = UserProfileSchema.parse({
+      userId: deriveUserId(keys.publicKey),
       displayName,
       avatarColor,
-      publicKeyHex: keypair.publicKeyHex,
-      encryptedPrivateKeyHex: encryptedPrivKeyHex,
-      createdAt: now,
-    };
-
-    writeFileSync(this.identityPath, JSON.stringify(stored, null, 2), 'utf8');
-
-    return {
-      userId,
-      displayName,
-      avatarColor,
-      publicKeyHex: keypair.publicKeyHex,
-      createdAt: now,
-    };
+      createdAt: Date.now(),
+    });
+    return this.store({
+      ...profile,
+      publicKeyHex: keys.publicKeyHex,
+      privateKeyHex: keys.privateKeyHex,
+    });
   }
 
-  rename(displayName: string): (UserProfile & { publicKeyHex: string }) | null {
+  rename(displayName: string): PublicIdentity | null {
     const name = displayName.trim();
-    if (name.length < 2 || name.length > 32 || !existsSync(this.identityPath)) return null;
-    const stored = JSON.parse(readFileSync(this.identityPath, 'utf8')) as StoredIdentity;
-    writeFileSync(
-      this.identityPath,
-      JSON.stringify({ ...stored, displayName: name }, null, 2),
-      'utf8',
+    if (name.length < 2 || name.length > 32) return null;
+    const identity = this.file.update({ displayName: name });
+    if (!identity) return null;
+    if (this.current) this.current = { ...this.current, identity };
+    return withoutKey(identity);
+  }
+
+  /** Starts waiting for the account of another device; the answer is the key to encrypt it for. */
+  startLink(): string {
+    this.linkKeys = generateX25519KeyPair();
+    return this.linkKeys.publicKeyHex;
+  }
+
+  async finishLink(sealed: SealedIdentity): Promise<PublicIdentity> {
+    if (!this.linkKeys) throw new Error('No device link is open');
+    const secret = computeSharedSecretHex(
+      this.linkKeys.privateKeyHex,
+      sealed.claimerTempPublicKeyHex,
     );
-    return this.getIdentity();
+    const identity = TransferredIdentitySchema.parse(
+      await decryptIdentity(sealed.encryptedPayload, secret),
+    );
+    const stored = this.store(identity);
+    this.linkKeys = null;
+    return stored;
   }
 
-  importIdentity(data: TransferredIdentity): UserProfile & { publicKeyHex: string } {
-    let encryptedPrivKeyHex: string;
-    try {
-      if (safeStorage.isEncryptionAvailable()) {
-        const encryptedBuffer = safeStorage.encryptString(data.privateKeyHex);
-        encryptedPrivKeyHex = encryptedBuffer.toString('hex');
-      } else {
-        encryptedPrivKeyHex = Buffer.from(data.privateKeyHex).toString('base64');
-      }
-    } catch {
-      encryptedPrivKeyHex = Buffer.from(data.privateKeyHex).toString('base64');
-    }
-
-    const stored: StoredIdentity = {
-      userId: data.userId,
-      displayName: data.displayName,
-      avatarColor: data.avatarColor,
-      publicKeyHex: data.publicKeyHex,
-      encryptedPrivateKeyHex: encryptedPrivKeyHex,
-      createdAt: data.createdAt,
-    };
-
-    writeFileSync(this.identityPath, JSON.stringify(stored, null, 2), 'utf8');
-
+  /** The account, encrypted so that only the device behind this key can read it. */
+  async sealFor(targetPublicKeyHex: string): Promise<SealedIdentity | null> {
+    if (this.getState().status !== 'ready' || !this.current) return null;
+    const keys = generateX25519KeyPair();
+    const secret = computeSharedSecretHex(keys.privateKeyHex, targetPublicKeyHex);
     return {
-      userId: data.userId,
-      displayName: data.displayName,
-      avatarColor: data.avatarColor,
-      publicKeyHex: data.publicKeyHex,
-      createdAt: data.createdAt,
+      claimerTempPublicKeyHex: keys.publicKeyHex,
+      encryptedPayload: await encryptIdentity(this.current.identity, secret),
     };
   }
 
-  exportFullIdentity(): TransferredIdentity | null {
-    const identity = this.getIdentity();
-    const privKeyHex = this.getPrivateKeyHex();
-    if (!identity || !privKeyHex) return null;
-
-    return {
-      userId: identity.userId,
-      displayName: identity.displayName,
-      avatarColor: identity.avatarColor,
-      publicKeyHex: identity.publicKeyHex,
-      privateKeyHex: privKeyHex,
-      createdAt: identity.createdAt,
-    };
+  signAuth(targetId: string, timestamp: number): Signed | null {
+    return this.sign(buildAuthPayload(targetId, timestamp));
   }
 
-  private getPrivateKeyHex(): string | null {
-    if (!existsSync(this.identityPath)) return null;
-    try {
-      const raw = readFileSync(this.identityPath, 'utf8');
-      const data = JSON.parse(raw) as StoredIdentity;
-
-      try {
-        if (safeStorage.isEncryptionAvailable()) {
-          const encryptedBuffer = Buffer.from(data.encryptedPrivateKeyHex, 'hex');
-          return safeStorage.decryptString(encryptedBuffer);
-        }
-      } catch {
-        // Fallback to base64 plain decoding if safeStorage decryption fails (e.g. Linux keyring unlinked)
-      }
-      return Buffer.from(data.encryptedPrivateKeyHex, 'base64').toString('utf8');
-    } catch {
-      return null;
-    }
+  sign(payload: string): Signed | null {
+    if (this.getState().status !== 'ready' || !this.current) return null;
+    const { privateKeyHex, publicKeyHex, userId } = this.current.identity;
+    return { sig: signMessage(payload, privateKeyHex), pubkey: publicKeyHex, userId };
   }
 
-  signAuth(
-    targetId: string,
-    timestamp: number,
-  ): { sig: string; pubkey: string; userId: string } | null {
-    const privKeyHex = this.getPrivateKeyHex();
-    const identity = this.getIdentity();
-    if (!privKeyHex || !identity) return null;
-
-    const payload = buildAuthPayload(targetId, timestamp);
-    const sig = signMessage(payload, privKeyHex);
-
-    return {
-      sig,
-      pubkey: identity.publicKeyHex,
-      userId: identity.userId,
-    };
-  }
-
-  signPayload(payload: string): { sig: string; pubkey: string; userId: string } | null {
-    const privKeyHex = this.getPrivateKeyHex();
-    const identity = this.getIdentity();
-    if (!privKeyHex || !identity) return null;
-
-    const sig = signMessage(payload, privKeyHex);
-    return {
-      sig,
-      pubkey: identity.publicKeyHex,
-      userId: identity.userId,
-    };
+  private store(identity: TransferredIdentity): PublicIdentity {
+    this.file.create(identity);
+    this.current = null;
+    const state = this.getState();
+    if (state.status !== 'ready') throw new Error('The identity could not be saved');
+    return state.identity;
   }
 }

@@ -1,50 +1,59 @@
 import { create } from 'zustand';
-import type { UserProfile, TransferredIdentity } from '@echo/shared';
+import type { SealedIdentity, UserProfile } from '@echo/shared';
 
 export type StoredIdentityProfile = UserProfile & { publicKeyHex: string };
 
 interface AuthState {
   identity: StoredIdentityProfile | null;
   isLoaded: boolean;
+  /** An account file exists but cannot be read, so a new account must not be the first offer. */
+  isDamaged: boolean;
+  /** False when the system has no key store and the private key lies unprotected on disk. */
+  isKeyProtected: boolean;
   loadIdentity: () => Promise<void>;
   createIdentity: (displayName: string, avatarColor: string) => Promise<void>;
-  importTransferredIdentity: (data: TransferredIdentity) => Promise<void>;
+  receiveIdentity: (sealed: SealedIdentity) => Promise<void>;
   rename: (displayName: string) => Promise<void>;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-  identity: null,
-  isLoaded: false,
-
-  loadIdentity: async () => {
+export const useAuthStore = create<AuthState>((set) => {
+  const loadIdentity = async (): Promise<void> => {
     try {
-      if (window.echoApi?.getIdentity) {
-        const id = await window.echoApi.getIdentity();
-        set({ identity: id, isLoaded: true });
-      } else {
-        set({ isLoaded: true });
-      }
+      const state = await window.echoApi.getIdentityState();
+      set({
+        identity: state.status === 'ready' ? state.identity : null,
+        isDamaged: state.status === 'damaged',
+        isKeyProtected: state.status !== 'ready' || state.isProtected,
+        isLoaded: true,
+      });
     } catch (err) {
+      // Not knowing is not the same as having no account.
       console.error('Failed to load identity:', err);
-      set({ isLoaded: true });
+      set({ isLoaded: true, isDamaged: true });
     }
-  },
+  };
 
-  createIdentity: async (displayName: string, avatarColor: string) => {
-    if (!window.echoApi?.createIdentity) throw new Error('echoApi unavailable');
-    const newId = await window.echoApi.createIdentity(displayName, avatarColor);
-    set({ identity: newId });
-  },
+  return {
+    identity: null,
+    isLoaded: false,
+    isDamaged: false,
+    isKeyProtected: true,
+    loadIdentity,
 
-  rename: async (displayName) => {
-    const identity = await window.echoApi.renameIdentity(displayName);
-    if (!identity) throw new Error('Name could not be saved');
-    set({ identity });
-  },
+    createIdentity: async (displayName, avatarColor) => {
+      await window.echoApi.createIdentity(displayName, avatarColor);
+      await loadIdentity();
+    },
 
-  importTransferredIdentity: async (data: TransferredIdentity) => {
-    if (!window.echoApi?.importIdentity) throw new Error('echoApi unavailable');
-    const imported = await window.echoApi.importIdentity(data);
-    set({ identity: imported });
-  },
-}));
+    rename: async (displayName) => {
+      const identity = await window.echoApi.renameIdentity(displayName);
+      if (!identity) throw new Error('Name could not be saved');
+      set({ identity });
+    },
+
+    receiveIdentity: async (sealed) => {
+      await window.echoApi.finishDeviceLink(sealed);
+      await loadIdentity();
+    },
+  };
+});
