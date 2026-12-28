@@ -1,61 +1,53 @@
-import {
-  DEFAULT_FALLBACK_ICE_SERVERS,
-  TurnResponseSchema,
-} from '@echo/shared';
+import { DEFAULT_FALLBACK_ICE_SERVERS, TurnResponseSchema } from '@echo/shared';
 import { SERVER_HTTP_URL } from '../config';
 import { getSignedAuthHeaders } from './signedFetch';
 
-class IceServersService {
-  private cachedIceServers: RTCIceServer[] = (DEFAULT_FALLBACK_ICE_SERVERS as unknown as RTCIceServer[]);
-  private isFetching = false;
-  private lastFetchedAt = 0;
-  private readonly CACHE_TTL_MS = 1000 * 60 * 60; // 1 saat geçerli
+const RELAY_TTL_MS = 60 * 60_000;
+/** An answer without a relay may only mean that we are not in a group yet. */
+const NO_RELAY_TTL_MS = 60_000;
 
-  /**
-   * Senkron olarak mevcut (en güncel veya yedekli) ICE / TURN yapılandırmasını döner.
-   */
+const hasRelay = (servers: RTCIceServer[]): boolean =>
+  servers.some((server) => [server.urls].flat().some((url) => /^turns?:/.test(url)));
+
+/** Addresses and passwords of the relay servers. They are secrets, so they are never logged. */
+class IceServersService {
+  private servers: RTCIceServer[] = [...DEFAULT_FALLBACK_ICE_SERVERS] as RTCIceServer[];
+  private validUntil = 0;
+  private running: Promise<void> | null = null;
+
   getIceServers(): RTCIceServer[] {
-    return [...this.cachedIceServers];
+    return [...this.servers];
   }
 
-  /**
-   * Sunucudaki /api/turn uç noktasından TURN/STUN sunucu listesini çeker ve önbelleğe alır.
-   */
   async fetchIceServers(force = false): Promise<RTCIceServer[]> {
-    const now = Date.now();
-    if (!force && this.lastFetchedAt > 0 && now - this.lastFetchedAt < this.CACHE_TTL_MS) {
-      return this.getIceServers();
+    if (force || performance.now() >= this.validUntil) {
+      this.running ??= this.load().finally(() => {
+        this.running = null;
+      });
+      await this.running;
     }
-
-    if (this.isFetching) {
-      return this.getIceServers();
-    }
-
-    this.isFetching = true;
-    try {
-      console.log('[Echo ICE] Fetching TURN/ICE servers from:', `${SERVER_HTTP_URL}/api/turn`);
-      const headers = await getSignedAuthHeaders('turn');
-      const res = await fetch(`${SERVER_HTTP_URL}/api/turn`, { headers });
-      if (res.ok) {
-        const json = await res.json();
-        const parsed = TurnResponseSchema.safeParse(json);
-        if (parsed.success && parsed.data.iceServers.length > 0) {
-          this.cachedIceServers = parsed.data.iceServers as unknown as RTCIceServer[];
-          this.lastFetchedAt = Date.now();
-          console.log('[Echo ICE] Successfully updated iceServers from server:', this.cachedIceServers);
-        } else {
-          console.warn('[Echo ICE] /api/turn returned unexpected schema, keeping fallback:', json);
-        }
-      } else {
-        console.warn(`[Echo ICE] /api/turn returned HTTP ${res.status}, keeping fallback.`);
-      }
-    } catch (err) {
-      console.error('[Echo ICE] Failed to fetch /api/turn, keeping fallback:', err);
-    } finally {
-      this.isFetching = false;
-    }
-
     return this.getIceServers();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const headers = await getSignedAuthHeaders('turn');
+      const response = await fetch(`${SERVER_HTTP_URL}/api/turn`, { headers });
+      if (!response.ok) {
+        console.warn(`[Echo ICE] /api/turn returned HTTP ${response.status}`);
+        return;
+      }
+      const parsed = TurnResponseSchema.safeParse(await response.json());
+      if (!parsed.success || parsed.data.iceServers.length === 0) {
+        console.warn('[Echo ICE] /api/turn returned an unexpected answer');
+        return;
+      }
+      const servers = parsed.data.iceServers as RTCIceServer[];
+      this.servers = servers;
+      this.validUntil = performance.now() + (hasRelay(servers) ? RELAY_TTL_MS : NO_RELAY_TTL_MS);
+    } catch (err) {
+      console.warn('[Echo ICE] /api/turn could not be reached:', err);
+    }
   }
 }
 

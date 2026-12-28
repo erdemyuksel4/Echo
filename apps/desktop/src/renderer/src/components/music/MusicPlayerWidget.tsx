@@ -3,6 +3,7 @@ import { useMusicStore } from '../../stores/useMusicStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { wsService } from '../../services/websocket';
+import { serverNow } from '../../services/serverClock';
 
 export const MusicPlayerWidget: React.FC = () => {
   const lastLoadedTrackIdRef = useRef<string | null>(null);
@@ -11,7 +12,7 @@ export const MusicPlayerWidget: React.FC = () => {
   const { currentChannelId, peerVolumes, peerMuted, isDeafened } = useVoiceStore();
   const { identity } = useAuthStore();
   const playbackState = useMusicStore((state) =>
-    currentChannelId ? state.playbackStates[currentChannelId] ?? null : null,
+    currentChannelId ? (state.playbackStates[currentChannelId] ?? null) : null,
   );
   const { isAdPlaying, setIsAdPlaying } = useMusicStore();
   const volume = Math.min(100, Math.round((peerVolumes['bot-music'] ?? 1) * 100));
@@ -21,9 +22,11 @@ export const MusicPlayerWidget: React.FC = () => {
   const trackId = currentTrack?.id;
   const status = playbackState?.status;
   const positionSeconds = playbackState?.positionSeconds ?? 0;
-  const lastUpdatedTimestamp = playbackState?.lastUpdatedTimestamp ?? Date.now();
+  const lastUpdatedTimestamp = playbackState?.lastUpdatedTimestamp ?? serverNow();
   const durationSeconds = currentTrack?.durationSeconds || 180;
-  const isHost = Boolean(playbackState?.hostUserId && identity?.userId && playbackState.hostUserId === identity.userId);
+  const isHost = Boolean(
+    playbackState?.hostUserId && identity?.userId && playbackState.hostUserId === identity.userId,
+  );
 
   // Real-time ticking playback position for the background player
   const [, setCurrentPosition] = useState(positionSeconds);
@@ -45,7 +48,7 @@ export const MusicPlayerWidget: React.FC = () => {
     }
 
     const interval = setInterval(() => {
-      const elapsed = (Date.now() - (lastUpdatedTimestamp || Date.now())) / 1000;
+      const elapsed = (serverNow() - (lastUpdatedTimestamp || serverNow())) / 1000;
       const pos = Math.min(durationSeconds, positionSeconds + elapsed);
       setCurrentPosition(pos);
     }, 500);
@@ -59,7 +62,7 @@ export const MusicPlayerWidget: React.FC = () => {
 
     if (Math.abs(positionSeconds - lastSyncedSeekPosRef.current) > 2) {
       lastSyncedSeekPosRef.current = positionSeconds;
-      const elapsed = status === 'playing' ? (Date.now() - lastUpdatedTimestamp) / 1000 : 0;
+      const elapsed = status === 'playing' ? (serverNow() - lastUpdatedTimestamp) / 1000 : 0;
       const targetSec = Math.max(0, positionSeconds + elapsed);
       void window.echoApi.music.seek(targetSec);
     }
@@ -79,7 +82,7 @@ export const MusicPlayerWidget: React.FC = () => {
       return;
     }
 
-    const elapsed = status === 'playing' ? (Date.now() - lastUpdatedTimestamp) / 1000 : 0;
+    const elapsed = status === 'playing' ? (serverNow() - lastUpdatedTimestamp) / 1000 : 0;
     const startSec = Math.max(0, positionSeconds + elapsed);
 
     if (trackId !== lastLoadedTrackIdRef.current) {

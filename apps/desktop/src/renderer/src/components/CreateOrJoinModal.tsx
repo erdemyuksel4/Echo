@@ -4,6 +4,7 @@ import { SERVER_HTTP_URL } from '../config';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
+import { signingTime } from '../services/serverClock';
 import { wsService } from '../services/websocket';
 
 interface Props {
@@ -13,7 +14,7 @@ interface Props {
 
 export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { identity } = useAuthStore();
-  const { addGroup, setActiveGroup, setDefaultInviteCode } = useChatStore();
+  const { addGroup, setActiveGroup } = useChatStore();
   const [activeTab, setActiveTab] = useState<'create' | 'join'>('create');
   const [groupName, setGroupName] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -32,7 +33,7 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
     setError(null);
 
     try {
-      const ts = Date.now();
+      const ts = await signingTime();
       const payload = `echo-create-group|${groupName.trim()}|${ts}`;
       const signed = await window.echoApi?.signPayload(payload);
       if (!signed) throw new Error('İmzalama başarısız oldu');
@@ -59,7 +60,6 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
       useDmStore.getState().setActivePeer(null);
       addGroup({ id: data.groupId, name: data.name, ownerId: data.ownerId });
       setActiveGroup(data.groupId);
-      setDefaultInviteCode(data.inviteCode);
       wsService.connect(data.groupId);
       setGroupName('');
       setError(null);
@@ -87,7 +87,7 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
     try {
       const code = inviteCode.trim();
-      const ts = Date.now();
+      const ts = await signingTime();
       const payload = `echo-join-group|${code}|${ts}`;
       const signed = await window.echoApi?.signPayload(payload);
       if (!signed) throw new Error('İmzalama başarısız oldu');
@@ -121,7 +121,6 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
           data.snapshot.inviteCode ?? code,
         );
       setActiveGroup(grp.id);
-      setDefaultInviteCode(data.snapshot.inviteCode ?? code);
       wsService.connect(grp.id);
       setInviteCode('');
       setError(null);

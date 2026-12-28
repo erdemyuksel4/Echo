@@ -8,6 +8,7 @@ import {
   MessageSquare,
   Pencil,
   Plus,
+  RefreshCw,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -17,8 +18,9 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { useChatStore, type GroupItem } from '../../stores/useChatStore';
 import { openDialog } from '../../stores/useDialogStore';
 import { useDmStore } from '../../stores/useDmStore';
+import { showToast } from '../../stores/useMenuStore';
 import { isMuted, useMuteStore } from '../../stores/useMuteStore';
-import { getInviteCode } from '../invite';
+import { getInviteCode, renewInviteCode } from '../invite';
 import { copyText, targetMenuItems } from './editMenus';
 import { channelManagementItems } from './voiceMenus';
 
@@ -67,6 +69,12 @@ export function directMessageItems(peerId: string, peerName: string): MenuItems 
   ];
 }
 
+async function copyInviteCode(groupId: string, host: Window): Promise<void> {
+  const code = await getInviteCode(groupId);
+  if (code) await copyText(code, host, `${code} kopyalandı`);
+  else showToast('Davet kodu alınamadı, bağlantını kontrol et.', host);
+}
+
 export function isGroupOwner(group: Pick<GroupItem, 'id' | 'ownerId'>): boolean {
   const { groupSnapshots, activeGroupMeta } = useChatStore.getState();
   const ownerId =
@@ -88,8 +96,23 @@ export function groupItems(
     {
       label: 'Davet kodunu kopyala',
       icon: UserPlus,
+      onSelect: () => void copyInviteCode(group.id, host),
+    },
+    isOwner && {
+      label: 'Davet kodunu yenile',
+      icon: RefreshCw,
       onSelect: () =>
-        void getInviteCode(group.id).then((code) => copyText(code, host, `${code} kopyalandı`)),
+        openDialog({
+          type: 'confirm',
+          title: 'Davet kodu yenilensin mi?',
+          text: `${group.name} için yeni bir kod oluşturulur ve kopyalanır. Eski kod artık çalışmaz, üyeler etkilenmez.`,
+          action: 'Kodu yenile',
+          onConfirm: async () => {
+            const code = await renewInviteCode(group.id);
+            if (code) await copyText(code, window, `${code} kopyalandı`);
+            return code !== null;
+          },
+        }),
     },
     onAddChannel && { label: 'Kanal ekle', icon: Plus, onSelect: onAddChannel },
     { type: 'separator' },

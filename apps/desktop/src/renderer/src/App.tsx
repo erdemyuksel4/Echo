@@ -42,10 +42,11 @@ import { dmWebSocketService } from './services/dmWebsocket';
 
 export const App: React.FC = () => {
   const { identity, isLoaded, loadIdentity } = useAuthStore();
-  const { activeGroupId, activeGroupMeta, connectionStatus, channels, activeChannelId } =
+  const { groups, activeGroupId, activeGroupMeta, connectionStatus, channels, activeChannelId } =
     useChatStore();
   const activePeer = useDmStore((s) => s.activePeer);
   const hosts = usePanelWindowStore((s) => s.hosts);
+  const userId = identity?.userId;
   const activeChannel = channels.find((c) => c.id === activeChannelId);
   const {
     mode,
@@ -83,13 +84,13 @@ export const App: React.FC = () => {
 
   // Load and sync user's groups on startup
   useEffect(() => {
-    if (!identity) return;
+    if (!userId) return;
 
     void (async () => {
       try {
         const { getSignedAuthHeaders } = await import('./services/signedFetch');
         const headers = await getSignedAuthHeaders('user-groups');
-        const res = await fetch(`${SERVER_HTTP_URL}/api/users/${identity.userId}/groups`, {
+        const res = await fetch(`${SERVER_HTTP_URL}/api/users/${userId}/groups`, {
           headers,
         });
         const serverGroups: { id: string; name: string }[] = res.ok ? await res.json() : [];
@@ -126,7 +127,13 @@ export const App: React.FC = () => {
         }
       }
     })();
-  }, [identity]);
+  }, [userId]);
+
+  // Messages in groups that are not open arrive as well, with sound and notification
+  const groupIds = groups.map((g) => g.id).join('|');
+  useEffect(() => {
+    if (userId) wsService.keepConnected(groupIds ? groupIds.split('|') : []);
+  }, [userId, groupIds]);
 
   useEffect(() => startOverlay(), []);
   useEffect(() => startProfiles(), []);

@@ -1,6 +1,14 @@
 import { create } from 'zustand';
 import { isConversationVisible } from './useChatWindowStore';
-import type { Channel, GroupMember, Message, GroupMeta } from '@echo/shared';
+import {
+  byId,
+  mergeHistory,
+  type Channel,
+  type GroupMember,
+  type GroupMeta,
+  type Message,
+} from '@echo/shared';
+import { without } from '../services/records';
 
 export interface GroupItem {
   id: string;
@@ -47,7 +55,6 @@ interface ChatState {
   historyVersions: Record<string, number>; // channelId -> number of history answers received
   typingUsers: Record<string, string[]>; // channelId -> array of displayNames
   connectionStatus: 'disconnected' | 'connecting' | 'connected';
-  defaultInviteCode: string | null;
   replyingTo: Message | null;
   editingMessageId: string | null;
   unreadCounts: Record<string, number>; // channelId -> unread count
@@ -100,7 +107,7 @@ interface ChatState {
     status: 'online' | 'idle' | 'offline',
   ) => void;
   setTypingUser: (channelId: string, displayName: string) => void;
-  setDefaultInviteCode: (code: string | null) => void;
+  setInviteCode: (groupId: string, inviteCode: string) => void;
 }
 
 type GroupLists = Pick<GroupSnapshotCache, 'channels' | 'members'>;
@@ -137,7 +144,6 @@ export const useChatStore = create<ChatState>((set) => ({
   historyVersions: {},
   typingUsers: {},
   connectionStatus: 'disconnected',
-  defaultInviteCode: null,
   replyingTo: null,
   editingMessageId: null,
   unreadCounts: {},
@@ -207,7 +213,6 @@ export const useChatStore = create<ChatState>((set) => ({
           activeChannelId: null,
           channels: [],
           members: [],
-          defaultInviteCode: null,
         };
       }
 
@@ -223,7 +228,9 @@ export const useChatStore = create<ChatState>((set) => ({
           channels: cached.channels,
           members: cached.members,
           activeChannelId,
-          defaultInviteCode: cached.inviteCode ?? state.defaultInviteCode,
+          unreadCounts: activeChannelId
+            ? { ...state.unreadCounts, [activeChannelId]: 0 }
+            : state.unreadCounts,
         };
       }
 
@@ -297,7 +304,6 @@ export const useChatStore = create<ChatState>((set) => ({
         channels,
         members,
         activeChannelId,
-        defaultInviteCode: inviteCode ?? state.defaultInviteCode,
       };
     });
   },
@@ -311,6 +317,8 @@ export const useChatStore = create<ChatState>((set) => ({
         void e;
       }
 
+      const forgotten = { groupSnapshots: without(state.groupSnapshots, groupId) };
+
       if (state.activeGroupId === groupId) {
         try {
           localStorage.removeItem('echo_active_group_id');
@@ -319,16 +327,16 @@ export const useChatStore = create<ChatState>((set) => ({
         }
         return {
           groups: updated,
+          ...forgotten,
           activeGroupId: null,
           activeGroupMeta: null,
           channels: [],
           members: [],
           activeChannelId: null,
-          defaultInviteCode: null,
         };
       }
 
-      return { groups: updated };
+      return { groups: updated, ...forgotten };
     }),
 
   addMember: (groupId, member) =>
@@ -452,12 +460,21 @@ export const useChatStore = create<ChatState>((set) => ({
 
   deleteMessage: (channelId, messageId) =>
     set((state) => {
-      const list = state.messages[channelId] ?? [];
+      const erase = (list: Message[]): Message[] =>
+        list.map((m) =>
+          m.id === messageId ? { ...m, deleted: true, content: '', attachments: [] } : m,
+        );
+      const thread = Object.entries(state.threadMessages).find(([, list]) =>
+        list.some((m) => m.id === messageId),
+      );
       return {
-        messages: {
-          ...state.messages,
-          [channelId]: list.map((m) => (m.id === messageId ? { ...m, deleted: true } : m)),
-        },
+        messages: { ...state.messages, [channelId]: erase(state.messages[channelId] ?? []) },
+        ...(thread
+          ? { threadMessages: { ...state.threadMessages, [thread[0]]: erase(thread[1]) } }
+          : {}),
+        activeThreadMessage:
+          state.activeThreadMessage?.id === messageId ? null : state.activeThreadMessage,
+        replyingTo: state.replyingTo?.id === messageId ? null : state.replyingTo,
       };
     }),
 
@@ -490,21 +507,16 @@ export const useChatStore = create<ChatState>((set) => ({
 
   setHistory: (channelId, messages, hasMore) =>
     set((state) => {
-      const existing = state.messages[channelId] ?? [];
-      const map = new Map();
-      for (const m of existing) map.set(m.id, m);
-      for (const m of messages) map.set(m.id, m);
-      const merged = Array.from(map.values()).sort((a, b) => a.id.localeCompare(b.id));
-      // Only an answer that reaches back to our oldest message tells what lies before it
-      const reachesOldest = messages.length === 0 || merged[0]?.id === messages[0]?.id;
+      const known = state.messages[channelId] ?? [];
+      const { messages: merged, hasOlder } = mergeHistory(known, messages, hasMore, byId);
       return {
         historyVersions: {
           ...state.historyVersions,
           [channelId]: (state.historyVersions[channelId] ?? 0) + 1,
         },
-        ...(reachesOldest
-          ? { hasOlderMessages: { ...state.hasOlderMessages, [channelId]: hasMore } }
-          : {}),
+        ...(hasOlder === undefined
+          ? {}
+          : { hasOlderMessages: { ...state.hasOlderMessages, [channelId]: hasOlder } }),
         messages: {
           ...state.messages,
           [channelId]: merged,
@@ -567,5 +579,10 @@ export const useChatStore = create<ChatState>((set) => ({
     }, 3500);
   },
 
-  setDefaultInviteCode: (defaultInviteCode) => set({ defaultInviteCode }),
+  setInviteCode: (groupId, inviteCode) =>
+    set((state) => {
+      const cached = state.groupSnapshots[groupId];
+      if (!cached) return state;
+      return { groupSnapshots: { ...state.groupSnapshots, [groupId]: { ...cached, inviteCode } } };
+    }),
 }));

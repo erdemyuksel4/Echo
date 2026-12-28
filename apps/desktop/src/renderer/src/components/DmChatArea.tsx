@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { Send, ShieldCheck } from 'lucide-react';
-import { parseMarkdownTokens, type DmMessage, type MarkdownToken } from '@echo/shared';
+import React, { useEffect } from 'react';
+import { Send } from 'lucide-react';
+import type { DmMessage } from '@echo/shared';
 import { useDmStore, type ActivePeer } from '../stores/useDmStore';
 import { directMessageTextItems } from '../services/menus/conversationMenus';
 import { openProfile } from '../services/menus/userMenu';
@@ -10,7 +10,9 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { dmWebSocketService } from '../services/dmWebsocket';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
-import { NewMessagesLine, OlderMessages } from './ConversationParts';
+import { isTooLong, LengthCounter, NewMessagesLine, OlderMessages } from './ConversationParts';
+import { PendingMessages } from './PendingMessages';
+import { RichText } from './RichText';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 
@@ -27,7 +29,6 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   const content = useChatWindowStore((s) => s.drafts[peer.peerId] ?? '');
   const setDraft = useChatWindowStore((s) => s.setDraft);
   const setContent = (text: string): void => setDraft(peer.peerId, text);
-  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
 
   const peerMessages = messages[peer.peerId] ?? NO_MESSAGES;
 
@@ -55,7 +56,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
 
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!content.trim()) return;
+    if (!content.trim() || isTooLong(content)) return;
 
     dmWebSocketService.sendDm(peer.peerId, content.trim());
     setContent('');
@@ -66,91 +67,6 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       e.preventDefault();
       handleSend();
     }
-  };
-
-  const renderContentTokens = (text: string) => {
-    const tokens = parseMarkdownTokens(text);
-    return tokens.map((token: MarkdownToken, idx: number) => {
-      switch (token.type) {
-        case 'text':
-          return <span key={idx}>{token.content}</span>;
-        case 'bold':
-          return (
-            <strong key={idx} className="font-semibold text-white">
-              {token.content}
-            </strong>
-          );
-        case 'italic':
-          return (
-            <em key={idx} className="italic text-fg">
-              {token.content}
-            </em>
-          );
-        case 'strike':
-          return (
-            <del key={idx} className="line-through text-fg-mute">
-              {token.content}
-            </del>
-          );
-        case 'code':
-          return (
-            <code
-              key={idx}
-              className="rounded bg-ink px-1.5 py-0.5 font-mono text-xs text-accent-soft border border-line"
-            >
-              {token.content}
-            </code>
-          );
-        case 'codeblock':
-          return (
-            <pre
-              key={idx}
-              className="my-2 overflow-x-auto rounded-lg border border-line bg-ink p-3 font-mono text-xs text-fg shadow-inner"
-            >
-              <code>{token.content}</code>
-            </pre>
-          );
-        case 'spoiler': {
-          const isRevealed = Boolean(revealedSpoilers[idx]);
-          return (
-            <span
-              key={idx}
-              onClick={() => setRevealedSpoilers((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-              className={`cursor-pointer rounded px-1.5 py-0.5 transition ${
-                isRevealed
-                  ? 'bg-raised text-fg'
-                  : 'bg-raised-hi text-transparent hover:bg-raised-hi select-none'
-              }`}
-            >
-              {token.content}
-            </span>
-          );
-        }
-        case 'mention':
-          return (
-            <span
-              key={idx}
-              className="rounded px-1.5 py-0.5 font-semibold text-xs bg-raised text-accent-soft"
-            >
-              @{token.target}
-            </span>
-          );
-        case 'link':
-          return (
-            <a
-              key={idx}
-              href={token.url}
-              target="_blank"
-              rel="noreferrer"
-              className="text-accent-soft underline hover:text-accent-soft transition break-all"
-            >
-              {token.text}
-            </a>
-          );
-        default:
-          return null;
-      }
-    });
   };
 
   return (
@@ -184,11 +100,6 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
             </div>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 text-xs text-fg-mute">
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
-          {!isDetached && <span className="text-[12px]">Uçtan Uca Doğrulanmış</span>}
-        </div>
       </div>
       <PanelDockStrip id="chat" />
 
@@ -219,7 +130,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                 {peer.peerName} ile konuşmanın başlangıcı
               </h3>
               <p className="text-xs max-w-xs text-fg-mute">
-                Bu kullanıcıyla paylaşılan ortak grubunuz bulunuyor. İlk mesajı siz gönderin!
+                İlk mesajı sen gönder. Yazışabilmeniz için ortak bir grubunuz olmalı.
               </p>
             </div>
           ) : (
@@ -274,7 +185,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                           isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'
                         }`}
                       >
-                        {renderContentTokens(msg.content)}
+                        <RichText text={msg.content} />
                       </div>
                     </div>
                   </div>
@@ -282,11 +193,13 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
               );
             })
           )}
+          <PendingMessages conversationId={peer.peerId} />
         </div>
       </div>
 
       {/* Input */}
       <div className="p-4 pt-1">
+        <LengthCounter text={content} />
         <form onSubmit={handleSend} className="relative flex items-center">
           <input
             type="text"
@@ -298,7 +211,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
           />
           <button
             type="submit"
-            disabled={!content.trim()}
+            disabled={!content.trim() || isTooLong(content)}
             aria-label="Gönder"
             className="absolute right-1.5 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hi disabled:bg-transparent disabled:text-fg-faint"
           >

@@ -6,6 +6,7 @@ import {
 } from '@echo/shared';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
+import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { wsService } from './websocket';
 import { soundService } from './sound';
 import { iceServersService } from './iceServers';
@@ -309,6 +310,10 @@ class WebRTCVoiceService {
     const exitingChannelId = this.currentChannelId;
     const exitingGroupId = this.currentGroupId;
 
+    // However we leave, the screen must not go on being captured.
+    const share = useScreenShareStore.getState();
+    if (exitingChannelId && share.isSharing) void share.stopSharing(exitingChannelId);
+
     // Immediately null out channel ID so no incoming tracks/signals can be processed or played
     this.currentChannelId = null;
     this.currentGroupId = null;
@@ -476,7 +481,6 @@ class WebRTCVoiceService {
     useVoiceStore.getState().setDisconnected();
   }
 
-  /** True once the microphone is ready, i.e. the server may be told that we are in the channel. */
   isLeavingChannel(channelId: string): boolean {
     return this.farewell?.channelId === channelId;
   }
@@ -575,6 +579,11 @@ class WebRTCVoiceService {
       speaking: isSpeaking,
       playingSound: this.joinClip !== null,
     });
+  }
+
+  /** The server did not let us into the channel, for example because it is full. */
+  joinRefused(): void {
+    if (this.currentChannelId && !this.isJoinConfirmed) this.leave();
   }
 
   isInChannel(): boolean {
@@ -733,6 +742,9 @@ class WebRTCVoiceService {
   ): Promise<void> {
     if (!this.currentChannelId) return;
     if (channelId && channelId !== this.currentChannelId) return;
+    // Whoever is connected hears our microphone, so only people in the channel may connect.
+    const participants = useVoiceStore.getState().channelParticipants[this.currentChannelId] ?? [];
+    if (!participants.some((p) => p.userId === fromUserId)) return;
 
     if (signal.type === 'offer') {
       await this.handleOffer(fromUserId, signal.sdp);
@@ -967,7 +979,6 @@ class WebRTCVoiceService {
       return urls.some((u) => u.startsWith('turn:') || u.startsWith('turns:'));
     });
     console.log(`[Echo WebRTC] [CONNECTING] Peer: ${peerId} (${displayName})`);
-    console.log(`[Echo WebRTC] [CONNECTING] iceServers:`, JSON.stringify(this.iceServers, null, 2));
     console.log(
       `[Echo WebRTC] [CONNECTING] TURN configured: ${hasTurn ? 'YES (Relay candidate available)' : 'NO - ONLY STUN! (Will fail on symmetric NAT / firewalls)'}`,
     );

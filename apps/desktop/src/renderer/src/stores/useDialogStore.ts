@@ -2,7 +2,17 @@ import { create } from 'zustand';
 import type { Channel } from '@echo/shared';
 import { useOverlayStore } from './useOverlayStore';
 
+export interface Confirmation {
+  title: string;
+  text: string;
+  /** What the button says. */
+  action: string;
+  /** Resolves to false when it could not be done. */
+  onConfirm: () => Promise<boolean>;
+}
+
 export type Dialog =
+  | ({ type: 'confirm' } & Confirmation)
   | { type: 'addGroup' }
   | { type: 'leaveGroup'; groupId: string; groupName: string; isOwner: boolean }
   | { type: 'renameChannel'; channel: Channel }

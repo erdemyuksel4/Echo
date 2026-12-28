@@ -9,23 +9,19 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  ShieldCheck,
   MessageSquare,
 } from 'lucide-react';
-import {
-  type Message,
-  type Attachment,
-  parseMarkdownTokens,
-  type MarkdownToken,
-  extractMediaUrls,
-} from '@echo/shared';
+import { type Message, type Attachment, isMentioned, extractMediaUrls } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
-import { e2eeService } from '../services/e2eeService';
+import { quoteText, useMessageText } from '../services/messageText';
+import { serverNow } from '../services/serverClock';
 import { p2pFileTransferService, type P2PTransferProgress } from '../services/p2pFileTransfer';
 import { Avatar } from './ui/Avatar';
 import { colorFor } from './ui/colors';
+import { isTooLong, LengthCounter } from './ConversationParts';
+import { RichText } from './RichText';
 import { ImageViewerModal } from './ImageViewerModal';
 import { SERVER_HTTP_URL } from '../config';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
@@ -33,7 +29,7 @@ import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { openMenu } from '../stores/useMenuStore';
 
 function formatRelativeTime(timestamp: number): string {
-  const diffMs = Date.now() - timestamp;
+  const diffMs = serverNow() - timestamp;
   const diffSec = Math.floor(diffMs / 1000);
   if (diffSec < 60) return 'az önce';
   const diffMin = Math.floor(diffSec / 60);
@@ -55,11 +51,12 @@ function formatBytes(bytes: number, decimals = 1): string {
 
 interface P2PFileCardProps {
   attachment: Attachment;
+  channelId: string;
   authorId: string;
   isAuthor: boolean;
 }
 
-const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAuthor }) => {
+const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, channelId, authorId, isAuthor }) => {
   const [progress, setProgress] = useState<P2PTransferProgress | undefined>(() =>
     p2pFileTransferService.getProgress(attachment.id),
   );
@@ -74,15 +71,17 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
   }, [attachment.id]);
 
   const handleDownload = () => {
-    if (!attachment.p2pOffer) return;
-    p2pFileTransferService.startDownload(
-      authorId,
-      attachment.id,
-      attachment.p2pOffer.fileHash,
-      attachment.name,
-      attachment.size,
-      attachment.mimeType,
-    );
+    const groupId = wsService.groupOf(channelId);
+    if (!attachment.p2pOffer || !groupId) return;
+    void p2pFileTransferService.startDownload({
+      groupId,
+      peerId: authorId,
+      offerId: attachment.id,
+      fileHash: attachment.p2pOffer.fileHash,
+      name: attachment.name,
+      size: attachment.size,
+      mimeType: attachment.mimeType,
+    });
   };
 
   const status = progress?.status || 'idle';
@@ -108,7 +107,14 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
         </div>
 
         {/* Download / Status Button */}
-        {isAuthor ? (
+        {isAuthor && !p2pFileTransferService.isShared(attachment.p2pOffer?.fileHash ?? '') ? (
+          <span
+            className="px-2 py-1 text-[11px] text-fg-mute"
+            title="Dosya yalnızca gönderdiğin cihazda ve Echo kapanana kadar indirilebilir"
+          >
+            Artık paylaşılmıyor
+          </span>
+        ) : isAuthor ? (
           <div className="flex items-center gap-1.5 rounded-md bg-card px-2 py-1 text-[11px] text-emerald-400 border border-emerald-500/30">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span>Paylaşılıyor</span>
@@ -154,7 +160,7 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, authorId, isAutho
       {status === 'error' && progress?.error && (
         <div className="flex items-center gap-1 text-[12px] text-rose-400 bg-rose-950/40 p-1.5 rounded border border-rose-800/40">
           <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
-          <span className="truncate">{progress.error}</span>
+          <span>{progress.error}</span>
         </div>
       )}
     </div>
@@ -180,45 +186,23 @@ export const ChatMessageItem: React.FC<Props> = ({
   const { setReplyingTo } = useChatStore();
 
   const [isEditing, setIsEditing] = useState(false);
-  const [editContent, setEditContent] = useState(message.content);
+  const [editContent, setEditContent] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [revealedSpoilers, setRevealedSpoilers] = useState<Record<number, boolean>>({});
   const [viewerImage, setViewerImage] = useState<{ url: string; name: string } | null>(null);
-  const [decryptedText, setDecryptedText] = useState<string>(message.content);
-  const [isEncrypted, setIsEncrypted] = useState<boolean>(false);
-
-  useEffect(() => {
-    let isMounted = true;
-    if (e2eeService.isEncrypted(message.content)) {
-      setIsEncrypted(true);
-      void e2eeService.decryptMessage(message.channelId, message.content).then((res) => {
-        if (isMounted) {
-          setDecryptedText(res.text);
-        }
-      });
-    } else {
-      setIsEncrypted(false);
-      setDecryptedText(message.content);
-    }
-    return () => {
-      isMounted = false;
-    };
-  }, [message.content, message.channelId]);
+  const text = useMessageText(message.channelId, message.content);
 
   const isAuthor = identity?.userId === message.authorId;
   const canDelete = isAuthor || currentUserRole === 'owner' || currentUserRole === 'admin';
 
-  const mediaEmbeds = useMemo(() => {
-    return extractMediaUrls(message.content);
-  }, [message.content]);
+  const mediaEmbeds = useMemo(() => extractMediaUrls(text), [text]);
 
   const isOnlyMediaLink = useMemo(() => {
     return (
       mediaEmbeds.length === 1 &&
       Boolean(mediaEmbeds[0]) &&
-      message.content.trim() === mediaEmbeds[0]?.originalUrl
+      text.trim() === mediaEmbeds[0]?.originalUrl
     );
-  }, [mediaEmbeds, message.content]);
+  }, [mediaEmbeds, text]);
 
   const avatarColor =
     (message.authorId === identity?.userId && identity.avatarColor) || colorFor(message.authorId);
@@ -227,7 +211,7 @@ export const ChatMessageItem: React.FC<Props> = ({
   const handleOpenUserMenu = (e: React.MouseEvent): void => openUserMenu(e, author);
 
   const startEditing = (): void => {
-    setEditContent(message.content);
+    setEditContent(text);
     setIsEditing(true);
   };
 
@@ -238,16 +222,15 @@ export const ChatMessageItem: React.FC<Props> = ({
 
   const handleSaveEdit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!editContent.trim()) return;
+    if (!editContent.trim() || isTooLong(editContent)) return;
 
-    if (editContent.trim() !== message.content) {
+    if (editContent.trim() !== text) {
       wsService.editMessage(channelId, message.id, editContent.trim());
     }
     setIsEditing(false);
   };
 
   const handleCancelEdit = () => {
-    setEditContent(message.content);
     setIsEditing(false);
   };
 
@@ -272,111 +255,6 @@ export const ChatMessageItem: React.FC<Props> = ({
       wsService.addReaction(channelId, message.id, emoji);
     }
     setShowEmojiPicker(false);
-  };
-
-  const toggleSpoiler = (index: number) => {
-    setRevealedSpoilers((prev) => ({ ...prev, [index]: !prev[index] }));
-  };
-
-  const renderContentTokens = (content: string) => {
-    const tokens = parseMarkdownTokens(content);
-
-    return tokens.map((token: MarkdownToken, idx: number) => {
-      switch (token.type) {
-        case 'text':
-          return <span key={idx}>{token.content}</span>;
-        case 'bold':
-          return (
-            <strong key={idx} className="font-semibold text-white">
-              {token.content}
-            </strong>
-          );
-        case 'italic':
-          return (
-            <em key={idx} className="italic text-fg">
-              {token.content}
-            </em>
-          );
-        case 'strike':
-          return (
-            <del key={idx} className="line-through text-fg-mute">
-              {token.content}
-            </del>
-          );
-        case 'code':
-          return (
-            <code
-              key={idx}
-              className="rounded bg-ink px-1.5 py-0.5 font-mono text-xs text-accent-soft border border-line"
-            >
-              {token.content}
-            </code>
-          );
-        case 'codeblock':
-          return (
-            <pre
-              key={idx}
-              className="my-2 overflow-x-auto rounded-lg border border-line bg-ink p-3 font-mono text-xs text-fg shadow-inner"
-            >
-              <code>{token.content}</code>
-            </pre>
-          );
-        case 'spoiler': {
-          const isRevealed = Boolean(revealedSpoilers[idx]);
-          return (
-            <span
-              key={idx}
-              onClick={() => toggleSpoiler(idx)}
-              className={`rounded px-1.5 py-0.5 cursor-pointer text-xs transition-all ${
-                isRevealed
-                  ? 'bg-card text-fg border border-line'
-                  : 'bg-raised text-transparent hover:bg-raised-hi select-none'
-              }`}
-              title={isRevealed ? 'Gizlemek için tıkla' : "Spoiler'ı görmek için tıkla"}
-            >
-              {token.content}
-            </span>
-          );
-        }
-        case 'mention': {
-          const lowerTarget = token.target.toLowerCase();
-          const isEveryone =
-            lowerTarget === 'everyone' || lowerTarget === 'herkes' || lowerTarget === 'here';
-          const isMe =
-            identity?.displayName &&
-            (token.target === identity.displayName ||
-              lowerTarget === identity.displayName.toLowerCase());
-          return (
-            <span
-              key={idx}
-              className={`inline-flex items-center rounded px-1.5 py-0.5 font-semibold text-xs transition cursor-pointer ${
-                isEveryone
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30'
-                  : isMe
-                    ? 'bg-accent/30 text-accent-soft border border-accent/40 hover:bg-accent/40'
-                    : 'bg-accent/25 text-accent-soft hover:bg-accent/50 hover:text-white'
-              }`}
-            >
-              @{token.target}
-            </span>
-          );
-        }
-        case 'link':
-          return (
-            <a
-              key={idx}
-              href={token.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-accent-soft underline hover:text-accent-soft break-all"
-            >
-              {token.text}
-            </a>
-          );
-        default:
-          return null;
-      }
-    });
   };
 
   // If message was deleted
@@ -406,19 +284,14 @@ export const ChatMessageItem: React.FC<Props> = ({
       <div className="flex items-center gap-3 my-1.5 rounded-2xl bg-accent/25 px-4 py-2.5 text-xs text-fg-soft">
         <span className="text-base">🎉</span>
         <div className="flex-1 font-medium leading-relaxed text-fg">
-          {renderContentTokens(message.content.replace(/^🎉\s*/u, ''))}
+          <RichText text={message.content.replace(/^🎉\s*/u, '')} />
         </div>
         <span className="text-[11px] text-fg-soft">{formatTime(message.createdAt)}</span>
       </div>
     );
   }
 
-  const isMentioned = Boolean(
-    identity?.displayName &&
-    (message.content.includes(`@${identity.displayName}`) ||
-      message.content.toLowerCase().includes('@everyone') ||
-      message.content.toLowerCase().includes('@herkes')),
-  );
+  const isAddressed = isMentioned(text, identity?.displayName);
 
   return (
     <div
@@ -431,7 +304,7 @@ export const ChatMessageItem: React.FC<Props> = ({
           messageItems({
             target: e.target as Element,
             message,
-            text: decryptedText,
+            text,
             onReact: handleToggleReaction,
             onReply: () => setReplyingTo(message),
             onOpenThread:
@@ -442,7 +315,7 @@ export const ChatMessageItem: React.FC<Props> = ({
         );
       }}
       className={`group relative flex items-start gap-3 rounded-2xl px-3.5 py-3 transition-colors ${
-        isMentioned ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi' : 'bg-card'
+        isAddressed ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi' : 'bg-card'
       }`}
     >
       {/* Action Toolbar on Hover */}
@@ -538,7 +411,9 @@ export const ChatMessageItem: React.FC<Props> = ({
           <div className="flex items-center gap-1.5 text-[12px] text-fg-mute mb-1 select-none">
             <CornerUpLeft className="h-3.5 w-3.5 text-accent-soft" />
             <span className="font-semibold text-accent-soft">@{message.replyToAuthorName}</span>
-            <span className="truncate max-w-sm text-fg-faint italic">{message.replyToContent}</span>
+            <span className="truncate max-w-sm text-fg-faint italic">
+              {quoteText(message.replyToContent)}
+            </span>
           </div>
         )}
 
@@ -564,15 +439,6 @@ export const ChatMessageItem: React.FC<Props> = ({
               (düzenlendi)
             </span>
           )}
-          {isEncrypted && (
-            <span
-              className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 shadow-sm select-none"
-              title="Uçtan Uca Şifreli Mesaj (AES-256-GCM)"
-            >
-              <ShieldCheck className="h-3 w-3 text-emerald-400" />
-              <span>E2EE</span>
-            </span>
-          )}
         </div>
 
         {/* Content or Edit Form */}
@@ -586,6 +452,7 @@ export const ChatMessageItem: React.FC<Props> = ({
               className="w-full rounded-lg border border-accent/60 bg-ink p-2 text-xs text-white placeholder-fg-faint focus:outline-none focus:ring-1 focus:ring-accent font-sans shadow-inner"
               autoFocus
             />
+            <LengthCounter text={editContent} />
             <div className="flex items-center gap-2 text-[12px] text-fg-mute">
               <span>
                 Kaydetmek için <strong className="text-white">Enter</strong>, iptal için{' '}
@@ -611,9 +478,9 @@ export const ChatMessageItem: React.FC<Props> = ({
           </div>
         ) : (
           <>
-            {!isOnlyMediaLink && (decryptedText || message.content) && (
+            {!isOnlyMediaLink && text && (
               <div className="mt-0.5 select-text break-words text-sm text-fg">
-                {renderContentTokens(decryptedText)}
+                <RichText text={text} />
               </div>
             )}
 
@@ -684,6 +551,7 @@ export const ChatMessageItem: React.FC<Props> = ({
                   <P2PFileCard
                     key={att.id}
                     attachment={att}
+                    channelId={channelId}
                     authorId={message.authorId}
                     isAuthor={isAuthor}
                   />

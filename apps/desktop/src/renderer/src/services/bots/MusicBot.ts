@@ -2,6 +2,7 @@ import { VoiceBot } from './VoiceBot';
 import type { BotManifest, VoiceSignalData, MusicTrack } from '@echo/shared';
 import { wsService } from '../websocket';
 import { iceServersService } from '../iceServers';
+import { getSignedAuthHeaders } from '../signedFetch';
 import { SERVER_HTTP_URL } from '../../config';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { useMusicStore } from '../../stores/useMusicStore';
@@ -70,16 +71,18 @@ export class MusicBot extends VoiceBot {
   constructor() {
     super();
     if (typeof window !== 'undefined' && window.echoApi?.music?.onBotSignal) {
-      this.unregisterBotSignalListener = window.echoApi.music.onBotSignal(({ toUserId, signal }) => {
-        if (this.activeChannelId && this.isHostActive) {
-          wsService.sendVoiceSignal(
-            this.activeChannelId,
-            toUserId,
-            signal as VoiceSignalData,
-            this.id,
-          );
-        }
-      });
+      this.unregisterBotSignalListener = window.echoApi.music.onBotSignal(
+        ({ toUserId, signal }) => {
+          if (this.activeChannelId && this.isHostActive) {
+            wsService.sendVoiceSignal(
+              this.activeChannelId,
+              toUserId,
+              signal as VoiceSignalData,
+              this.id,
+            );
+          }
+        },
+      );
     }
   }
 
@@ -102,7 +105,9 @@ export class MusicBot extends VoiceBot {
   public initAudioPipeline(): MediaStreamTrack | null {
     try {
       if (!this.audioCtx || this.audioCtx.state === 'closed') {
-        const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const AudioContextClass =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
         this.audioCtx = new AudioContextClass();
       }
       if (!this.audioDestination) {
@@ -134,13 +139,19 @@ export class MusicBot extends VoiceBot {
       case 'play': {
         const query = args.join(' ').trim();
         if (!query) {
-          this.postNotice(context.channelId, '⚠️ Lütfen çalmak istediğiniz şarkının adını veya linkini yazın: `!play <şarkı>`');
+          this.postNotice(
+            context.channelId,
+            '⚠️ Lütfen çalmak istediğiniz şarkının adını veya linkini yazın: `!play <şarkı>`',
+          );
           return true;
         }
 
         this.postNotice(context.channelId, `🔍 **"${query}"** aranıyor...`);
         try {
-          const res = await fetch(`${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(query)}`);
+          const res = await fetch(
+            `${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(query)}`,
+            { headers: await getSignedAuthHeaders('search') },
+          );
           if (res.ok) {
             const data = (await res.json()) as { results: MusicTrack[] };
             const track = data.results?.[0];
@@ -152,7 +163,9 @@ export class MusicBot extends VoiceBot {
                 addedByName: identity?.displayName || 'Kullanıcı',
               };
 
-              const currentPlayback = useMusicStore.getState().getChannelPlayback(currentVoiceChannelId);
+              const currentPlayback = useMusicStore
+                .getState()
+                .getChannelPlayback(currentVoiceChannelId);
               if (currentPlayback && currentPlayback.status === 'playing') {
                 wsService.sendMusicAction({
                   action: 'queue_add',

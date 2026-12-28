@@ -3,6 +3,7 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import { AlertTriangle, Trash2, LogOut, Loader2, X } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { signingTime } from '../services/serverClock';
 import { wsService } from '../services/websocket';
 import { webrtcService } from '../services/webrtc';
 import { SERVER_HTTP_URL } from '../config';
@@ -34,7 +35,7 @@ export const DeleteGroupModal: React.FC<Props> = ({
     setError(null);
 
     try {
-      const ts = Date.now();
+      const ts = await signingTime();
       const payload = isOwner
         ? `echo-delete-group|${groupId}|${ts}`
         : `echo-leave-group|${groupId}|${ts}`;
@@ -67,7 +68,7 @@ export const DeleteGroupModal: React.FC<Props> = ({
       }
 
       // Check if voice connection was in this group
-      if (useVoiceStore.getState().currentChannelId) {
+      if (useVoiceStore.getState().currentGroupId === groupId) {
         webrtcService.leave();
       }
 

@@ -44,13 +44,17 @@ export function openMenu(
 
 export const closeMenu = (): void => useMenuStore.setState({ menu: null });
 
-const TOAST_MS = 1600;
+const MIN_TOAST_MS = 1600;
+const READING_MS_PER_CHARACTER = 60;
 
-/** A short confirmation, such as after copying something. */
+/** A short notice, such as after copying something. Longer ones stay longer. */
 export function showToast(text: string, host: Window = window): void {
   const id = ++lastId;
   useMenuStore.setState({ toast: { id, host, text } });
-  setTimeout(() => {
-    if (useMenuStore.getState().toast?.id === id) useMenuStore.setState({ toast: null });
-  }, TOAST_MS);
+  setTimeout(
+    () => {
+      if (useMenuStore.getState().toast?.id === id) useMenuStore.setState({ toast: null });
+    },
+    Math.max(MIN_TOAST_MS, text.length * READING_MS_PER_CHARACTER),
+  );
 }

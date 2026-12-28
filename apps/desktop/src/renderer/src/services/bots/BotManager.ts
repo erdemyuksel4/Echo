@@ -48,6 +48,8 @@ class BotManager {
   public syncHostStatus(isHost: boolean, channelId: string | null): void {
     for (const bot of this.bots.values()) {
       if (bot instanceof VoiceBot) {
+        // News about a channel where somebody else plays must not stop our own player elsewhere.
+        if (!isHost && channelId && bot.channelId !== channelId) continue;
         if (channelId) {
           bot.joinVoice(channelId);
           bot.setHostStatus(isHost);

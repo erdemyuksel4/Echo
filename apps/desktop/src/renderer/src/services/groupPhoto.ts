@@ -11,6 +11,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
 import { cropToWebp } from './imageCrop';
+import { serverNow } from './serverClock';
 import { selectGroup } from './views';
 import { wsService } from './websocket';
 
@@ -31,7 +32,7 @@ export async function preparePhoto(file: Blob): Promise<string> {
 /** Signs the owner's new picture and sends it to everyone who is online. */
 export async function publishGroupPhoto(groupId: string, image: string): Promise<void> {
   const previous = useGroupPhotoStore.getState().photos[groupId]?.updatedAt ?? 0;
-  const content = { groupId, image, updatedAt: Math.max(Date.now(), previous + 1) };
+  const content = { groupId, image, updatedAt: Math.max(serverNow(), previous + 1) };
   const signed = await window.echoApi.signPayload(buildGroupPhotoPayload(content));
   if (!signed) throw new Error('Photo could not be signed');
   const photo = { ...content, pubkey: signed.pubkey, sig: signed.sig };
@@ -65,7 +66,7 @@ export function receiveGroupPhoto(groupId: string, payload: unknown): void {
   const ownerId = useChatStore.getState().groupSnapshots[groupId]?.group.ownerId;
   if (!parsed.success || !ownerId) return;
   if (parsed.data.updatedAt <= knownDate(groupId)) return;
-  if (!isGroupPhotoAuthentic(parsed.data, groupId, ownerId, Date.now())) return;
+  if (!isGroupPhotoAuthentic(parsed.data, groupId, ownerId, serverNow())) return;
   useGroupPhotoStore.getState().setPhoto(groupId, parsed.data);
 }
 

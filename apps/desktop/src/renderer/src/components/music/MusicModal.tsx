@@ -23,6 +23,8 @@ import { useMusicStore } from '../../stores/useMusicStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { wsService } from '../../services/websocket';
+import { getSignedAuthHeaders } from '../../services/signedFetch';
+import { serverNow } from '../../services/serverClock';
 import { webrtcService } from '../../services/webrtc';
 import { SERVER_HTTP_URL } from '../../config';
 
@@ -36,12 +38,7 @@ export const MusicModal: React.FC = () => {
     webrtcService.setPeerVolume(MUSIC_BOT_ID, percent / 100);
   const toggleMute = (): void => webrtcService.setPeerMuted(MUSIC_BOT_ID, !isMuted);
   const { identity } = useAuthStore();
-  const {
-    isPanelOpen,
-    setPanelOpen,
-    isAdPlaying,
-    setIsAdPlaying,
-  } = useMusicStore();
+  const { isPanelOpen, setPanelOpen, isAdPlaying, setIsAdPlaying } = useMusicStore();
 
   const playbackState = useMusicStore((state) =>
     currentChannelId ? (state.playbackStates[currentChannelId] ?? null) : null,
@@ -83,7 +80,7 @@ export const MusicModal: React.FC = () => {
     }
 
     const interval = setInterval(() => {
-      const elapsed = (Date.now() - (playbackState?.lastUpdatedTimestamp ?? Date.now())) / 1000;
+      const elapsed = (serverNow() - (playbackState?.lastUpdatedTimestamp ?? serverNow())) / 1000;
       const pos = Math.min(durationSec, (playbackState?.positionSeconds ?? 0) + elapsed);
       setCurrentPosition(pos);
     }, 500);
@@ -105,6 +102,7 @@ export const MusicModal: React.FC = () => {
     try {
       const res = await fetch(
         `${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(searchQuery.trim())}`,
+        { headers: await getSignedAuthHeaders('search') },
       );
       if (res.ok) {
         const data = (await res.json()) as { results: MusicTrack[] };

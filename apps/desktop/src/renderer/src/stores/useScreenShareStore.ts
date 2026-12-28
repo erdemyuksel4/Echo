@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { ScreenShareState, ScreenQualityPreset } from '@echo/shared';
-import { screenShareTransport } from '../services/screenShare/transport';
+import { screenShareTransport, WatchCancelled } from '../services/screenShare/transport';
 import { wsService } from '../services/websocket';
+import { showToast } from './useMenuStore';
 
 export interface ViewingShareState {
   userId: string;
@@ -11,7 +12,15 @@ export interface ViewingShareState {
   isLoading: boolean;
 }
 
+interface ShareSettings {
+  quality: ScreenQualityPreset;
+  mode: 'motion' | 'detail';
+  hasAudio: boolean;
+}
+
 interface ScreenShareStoreState {
+  /** What our running stream was started with, to announce it again after a reconnect. */
+  shareSettings: ShareSettings | null;
   isSharing: boolean;
   localStream: MediaStream | null;
   activeShares: ScreenShareState[];
@@ -25,7 +34,7 @@ interface ScreenShareStoreState {
   setIsViewerMuted: (isMuted: boolean) => void;
 
   setIsSharing: (sharing: boolean, stream?: MediaStream | null) => void;
-  setActiveShares: (shares: ScreenShareState[]) => void;
+  setChannelShares: (channelId: string, shares: ScreenShareState[]) => void;
   addOrUpdateShare: (share: ScreenShareState) => void;
   removeShare: (userId: string) => void;
   setViewingShare: (viewing: ViewingShareState | null) => void;
@@ -61,6 +70,7 @@ const getInitialViewerMuted = (): boolean => {
 };
 
 export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => ({
+  shareSettings: null,
   isSharing: false,
   localStream: null,
   activeShares: [],
@@ -89,7 +99,10 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
   },
 
   setIsSharing: (isSharing, localStream = null) => set({ isSharing, localStream }),
-  setActiveShares: (activeShares) => set({ activeShares }),
+  setChannelShares: (channelId, shares) =>
+    set((state) => ({
+      activeShares: [...state.activeShares.filter((s) => s.channelId !== channelId), ...shares],
+    })),
 
   addOrUpdateShare: (share) =>
     set((state) => {
@@ -120,19 +133,24 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
 
   startSharing: async (channelId, stream, quality, mode, hasAudio) => {
     await screenShareTransport.startSharing(stream, channelId, quality);
-    set({ isSharing: true, localStream: stream, viewerCount: 0 });
+    const shareSettings = { quality, mode, hasAudio };
+    set({ isSharing: true, localStream: stream, viewerCount: 0, shareSettings });
 
     wsService.sendShareStart(channelId, quality, mode, hasAudio);
   },
 
   stopSharing: async (channelId) => {
-    await screenShareTransport.stopSharing();
-    set({ isSharing: false, localStream: null, viewerCount: 0 });
-
+    // First, because leaving the channel at the same moment would forget which group it was in.
     wsService.sendShareStop(channelId);
+    set({ isSharing: false, localStream: null, viewerCount: 0, shareSettings: null });
+    await screenShareTransport.stopSharing();
   },
 
   watchStream: async (targetUserId, displayName, channelId) => {
+    const previous = get().viewingShare;
+    if (previous && previous.userId !== targetUserId) {
+      screenShareTransport.stopWatching(previous.userId);
+    }
     set({
       viewingShare: {
         userId: targetUserId,
@@ -145,6 +163,7 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
 
     try {
       const stream = await screenShareTransport.watchStream(targetUserId, channelId);
+      if (get().viewingShare?.userId !== targetUserId) return;
       set({
         viewingShare: {
           userId: targetUserId,
@@ -155,8 +174,10 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
         },
       });
     } catch (err) {
+      if (err instanceof WatchCancelled) return;
       console.error('Failed to watch screen share stream:', err);
-      set({ viewingShare: null });
+      if (get().viewingShare?.userId === targetUserId) set({ viewingShare: null });
+      showToast(`${displayName} kişisinin yayını açılamadı, tekrar dene.`);
     }
   },
 
@@ -168,3 +189,10 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
     set({ viewingShare: null });
   },
 }));
+
+/** A stream whose connection broke is opened again while it is still being shared. */
+screenShareTransport.onStreamLost = (publisherId) => {
+  const { viewingShare, watchStream } = useScreenShareStore.getState();
+  if (viewingShare?.userId !== publisherId) return;
+  void watchStream(publisherId, viewingShare.displayName, viewingShare.channelId);
+};

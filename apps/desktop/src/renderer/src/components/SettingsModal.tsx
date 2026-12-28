@@ -78,7 +78,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
 
   // Device Link State
-  const { identity } = useAuthStore();
+  const { identity, isKeyProtected } = useAuthStore();
   const [deviceLinkCode, setDeviceLinkCode] = useState('');
   const [claimData, setClaimData] = useState<DeviceLinkClaimResponse | null>(null);
   const [claimLoading, setClaimLoading] = useState(false);
@@ -1118,7 +1118,9 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     <div>
                       <div className="font-semibold text-fg">Ed25519 Kimlik</div>
                       <div className="text-[12px] text-fg-mute mt-0.5">
-                        Şifre yok, cihazda şifrelenen özel anahtar.
+                        {isKeyProtected
+                          ? 'Şifre yok, cihazda şifrelenen özel anahtar.'
+                          : 'Dikkat: Bu bilgisayarda anahtar deposu yok, özel anahtarın dosyada şifresiz duruyor.'}
                       </div>
                     </div>
                   </div>
@@ -1148,7 +1150,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
                     <div>
                       <div className="font-semibold text-fg">Cloudflare DO</div>
                       <div className="text-[12px] text-fg-mute mt-0.5">
-                        Sunucusuz SQLite &amp; WebSocket Hibernation.
+                        Yazılı mesajlar sunucuda düz metin olarak saklanır.
                       </div>
                     </div>
                   </div>
@@ -1348,7 +1350,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
               <div className="rounded-xl border border-line bg-card p-4 text-xs text-fg-mute space-y-2">
                 <div className="font-semibold text-fg-soft flex items-center gap-1.5">
                   <Shield className="h-4 w-4 text-accent-soft" />
-                  <span>Uçtan Uca Şifreli Güvenlik (E2EE)</span>
+                  <span>Kimlik aktarımının güvenliği</span>
                 </div>
                 <p className="leading-relaxed text-[12px]">
                   Kimlik aktarımı Diffie-Hellman (X25519) ve AES-256-GCM ile tamamen cihazlarınız

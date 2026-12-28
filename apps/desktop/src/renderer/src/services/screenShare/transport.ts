@@ -10,13 +10,33 @@ export interface ScreenShareTransport {
   stopWatching(targetUserId: string): void;
   handleSignal(fromUserId: string, channelId: string, signal: unknown): Promise<void>;
   getActiveViewerCount(): number;
+  /** Called when a stream that was playing has been lost for good. */
+  onStreamLost: ((publisherId: string) => void) | null;
   destroy(): void;
+}
+
+/** The viewer closed the stream before it arrived; nothing went wrong. */
+export class WatchCancelled extends Error {}
+
+const WATCH_TIMEOUT_MS = 20_000;
+
+interface AwaitedStream {
+  resolve: (stream: MediaStream) => void;
+  reject: (reason: Error) => void;
 }
 
 interface WatchSignal {
   type: 'watch-request' | 'watch-offer' | 'watch-answer' | 'watch-candidate';
   sdp?: string;
   candidate?: RTCIceCandidateInit;
+}
+
+/** Whether an address was gathered by the connection whose description we have. */
+function belongsTo(candidate: RTCIceCandidateInit, pc: RTCPeerConnection): boolean {
+  const sdp = pc.remoteDescription?.sdp;
+  if (!sdp) return false;
+  const { usernameFragment } = candidate;
+  return !usernameFragment || sdp.includes(`a=ice-ufrag:${usernameFragment}`);
 }
 
 export class MeshScreenShareTransport implements ScreenShareTransport {
@@ -30,7 +50,8 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
   // Viewer side: publisherUserId -> RTCPeerConnection
   private watchingPcs: Map<string, RTCPeerConnection> = new Map();
   private remoteStreams: Map<string, MediaStream> = new Map();
-  private streamResolvers: Map<string, (stream: MediaStream) => void> = new Map();
+  private awaitedStreams: Map<string, AwaitedStream> = new Map();
+  onStreamLost: ((publisherId: string) => void) | null = null;
   private pendingCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
 
   private get iceServers(): RTCIceServer[] {
@@ -91,18 +112,36 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
     const pc = new RTCPeerConnection({ iceServers: this.iceServers });
     this.watchingPcs.set(targetUserId, pc);
 
-    const streamPromise = new Promise<MediaStream>((resolve) => {
-      this.streamResolvers.set(targetUserId, resolve);
+    const streamPromise = new Promise<MediaStream>((resolve, reject) => {
+      const timer = setTimeout(
+        () => this.failWatching(targetUserId, new Error('No stream arrived in time')),
+        WATCH_TIMEOUT_MS,
+      );
+      this.awaitedStreams.set(targetUserId, {
+        resolve: (stream) => {
+          clearTimeout(timer);
+          resolve(stream);
+        },
+        reject: (reason) => {
+          clearTimeout(timer);
+          reject(reason);
+        },
+      });
     });
 
     pc.ontrack = (event) => {
       const stream = event.streams[0] || new MediaStream([event.track]);
       this.remoteStreams.set(targetUserId, stream);
-      const resolver = this.streamResolvers.get(targetUserId);
-      if (resolver) {
-        resolver(stream);
-        this.streamResolvers.delete(targetUserId);
-      }
+      this.awaitedStreams.get(targetUserId)?.resolve(stream);
+      this.awaitedStreams.delete(targetUserId);
+    };
+
+    // "disconnected" often recovers by itself within seconds, "failed" never does.
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState !== 'failed' || this.watchingPcs.get(targetUserId) !== pc) return;
+      const wasPlaying = this.remoteStreams.has(targetUserId);
+      this.failWatching(targetUserId, new Error('The connection failed'));
+      if (wasPlaying) this.onStreamLost?.(targetUserId);
     };
 
     pc.onicecandidate = (event) => {
@@ -123,13 +162,18 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
   }
 
   stopWatching(targetUserId: string): void {
+    this.failWatching(targetUserId, new WatchCancelled());
+  }
+
+  private failWatching(targetUserId: string, reason: Error): void {
     const pc = this.watchingPcs.get(targetUserId);
     if (pc) {
       pc.close();
       this.watchingPcs.delete(targetUserId);
     }
     this.remoteStreams.delete(targetUserId);
-    this.streamResolvers.delete(targetUserId);
+    this.awaitedStreams.get(targetUserId)?.reject(reason);
+    this.awaitedStreams.delete(targetUserId);
     this.pendingCandidates.delete(targetUserId);
   }
 
@@ -145,7 +189,7 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
       }
       case 'watch-offer': {
         // Viewer received offer from publisher
-        await this.handleOfferFromPublisher(fromUserId, channelId, signal.sdp!);
+        if (signal.sdp) await this.handleOfferFromPublisher(fromUserId, channelId, signal.sdp);
         break;
       }
       case 'watch-answer': {
@@ -162,8 +206,8 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
       case 'watch-candidate': {
         // ICE candidate from either side
         if (signal.candidate) {
-          const pc = this.viewerPcs.get(fromUserId) || this.watchingPcs.get(fromUserId);
-          if (pc && pc.remoteDescription && pc.remoteDescription.type) {
+          const pc = this.connectionFor(fromUserId, signal.candidate);
+          if (pc) {
             try {
               await pc.addIceCandidate(new RTCIceCandidate(signal.candidate));
             } catch (err) {
@@ -180,6 +224,16 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
       default:
         break;
     }
+  }
+
+  /** Two people can watch each other, so an address may belong to either of two connections. */
+  private connectionFor(
+    userId: string,
+    candidate: RTCIceCandidateInit,
+  ): RTCPeerConnection | undefined {
+    return [this.viewerPcs.get(userId), this.watchingPcs.get(userId)].find(
+      (pc) => pc !== undefined && belongsTo(candidate, pc),
+    );
   }
 
   private async handleWatchRequestFromViewer(
@@ -219,14 +273,9 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
     };
 
     pc.onconnectionstatechange = () => {
-      if (
-        pc.connectionState === 'disconnected' ||
-        pc.connectionState === 'failed' ||
-        pc.connectionState === 'closed'
-      ) {
-        pc.close();
-        this.viewerPcs.delete(viewerUserId);
-      }
+      if (pc.connectionState !== 'failed') return;
+      pc.close();
+      if (this.viewerPcs.get(viewerUserId) === pc) this.viewerPcs.delete(viewerUserId);
     };
 
     try {
@@ -247,30 +296,9 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
     channelId: string,
     sdp: string,
   ): Promise<void> {
-    let pc = this.watchingPcs.get(publisherUserId);
-    if (!pc) {
-      pc = new RTCPeerConnection({ iceServers: this.iceServers });
-      this.watchingPcs.set(publisherUserId, pc);
-
-      pc.ontrack = (event) => {
-        const stream = event.streams[0] || new MediaStream([event.track]);
-        this.remoteStreams.set(publisherUserId, stream);
-        const resolver = this.streamResolvers.get(publisherUserId);
-        if (resolver) {
-          resolver(stream);
-          this.streamResolvers.delete(publisherUserId);
-        }
-      };
-
-      pc.onicecandidate = (event) => {
-        if (event.candidate) {
-          wsService.sendShareSignal(channelId, publisherUserId, {
-            type: 'watch-candidate',
-            candidate: event.candidate.toJSON(),
-          });
-        }
-      };
-    }
+    // Only a stream we asked for
+    const pc = this.watchingPcs.get(publisherUserId);
+    if (!pc) return;
 
     try {
       await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp }));
@@ -288,7 +316,9 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
   }
 
   private async drainPendingCandidates(userId: string, pc: RTCPeerConnection): Promise<void> {
-    const pending = this.pendingCandidates.get(userId) ?? [];
+    const waiting = this.pendingCandidates.get(userId) ?? [];
+    const isForOther = (c: RTCIceCandidateInit): boolean => !belongsTo(c, pc);
+    const pending = waiting.filter((c) => !isForOther(c));
     for (const cand of pending) {
       try {
         await pc.addIceCandidate(new RTCIceCandidate(cand));
@@ -296,7 +326,7 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
         console.warn(`[ScreenShare] Failed to drain pending ICE candidate for ${userId}:`, err);
       }
     }
-    this.pendingCandidates.delete(userId);
+    this.pendingCandidates.set(userId, waiting.filter(isForOther));
   }
 
   private preferHardwareCodec(pc: RTCPeerConnection, mimeType = 'video/H264'): void {
@@ -349,7 +379,7 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
       this.watchingPcs.delete(id);
     }
     this.remoteStreams.clear();
-    this.streamResolvers.clear();
+    this.awaitedStreams.clear();
   }
 }
 

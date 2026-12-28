@@ -143,7 +143,8 @@ export async function downloadProfile(
   return result;
 }
 
-const roomInBuffer = (channel: RTCDataChannel): Promise<void> =>
+/** Waits until the channel can take more without piling it up in memory. */
+export const roomInBuffer = (channel: RTCDataChannel): Promise<void> =>
   new Promise((resolve) => {
     if (channel.bufferedAmount <= MAX_BUFFERED_BYTES) {
       resolve();

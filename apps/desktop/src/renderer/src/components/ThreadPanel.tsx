@@ -6,6 +6,8 @@ import { wsService } from '../services/websocket';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
+import { isTooLong, LengthCounter } from './ConversationParts';
+import { PendingMessages } from './PendingMessages';
 
 interface ThreadPanelProps {
   channelId: string;
@@ -52,7 +54,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = content.trim();
-    if (!trimmed) return;
+    if (!trimmed || isTooLong(trimmed)) return;
 
     wsService.sendMessage(channelId, trimmed, undefined, undefined, rootMessage.id);
     setContent('');
@@ -137,6 +139,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
             />
           ))
         )}
+        <PendingMessages conversationId={channelId} threadId={rootMessage.id} />
         <div ref={messagesEndRef} />
       </div>
 
@@ -158,6 +161,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
           </div>
         )}
 
+        <LengthCounter text={content} />
         <form onSubmit={handleSend} className="flex items-center gap-2">
           <div className="relative flex-1 flex items-center">
             <input
@@ -167,7 +171,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
               onChange={(e) => setContent(e.target.value)}
               onKeyDown={handleKeyDown}
               placeholder="Alt mesaja yanıt yaz..."
-              maxLength={4000}
               className="h-10 w-full rounded-full bg-ink pl-4 pr-10 text-xs text-white placeholder-fg-mute"
             />
             <button
@@ -182,7 +185,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 
           <button
             type="submit"
-            disabled={!content.trim()}
+            disabled={!content.trim() || isTooLong(content)}
             className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-white hover:bg-accent-hi disabled:opacity-40 disabled:hover:bg-accent transition shadow-sm flex-shrink-0"
             title="Gönder (Enter)"
           >

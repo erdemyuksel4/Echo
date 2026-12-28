@@ -4,6 +4,7 @@ import { useHostWindow } from '../hooks/useHostWindow';
 import { Search, X, Loader2 } from 'lucide-react';
 import type { GiphyItem } from '@echo/shared';
 import { SERVER_HTTP_URL } from '../config';
+import { getSignedAuthHeaders } from '../services/signedFetch';
 
 interface GiphyPickerProps {
   onSelect: (gif: GiphyItem) => void;
@@ -42,7 +43,8 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
 
       let items: GiphyItem[] = [];
       try {
-        const res = await fetch(endpoint, { signal });
+        const headers = await getSignedAuthHeaders('search');
+        const res = await fetch(endpoint, { signal, headers });
         if (res.ok) {
           const data = (await res.json()) as { results?: GiphyItem[] };
           items = data.results || [];

@@ -1,6 +1,7 @@
 import React from 'react';
 import { closeDialog, useDialogStore } from '../stores/useDialogStore';
 import { DeleteChannelDialog, RenameChannelDialog } from './ChannelDialogs';
+import { ConfirmDialog } from './ConfirmDialog';
 import { CreateOrJoinModal } from './CreateOrJoinModal';
 import { DeleteConversationDialog } from './DeleteConversationDialog';
 import { DeleteGroupModal } from './DeleteGroupModal';
@@ -44,6 +45,8 @@ export const AppDialogs: React.FC = () => {
           onClose={closeDialog}
         />
       );
+    case 'confirm':
+      return <ConfirmDialog {...dialog} onClose={closeDialog} />;
     case 'volumes':
       return <VolumeDialog onClose={closeDialog} />;
     case 'shareScreen':

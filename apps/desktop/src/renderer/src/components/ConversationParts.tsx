@@ -1,4 +1,5 @@
 import React from 'react';
+import { MAX_MESSAGE_LENGTH } from '@echo/shared';
 
 export const NewMessagesLine: React.FC = () => (
   <div role="separator" className="flex items-center gap-2 py-1" data-new-messages>
@@ -23,3 +24,23 @@ export const OlderMessages: React.FC<OlderMessagesProps> = ({ isLoading, isListE
     </button>
   </div>
 );
+
+const SHOW_COUNTER_FROM = MAX_MESSAGE_LENGTH - 200;
+
+/** How much room is left, shown shortly before a message gets too long. */
+export const LengthCounter: React.FC<{ text: string }> = ({ text }) => {
+  const { length } = text.trim();
+  if (length < SHOW_COUNTER_FROM) return null;
+  const isTooLong = length > MAX_MESSAGE_LENGTH;
+  return (
+    <p
+      role="status"
+      className={`px-3 pb-1 text-right text-[12px] ${isTooLong ? 'text-rose-400' : 'text-fg-mute'}`}
+    >
+      {isTooLong && 'Mesaj çok uzun, kısaltman gerekiyor. '}
+      {length} / {MAX_MESSAGE_LENGTH}
+    </p>
+  );
+};
+
+export const isTooLong = (text: string): boolean => text.trim().length > MAX_MESSAGE_LENGTH;

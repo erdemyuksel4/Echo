@@ -4,6 +4,10 @@ import { forgetConversation } from './forgetConversation';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useDmStore } from '../stores/useDmStore';
 import { SERVER_HTTP_URL, SERVER_WS_URL } from '../config';
+import { useChatWindowStore } from '../stores/useChatWindowStore';
+import { showToast } from '../stores/useMenuStore';
+import { Outbox } from './outbox';
+import { signingTime, syncServerClock } from './serverClock';
 import { getSignedAuthHeaders } from './signedFetch';
 
 class DmWebSocketService {
@@ -12,6 +16,21 @@ class DmWebSocketService {
   private pingInterval: ReturnType<typeof setInterval> | null = null;
   private reconnectAttempt = 0;
   private isIntentionallyClosed = false;
+
+  readonly outbox = new Outbox(({ id, conversationId, content }) => {
+    const { threads, activePeer } = useDmStore.getState();
+    const peer =
+      activePeer?.peerId === conversationId
+        ? activePeer
+        : threads.find((t) => t.peerId === conversationId);
+    // Our other devices learn from the name and colour who the message went to.
+    const recipient = peer && { peerName: peer.peerName, peerColor: peer.peerColor };
+    return this.send(
+      WsClientEvents.DM_SEND,
+      { toUserId: conversationId, content, ...recipient },
+      id,
+    );
+  });
 
   connect(): void {
     const identity = useAuthStore.getState().identity;
@@ -34,7 +53,7 @@ class DmWebSocketService {
     if (!identity) return;
 
     try {
-      const ts = Date.now();
+      const ts = await signingTime();
       const signed = await window.echoApi?.signAuth('user', ts);
       if (!signed) {
         throw new Error('DM auth imzalama başarısız');
@@ -49,16 +68,21 @@ class DmWebSocketService {
         color: identity.avatarColor,
       });
 
+      if (this.isIntentionallyClosed) return;
       const wsUrl = `${SERVER_WS_URL}/ws/user?${params.toString()}`;
       const socket = new WebSocket(wsUrl);
       this.ws = socket;
 
+      let hasOpened = false;
       socket.onopen = () => {
         if (this.ws !== socket) return;
+        hasOpened = true;
         this.reconnectAttempt = 0;
 
         // Fetch initial thread list via HTTP
         void this.refreshThreads();
+        this.refreshOpenConversations();
+        this.outbox.resume(null);
 
         // 15s ping for hibernation
         this.pingInterval = setInterval(() => {
@@ -83,6 +107,9 @@ class DmWebSocketService {
       socket.onclose = () => {
         if (this.ws !== socket) return;
         this.cleanupSocket();
+        this.outbox.pause(null);
+        // The server refuses the connection when our clock, and so our signature, is wrong.
+        if (!hasOpened) void syncServerClock();
 
         if (!this.isIntentionallyClosed) {
           this.scheduleReconnect();
@@ -105,6 +132,7 @@ class DmWebSocketService {
       case WsServerEvents.DM_NEW: {
         const msg = envelope.d as DmMessage;
         useDmStore.getState().addMessage(msg, myUserId);
+        this.outbox.confirm(envelope.id);
         break;
       }
       case WsServerEvents.HISTORY_DATA: {
@@ -123,6 +151,17 @@ class DmWebSocketService {
       case WsServerEvents.DM_READ: {
         const data = envelope.d as { peerId: string };
         useDmStore.getState().markThreadRead(data.peerId);
+        break;
+      }
+      case WsServerEvents.ERROR: {
+        const { code, message } = envelope.d as { code: string; message: string };
+        console.warn('Direct message error:', code, message);
+        if (!this.outbox.refuse(envelope.id, message)) showToast(message);
+        break;
+      }
+      case WsServerEvents.RATE_LIMITED: {
+        const { retryAfterMs } = envelope.d as { retryAfterMs: number };
+        this.outbox.postpone(envelope.id, retryAfterMs);
         break;
       }
       case WsServerEvents.APP_UPDATE_AVAILABLE: {
@@ -159,15 +198,22 @@ class DmWebSocketService {
   }
 
   sendDm(toUserId: string, content: string): void {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      console.warn('DM WS not connected');
-      return;
-    }
-
-    this.send(WsClientEvents.DM_SEND, {
-      toUserId,
+    this.outbox.send({
+      groupId: null,
+      conversationId: toUserId,
+      threadId: null,
       content,
+      replyTo: null,
+      attachments: [],
     });
+  }
+
+  /** Messages that arrived or were deleted while we were away. */
+  private refreshOpenConversations(): void {
+    const { activePeer, messages } = useDmStore.getState();
+    const shownId = useChatWindowStore.getState().conversationId;
+    const peerIds = new Set([activePeer?.peerId, shownId && messages[shownId] ? shownId : null]);
+    for (const peerId of peerIds) if (peerId) this.fetchHistory(peerId);
   }
 
   fetchHistory(peerId: string, before?: string, limit = 50): void {
@@ -189,9 +235,7 @@ class DmWebSocketService {
 
   /** The connection carries our name, so a new name needs a new one. */
   reconnect(): void {
-    const { ws } = this;
     this.disconnect();
-    ws?.close(1000, 'Reconnecting');
     this.connect();
   }
 
@@ -204,10 +248,10 @@ class DmWebSocketService {
     });
   }
 
-  private send(t: string, d: unknown): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify({ v: 1, t, d }));
-    }
+  private send(t: string, d: unknown, id?: string): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ v: 1, t, id, d }));
+    return true;
   }
 
   private scheduleReconnect(): void {
@@ -236,11 +280,9 @@ class DmWebSocketService {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;
     }
+    const { ws } = this;
     this.cleanupSocket();
-    if (this.ws) {
-      this.ws.close(1000, 'Intentional close');
-      this.ws = null;
-    }
+    ws?.close(1000, 'Intentional close');
   }
 }
 

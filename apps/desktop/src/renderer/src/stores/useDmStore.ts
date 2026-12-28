@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { isMuted } from './useMuteStore';
 import { isConversationVisible } from './useChatWindowStore';
-import type { DmThread, DmMessage } from '@echo/shared';
+import { byTime, mergeHistory, type DmMessage, type DmThread } from '@echo/shared';
 import { without } from '../services/records';
 import { soundService } from '../services/sound';
 
@@ -61,21 +61,17 @@ export const useDmStore = create<DmState>((set) => ({
     set((state) => {
       const isOutgoing = msg.fromUserId === myUserId;
       const peerId = isOutgoing ? msg.toUserId : msg.fromUserId;
-      const peerName = isOutgoing
-        ? state.activePeer?.peerId === peerId
-          ? state.activePeer.peerName
-          : peerId
-        : msg.fromName;
-      const peerColor = isOutgoing
-        ? state.activePeer?.peerId === peerId
-          ? state.activePeer.peerColor
-          : '#6366f1'
-        : msg.fromColor;
+      // Our own message says nothing about the other person, so what we know of them stays.
+      const known =
+        state.threads.find((t) => t.peerId === peerId) ??
+        (state.activePeer?.peerId === peerId ? state.activePeer : null);
+      const peerName = isOutgoing ? (known?.peerName ?? 'Kullanıcı') : msg.fromName;
+      const peerColor = isOutgoing ? (known?.peerColor ?? '#6366f1') : msg.fromColor;
 
       // Update message list
       const existing = state.messages[peerId] ?? [];
-      const alreadyExists = existing.some((m) => m.id === msg.id);
-      const updatedMessages = alreadyExists ? existing : [...existing, msg];
+      if (existing.some((m) => m.id === msg.id)) return state;
+      const updatedMessages = [...existing, msg];
 
       // Update threads list
       const isCurrentlyActive = isConversationVisible(peerId, state.activePeer?.peerId === peerId);
@@ -91,7 +87,7 @@ export const useDmStore = create<DmState>((set) => ({
           peerColor: peerColor || currentThread.peerColor,
           lastMessageAt: msg.createdAt,
           lastMessagePreview: msg.content.slice(0, 80),
-          unreadCount: isCurrentlyActive ? 0 : currentThread.unreadCount + newUnread,
+          unreadCount: isCurrentlyActive || isOutgoing ? 0 : currentThread.unreadCount + newUnread,
         };
         const rest = state.threads.filter((_, i) => i !== existingThreadIdx);
         updatedThreads = [updatedThread, ...rest];
@@ -127,18 +123,17 @@ export const useDmStore = create<DmState>((set) => ({
 
   mergeHistory: (peerId, msgs, hasMore) =>
     set((state) => {
-      const byId = new Map([...(state.messages[peerId] ?? []), ...msgs].map((m) => [m.id, m]));
-      const merged = [...byId.values()].sort((a, b) => a.createdAt - b.createdAt);
-      const reachesOldest = msgs.length === 0 || merged[0]?.id === msgs[0]?.id;
+      const known = state.messages[peerId] ?? [];
+      const { messages: merged, hasOlder } = mergeHistory(known, msgs, hasMore, byTime);
       return {
         messages: { ...state.messages, [peerId]: merged },
         historyVersions: {
           ...state.historyVersions,
           [peerId]: (state.historyVersions[peerId] ?? 0) + 1,
         },
-        ...(reachesOldest
-          ? { hasMoreHistory: { ...state.hasMoreHistory, [peerId]: hasMore } }
-          : {}),
+        ...(hasOlder === undefined
+          ? {}
+          : { hasMoreHistory: { ...state.hasMoreHistory, [peerId]: hasOlder } }),
       };
     }),
 

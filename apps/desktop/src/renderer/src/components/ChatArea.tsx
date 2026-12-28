@@ -3,15 +3,17 @@ import { Hash, Send, CornerUpLeft, X, Image, Paperclip, Users } from 'lucide-rea
 import type { Attachment, GiphyItem, Message } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
+import { showToast } from '../stores/useMenuStore';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
-import { e2eeService } from '../services/e2eeService';
+import { useMessageText } from '../services/messageText';
 import { wsService } from '../services/websocket';
 import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
 import { PanelDockStrip } from './panels/PanelDockStrip';
-import { NewMessagesLine, OlderMessages } from './ConversationParts';
+import { isTooLong, LengthCounter, NewMessagesLine, OlderMessages } from './ConversationParts';
+import { PendingMessages } from './PendingMessages';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
 import { GiphyPicker } from './GiphyPicker';
@@ -20,6 +22,11 @@ import { p2pFileTransferService } from '../services/p2pFileTransfer';
 import { SERVER_HTTP_URL } from '../config';
 
 const NO_MESSAGES: Message[] = [];
+
+const ReplyQuote: React.FC<{ message: Message }> = ({ message }) => {
+  const text = useMessageText(message.channelId, message.content);
+  return <span className="max-w-sm truncate italic text-fg-mute">"{text}"</span>;
+};
 
 interface ChatAreaProps {
   channelId: string | null;
@@ -106,6 +113,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
       setStagedAttachments((prev) => [...prev, attachment]);
     } catch (err) {
       console.error('P2P file register failed:', err);
+      showToast('Dosya okunamadı. En fazla 2 GB olabilir.');
     }
   }, []);
 
@@ -169,10 +177,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     return () => hostDocument.removeEventListener('paste', handlePaste);
   }, [activeChannelId, handleUploadImage, hostWindow]);
 
-  const handleSendMessage = async (e?: React.FormEvent) => {
+  const handleSendMessage = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!activeChannelId) return;
     if (!inputContent.trim() && stagedAttachments.length === 0) return;
+    if (isTooLong(inputContent)) return;
 
     const content = inputContent;
     const replyId = replyingTo?.id;
@@ -182,13 +191,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     setStagedAttachments([]);
     setReplyingTo(null);
 
-    let finalContent = content;
-    // Encrypt normal text messages with E2EE (skip !bot commands so the bot can parse them)
-    if (content.trim() && !content.trim().startsWith('!')) {
-      finalContent = await e2eeService.encryptMessage(activeChannelId, content);
-    }
-
-    wsService.sendMessage(activeChannelId, finalContent, replyId, attachments);
+    wsService.sendMessage(activeChannelId, content, replyId, attachments);
 
     if (identity?.displayName) {
       useChatStore.setState((state) => {
@@ -443,6 +446,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 );
               })
             )}
+            <PendingMessages conversationId={activeChannel.id} />
           </div>
         </div>
 
@@ -530,9 +534,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                   <strong className="text-white">@{replyingTo.authorName}</strong> kullanıcısına
                   yanıt veriliyor:
                 </span>
-                <span className="truncate italic text-fg-mute max-w-sm">
-                  "{replyingTo.content}"
-                </span>
+                <ReplyQuote message={replyingTo} />
               </div>
               <button
                 type="button"
@@ -577,6 +579,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
               ))}
             </div>
           )}
+
+          <LengthCounter text={inputContent} />
 
           {/* Input Row */}
           <form
@@ -664,7 +668,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 type="submit"
                 disabled={
                   (!inputContent.trim() && stagedAttachments.length === 0) ||
-                  connectionStatus !== 'connected'
+                  isTooLong(inputContent)
                 }
                 aria-label="Gönder"
                 className="absolute right-0 top-0 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-white transition-colors hover:bg-accent-hi disabled:bg-transparent disabled:text-fg-faint"

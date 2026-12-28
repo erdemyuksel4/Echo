@@ -28,6 +28,7 @@ import {
   uploadProfile,
   type ReceivedProfile,
 } from './profileTransfer';
+import { serverNow } from './serverClock';
 import { wsService } from './websocket';
 
 const CLEANUP_DELAY_MS = 1000;
@@ -81,7 +82,7 @@ export async function saveOwnProfile(
     about: about.trim(),
     avatar: await describe(files.avatar),
     background: await describe(files.background),
-    updatedAt: Math.max(Date.now(), dateOf(userId) + 1),
+    updatedAt: Math.max(serverNow(), dateOf(userId) + 1),
   };
   const signed = await window.echoApi.signPayload(buildProfilePayload(content));
   if (!signed) throw new Error('Profile could not be signed');
@@ -177,7 +178,7 @@ async function downloadNext(): Promise<void> {
 
 async function accept(userId: string, { profile, files }: ReceivedProfile): Promise<void> {
   if (profile.userId !== userId || profile.updatedAt <= dateOf(userId)) return;
-  if (!isProfileAuthentic(profile, Date.now()) || !mayKeep(userId)) return;
+  if (!isProfileAuthentic(profile, serverNow()) || !mayKeep(userId)) return;
   const blobs: ProfileFiles = { avatar: null, background: null };
   for (const kind of PROFILE_FILE_KINDS) {
     const image = profile[kind];

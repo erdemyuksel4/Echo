@@ -18,7 +18,9 @@ export const Sidebar: React.FC = () => {
   const hostWindow = useHostWindow();
   const isDetached = hostWindow !== window;
   const hotkey = useOverlayStore((s) => s.hotkey);
-  const { groups, activeGroupId } = useChatStore();
+  const { groups, activeGroupId, groupSnapshots, unreadCounts } = useChatStore();
+  const hasUnread = (groupId: string): boolean =>
+    (groupSnapshots[groupId]?.channels ?? []).some((c) => unreadCounts[c.id]);
   const photos = useGroupPhotoStore((s) => s.photos);
   const isInboxShown = !useIsPanelDetached('inbox') && activeGroupId === null;
 
@@ -45,12 +47,15 @@ export const Sidebar: React.FC = () => {
           type="button"
           onClick={() => selectGroup(group.id)}
           onContextMenu={(e) => openMenu(e, group.name, groupItems(group, hostWindow))}
-          className={`h-12 w-12 shrink-0 rounded-[15px] transition-transform hover:scale-105 ${
+          className={`relative h-12 w-12 shrink-0 rounded-[15px] transition-transform hover:scale-105 ${
             activeGroupId === group.id ? 'ring-[3px] ring-white' : ''
           }`}
           title={group.name}
-          aria-label={group.name}
+          aria-label={hasUnread(group.id) ? `${group.name}, okunmamış mesaj var` : group.name}
         >
+          {hasUnread(group.id) && (
+            <span className="absolute -right-0.5 -top-0.5 z-10 h-3.5 w-3.5 rounded-full border-2 border-ink bg-rose-500" />
+          )}
           <Avatar
             id={group.id}
             name={group.name}

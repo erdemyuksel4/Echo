@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { deviceLinkService, type DeviceLinkInitResult } from '../services/deviceLinkService';
+import { serverNow } from '../services/serverClock';
 import type { DeviceLinkSessionState } from '@echo/shared';
 
 const COLOR_PALETTE = [
@@ -52,7 +53,7 @@ export const OnboardingModal: React.FC = () => {
     try {
       const session = await deviceLinkService.initSession();
       setLinkSession(session);
-      setTimeLeft(Math.max(0, Math.floor((session.expiresAt - Date.now()) / 1000)));
+      setTimeLeft(Math.max(0, Math.floor((session.expiresAt - serverNow()) / 1000)));
     } catch (err) {
       setLinkError(err instanceof Error ? err.message : 'Eşleme oturumu başlatılamadı');
     } finally {

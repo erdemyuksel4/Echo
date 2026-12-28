@@ -1,5 +1,3 @@
-import { isMuted } from '../stores/useMuteStore';
-import { isConversationVisible } from '../stores/useChatWindowStore';
 import {
   WsClientEvents,
   WsServerEvents,
@@ -21,6 +19,7 @@ import {
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
+import { showToast } from '../stores/useMenuStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useMusicStore } from '../stores/useMusicStore';
@@ -39,6 +38,9 @@ import { getDeviceId } from './deviceId';
 import { announceProfiles, handleProfileSignal, syncOwnName } from './profiles';
 import { screenShareTransport } from './screenShare/transport';
 import { botManager } from './bots/BotManager';
+import { announceMessage } from './messageAlerts';
+import { Outbox } from './outbox';
+import { signingTime, syncServerClock } from './serverClock';
 
 type ClientVoiceStatePayloadState = Omit<ClientVoiceStatePayload, 'channelId'>;
 
@@ -53,12 +55,55 @@ interface ManagedSocket {
   pendingQueue: WsEnvelope[];
 }
 
+const MAX_RECONNECT_DELAY_MS = 30_000;
+/** A server that refuses who we are will not change its mind within seconds. */
+const MAX_REFUSED_DELAY_MS = 5 * 60_000;
+
+/** Errors about the connection itself; the user can do nothing about them. */
+const SILENT_ERRORS = new Set([
+  'AUTH_FAILED',
+  'INVALID_JSON',
+  'NOT_A_MEMBER',
+  'UNAUTHORIZED',
+  'UNKNOWN_EVENT',
+]);
+
+const NOT_CONNECTED = 'Bağlantı yok, işlem yapılamadı.';
+
 const toChannelName = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, '-');
 
 class EchoWebSocketService {
   private activeGroupId: string | null = null;
   private sockets: Map<string, ManagedSocket> = new Map();
   private lastTypingSentTime = 0;
+
+  readonly outbox = new Outbox(
+    (message) =>
+      message.groupId !== null &&
+      this.isConnected(message.groupId) &&
+      this.sendToGroup(
+        message.groupId,
+        WsClientEvents.MSG_SEND,
+        {
+          channelId: message.conversationId,
+          content: message.content,
+          replyTo: message.replyTo,
+          attachments: message.attachments,
+          threadId: message.threadId,
+        },
+        message.id,
+      ),
+  );
+
+  /** Stays connected to every group, so that messages in groups nobody looks at arrive as well. */
+  keepConnected(groupIds: string[]): void {
+    for (const groupId of groupIds) {
+      if (!this.sockets.has(groupId)) this.initSocket(groupId);
+    }
+    for (const groupId of [...this.sockets.keys()]) {
+      if (!groupIds.includes(groupId)) this.closeSocket(groupId);
+    }
+  }
 
   connect(groupId: string): void {
     this.activeGroupId = groupId;
@@ -134,11 +179,10 @@ class EchoWebSocketService {
 
     socket.onopen = async () => {
       if (managed.ws !== socket) return;
-      managed.reconnectAttempt = 0;
 
       // Perform auth signature immediately
       try {
-        const timestamp = Date.now();
+        const timestamp = await signingTime();
         const signed = await window.echoApi?.signAuth(groupId, timestamp);
         if (!signed) {
           throw new Error('İmzalama başarısız');
@@ -186,18 +230,22 @@ class EchoWebSocketService {
       if (managed.ws !== socket) return;
       this.cleanupSocketTimers(managed);
       managed.isAuthenticated = false;
+      this.outbox.pause(groupId);
 
       if (groupId === this.activeGroupId) {
         useChatStore.getState().setConnectionStatus('disconnected');
       }
 
-      const isForbidden = event.code === 4003;
-      const isAuthExhausted = event.code === 4001 && managed.reconnectAttempt >= 3;
-
-      if (!managed.isIntentionallyClosed && !isForbidden && !isAuthExhausted) {
-        this.scheduleReconnect(groupId);
-      } else {
+      if (managed.isIntentionallyClosed) {
         this.sockets.delete(groupId);
+      } else if (event.code === 4003) {
+        // The group itself says that it is gone or that we are not a member.
+        this.forgetGroup(groupId, 'silinmiş ya da artık üyesi değilsin');
+      } else {
+        const isRefused = event.code === 4001;
+        // Mostly a wrong clock: the signature carries the time.
+        if (isRefused) void syncServerClock();
+        this.scheduleReconnect(groupId, isRefused ? MAX_REFUSED_DELAY_MS : MAX_RECONNECT_DELAY_MS);
       }
     };
 
@@ -206,6 +254,15 @@ class EchoWebSocketService {
     };
 
     return managed;
+  }
+
+  private forgetGroup(groupId: string, reason?: string): void {
+    const group = useChatStore.getState().groups.find((g) => g.id === groupId);
+    if (useVoiceStore.getState().currentGroupId === groupId) webrtcService.leave();
+    this.closeSocket(groupId);
+    if (!group) return;
+    useChatStore.getState().removeGroup(groupId);
+    if (reason) showToast(`${group.name}: ${reason}.`);
   }
 
   /** The voice channel of this group we are really in, with a microphone and connections. */
@@ -225,6 +282,7 @@ class EchoWebSocketService {
         const joinIsQueued = managed?.pendingQueue.some((e) => e.t === WsClientEvents.VOICE_JOIN);
         if (managed) {
           managed.isAuthenticated = true;
+          managed.reconnectAttempt = 0;
           if (managed.pendingQueue.length > 0) {
             for (const env of managed.pendingQueue) {
               if (managed.ws.readyState === WebSocket.OPEN) {
@@ -256,8 +314,19 @@ class EchoWebSocketService {
             speaking: voiceState.isSpeaking,
             camera: voiceState.isCameraActive,
           });
+          // The server forgot our stream together with the old connection.
+          const { isSharing, shareSettings } = useScreenShareStore.getState();
+          if (isSharing && shareSettings) {
+            this.sendShareStart(
+              voiceState.currentChannelId,
+              shareSettings.quality,
+              shareSettings.mode,
+              shareSettings.hasAudio,
+            );
+          }
         }
         this.syncVoiceParticipants(groupId);
+        this.outbox.resume(groupId);
         break;
       }
 
@@ -280,19 +349,21 @@ class EchoWebSocketService {
           if (activeChanId) {
             this.fetchHistory(activeChanId);
           }
+          const { activeThreadMessage } = useChatStore.getState();
+          if (activeThreadMessage) {
+            this.fetchThread(activeThreadMessage.channelId, activeThreadMessage.id);
+          }
         }
         break;
       }
 
       case WsServerEvents.MSG_NEW: {
         const message = envelope.d as Message;
-        if (isActive) {
-          chatStore.addMessage(message.channelId, message);
-        }
+        chatStore.addMessage(message.channelId, message);
 
-        // Only the sender's client runs a command, otherwise every member would run it once more
-        const isOwnMessage = message.authorId === useAuthStore.getState().identity?.userId;
-        if (isOwnMessage && message.content?.trim().startsWith('!')) {
+        // Only the device that sent a command runs it, otherwise it would run several times
+        const isWrittenHere = this.outbox.confirm(envelope.id);
+        if (isWrittenHere && message.content.trim().startsWith('!')) {
           void botManager.handleMessage(message.content, {
             groupId,
             channelId: message.channelId,
@@ -300,112 +371,75 @@ class EchoWebSocketService {
             senderDisplayName: message.authorName,
           });
         }
-
-        const currentUserId = useAuthStore.getState().identity?.userId;
-        const currentUserName = useAuthStore.getState().identity?.displayName;
-
-        // Sound and notification if sent by another user
-        if (currentUserId && message.authorId !== currentUserId) {
-          const channel = chatStore.channels.find((c) => c.id === message.channelId);
-          const chanName = channel ? `#${channel.name}` : 'Sohbet';
-          const isMentioned =
-            currentUserName &&
-            (message.content.includes(`@${currentUserName}`) ||
-              message.content.includes('@everyone'));
-          const isVisible =
-            isActive &&
-            isConversationVisible(
-              message.channelId,
-              chatStore.activeChannelId === message.channelId,
-            );
-
-          // Being mentioned still gets through, as everywhere else.
-          if (isMentioned || !isMuted(message.channelId, groupId)) {
-            soundService.playNotification();
-            if (!isVisible || isMentioned) {
-              void window.echoApi?.showNotification({
-                title: `${message.authorName} (${chanName})`,
-                body: message.content.slice(0, 120),
-              });
-            }
-          }
-
-          const updatedUnreads = useChatStore.getState().unreadCounts;
-          const totalUnread = Object.values(updatedUnreads).reduce((a, b) => a + b, 0);
-          void window.echoApi?.setBadgeCount(totalUnread);
+        if (message.authorId !== useAuthStore.getState().identity?.userId) {
+          void announceMessage(groupId, message);
         }
+        break;
+      }
+
+      case WsServerEvents.INVITE_CREATED: {
+        const { inviteCode } = envelope.d as { inviteCode: string };
+        chatStore.setInviteCode(groupId, inviteCode);
         break;
       }
 
       case WsServerEvents.MSG_UPDATED: {
-        if (isActive) {
-          const data = envelope.d as {
-            channelId: string;
-            messageId: string;
-            content?: string;
-            editedAt?: number | null;
-            threadCount?: number;
-            threadLastReplyAt?: number | null;
-          };
-          chatStore.updateMessage(
-            data.channelId,
-            data.messageId,
-            data.content,
-            data.editedAt,
-            data.threadCount,
-            data.threadLastReplyAt,
-          );
-        }
+        const data = envelope.d as {
+          channelId: string;
+          messageId: string;
+          content?: string;
+          editedAt?: number | null;
+          threadCount?: number;
+          threadLastReplyAt?: number | null;
+        };
+        chatStore.updateMessage(
+          data.channelId,
+          data.messageId,
+          data.content,
+          data.editedAt,
+          data.threadCount,
+          data.threadLastReplyAt,
+        );
         break;
       }
 
       case WsServerEvents.MSG_DELETED: {
-        if (isActive) {
-          const data = envelope.d as { channelId: string; messageId: string };
-          chatStore.deleteMessage(data.channelId, data.messageId);
-        }
+        const data = envelope.d as { channelId: string; messageId: string };
+        chatStore.deleteMessage(data.channelId, data.messageId);
         break;
       }
 
       case WsServerEvents.REACT_UPDATED: {
-        if (isActive) {
-          const data = envelope.d as {
-            channelId: string;
-            messageId: string;
-            emoji: string;
-            reactions: Record<string, string[]>;
-          };
-          chatStore.updateReactions(data.channelId, data.messageId, data.reactions);
-        }
+        const data = envelope.d as {
+          channelId: string;
+          messageId: string;
+          emoji: string;
+          reactions: Record<string, string[]>;
+        };
+        chatStore.updateReactions(data.channelId, data.messageId, data.reactions);
         break;
       }
 
       case WsServerEvents.HISTORY_DATA: {
-        if (isActive) {
-          const data = envelope.d as { channelId: string; messages: Message[]; hasMore?: boolean };
-          chatStore.setHistory(data.channelId, data.messages, data.hasMore ?? false);
-        }
+        const data = envelope.d as { channelId: string; messages: Message[]; hasMore?: boolean };
+        chatStore.setHistory(data.channelId, data.messages, data.hasMore ?? false);
         break;
       }
 
       case WsServerEvents.THREAD_DATA: {
-        if (isActive) {
-          const data = envelope.d as {
-            channelId: string;
-            threadId: string;
-            messages: Message[];
-            hasMore: boolean;
-          };
-          chatStore.setThreadHistory(data.threadId, data.messages);
-        }
+        const data = envelope.d as {
+          channelId: string;
+          threadId: string;
+          messages: Message[];
+          hasMore: boolean;
+        };
+        chatStore.setThreadHistory(data.threadId, data.messages);
         break;
       }
 
       case WsServerEvents.TYPING_USER: {
-        if (isActive) {
-          const data = envelope.d as { channelId: string; displayName: string };
-          chatStore.setTypingUser(data.channelId, data.displayName);
-        }
+        const data = envelope.d as { channelId: string; displayName: string };
+        chatStore.setTypingUser(data.channelId, data.displayName);
         break;
       }
 
@@ -431,6 +465,10 @@ class EchoWebSocketService {
       case WsServerEvents.CHANNEL_DELETED: {
         const data = envelope.d as { channelId: string };
         chatStore.removeChannel(groupId, data.channelId);
+        if (useVoiceStore.getState().currentChannelId === data.channelId) {
+          webrtcService.leave();
+          showToast('Bulunduğun ses kanalı silindi.');
+        }
         break;
       }
 
@@ -454,12 +492,10 @@ class EchoWebSocketService {
       }
 
       case WsServerEvents.GROUP_DELETED: {
-        const data = envelope.d as { groupId: string };
-        chatStore.removeGroup(data.groupId);
-        if (useVoiceStore.getState().currentGroupId === data.groupId) {
-          webrtcService.leave();
-        }
-        this.closeSocket(data.groupId);
+        const { reason } = envelope.d as { reason?: 'left' | 'removed' };
+        if (reason === 'left') this.forgetGroup(groupId);
+        else
+          this.forgetGroup(groupId, reason === 'removed' ? 'gruptan çıkarıldın' : 'grup silindi');
         break;
       }
 
@@ -604,7 +640,7 @@ class EchoWebSocketService {
           signal: unknown;
         };
         if (handleProfileSignal(groupId, data.fromUserId, data.signal)) break;
-        void p2pFileTransferService.handleSignal(data.fromUserId, data.signal);
+        void p2pFileTransferService.handleSignal(groupId, data.fromUserId, data.signal);
         break;
       }
 
@@ -630,7 +666,7 @@ class EchoWebSocketService {
 
       case WsServerEvents.SHARE_ACTIVE_LIST: {
         const data = envelope.d as { channelId: string; shares: ScreenShareState[] };
-        useScreenShareStore.getState().setActiveShares(data.shares);
+        useScreenShareStore.getState().setChannelShares(data.channelId, data.shares);
         break;
       }
 
@@ -662,14 +698,32 @@ class EchoWebSocketService {
 
       case WsServerEvents.ERROR: {
         const data = envelope.d as { code: string; message: string };
-        console.error(`Server error (${groupId}):`, data.code, data.message);
+        this.handleError(groupId, data.code, data.message, envelope.id);
+        break;
+      }
+
+      case WsServerEvents.RATE_LIMITED: {
+        const { retryAfterMs } = envelope.d as { retryAfterMs: number };
+        if (!this.outbox.postpone(envelope.id, retryAfterMs)) {
+          showToast('Çok hızlı gidiyorsun, birkaç saniye bekle.');
+        }
         break;
       }
     }
   }
 
+  private handleError(groupId: string, code: string, message: string, id?: string): void {
+    console.warn(`Server error (${groupId}):`, code, message);
+    if (this.outbox.refuse(id, message) || SILENT_ERRORS.has(code)) return;
+    const isJoinRefused = code === 'VOICE_CHANNEL_FULL' || code === 'CHANNEL_NOT_FOUND';
+    if (isJoinRefused && useVoiceStore.getState().currentGroupId === groupId) {
+      webrtcService.joinRefused();
+    }
+    showToast(message);
+  }
+
   sendMusicAction(action: MusicAction): void {
-    this.send(WsClientEvents.MUSIC_ACTION, action);
+    this.act(action.channelId, WsClientEvents.MUSIC_ACTION, action);
   }
 
   sendMessage(
@@ -680,19 +734,21 @@ class EchoWebSocketService {
     threadId?: string,
   ): void {
     const trimmed = content.trim();
-    if (!trimmed && (!attachments || attachments.length === 0)) return;
-    this.send(WsClientEvents.MSG_SEND, {
-      channelId,
+    const groupId = this.groupOf(channelId);
+    if (!groupId || (!trimmed && !attachments?.length)) return;
+    this.outbox.send({
+      groupId,
+      conversationId: channelId,
+      threadId: threadId ?? null,
       content: trimmed,
       replyTo: replyTo ?? null,
       attachments: attachments ?? [],
-      threadId: threadId ?? null,
     });
   }
 
   editMessage(channelId: string, messageId: string, content: string): void {
     if (!content.trim()) return;
-    this.send(WsClientEvents.MSG_EDIT, {
+    this.act(channelId, WsClientEvents.MSG_EDIT, {
       channelId,
       messageId,
       content: content.trim(),
@@ -700,14 +756,14 @@ class EchoWebSocketService {
   }
 
   deleteMessage(channelId: string, messageId: string): void {
-    this.send(WsClientEvents.MSG_DELETE, {
+    this.act(channelId, WsClientEvents.MSG_DELETE, {
       channelId,
       messageId,
     });
   }
 
   addReaction(channelId: string, messageId: string, emoji: string): void {
-    this.send(WsClientEvents.REACT_ADD, {
+    this.act(channelId, WsClientEvents.REACT_ADD, {
       channelId,
       messageId,
       emoji,
@@ -715,7 +771,7 @@ class EchoWebSocketService {
   }
 
   removeReaction(channelId: string, messageId: string, emoji: string): void {
-    this.send(WsClientEvents.REACT_REMOVE, {
+    this.act(channelId, WsClientEvents.REACT_REMOVE, {
       channelId,
       messageId,
       emoji,
@@ -726,11 +782,11 @@ class EchoWebSocketService {
     const now = Date.now();
     if (now - this.lastTypingSentTime < 3000) return; // En fazla 3 saniyede bir
     this.lastTypingSentTime = now;
-    this.send(WsClientEvents.TYPING, { channelId });
+    this.sendToChannel(channelId, WsClientEvents.TYPING, { channelId });
   }
 
   fetchHistory(channelId: string, before?: string): void {
-    this.send(WsClientEvents.HISTORY_FETCH, {
+    this.sendToChannel(channelId, WsClientEvents.HISTORY_FETCH, {
       channelId,
       before,
       limit: before ? 50 : 100,
@@ -738,7 +794,7 @@ class EchoWebSocketService {
   }
 
   fetchThread(channelId: string, threadId: string, before?: string): void {
-    this.send(WsClientEvents.THREAD_FETCH, {
+    this.sendToChannel(channelId, WsClientEvents.THREAD_FETCH, {
       channelId,
       threadId,
       before,
@@ -747,18 +803,19 @@ class EchoWebSocketService {
   }
 
   createChannel(name: string, type: 'text' | 'voice'): void {
-    this.send(WsClientEvents.CHANNEL_CREATE, {
-      name: toChannelName(name),
-      type,
-    });
+    const groupId = this.activeGroupId;
+    const channel = { name: toChannelName(name), type };
+    if (!groupId || !this.sendToGroup(groupId, WsClientEvents.CHANNEL_CREATE, channel)) {
+      showToast(NOT_CONNECTED);
+    }
   }
 
   renameChannel(channelId: string, name: string): void {
-    this.send(WsClientEvents.CHANNEL_RENAME, { channelId, name: toChannelName(name) });
+    this.act(channelId, WsClientEvents.CHANNEL_RENAME, { channelId, name: toChannelName(name) });
   }
 
   deleteChannel(channelId: string): void {
-    this.send(WsClientEvents.CHANNEL_DELETE, { channelId });
+    this.act(channelId, WsClientEvents.CHANNEL_DELETE, { channelId });
   }
 
   sendGroupPhoto(groupId: string, photo: GroupPhoto, targetUserId?: string): void {
@@ -784,12 +841,6 @@ class EchoWebSocketService {
     const gId = targetGroupId ?? useVoiceStore.getState().currentGroupId ?? this.activeGroupId;
     if (gId) {
       this.sendToGroup(gId, WsClientEvents.VOICE_LEAVE, { channelId, customSound });
-      // If user is currently browsing another group or DM, close this background voice socket
-      if (gId !== this.activeGroupId) {
-        setTimeout(() => {
-          this.closeSocket(gId);
-        }, 300);
-      }
     }
   }
 
@@ -871,48 +922,49 @@ class EchoWebSocketService {
     });
   }
 
-  private send(type: string, data: unknown): void {
-    if (this.activeGroupId) {
-      this.sendToGroup(this.activeGroupId, type, data);
-    }
+  /** The group a channel belongs to; a detached window may show another one than the open group. */
+  groupOf(channelId: string): string | null {
+    const { groupSnapshots } = useChatStore.getState();
+    const owner = Object.values(groupSnapshots).find(({ channels }) =>
+      channels.some((c) => c.id === channelId),
+    );
+    return owner?.group.id ?? this.activeGroupId;
   }
 
-  private sendToGroup(groupId: string, type: string, data: unknown): void {
+  private sendToChannel(channelId: string, type: string, data: unknown): boolean {
+    const groupId = this.groupOf(channelId);
+    return groupId !== null && this.sendToGroup(groupId, type, data);
+  }
+
+  /** Something the user just did, so they should know when it could not be done. */
+  private act(channelId: string, type: string, data: unknown): void {
+    if (!this.sendToChannel(channelId, type, data)) showToast(NOT_CONNECTED);
+  }
+
+  /** Returns false when the event was dropped because there is no connection. */
+  private sendToGroup(groupId: string, type: string, data: unknown, id?: string): boolean {
     const managed = this.sockets.get(groupId);
-    if (!managed) return;
+    if (!managed) return false;
+    const envelope: WsEnvelope = { v: 1, t: type, id, d: data };
+    const { readyState } = managed.ws;
 
-    const payload: WsEnvelope = {
-      v: 1,
-      t: type,
-      d: data,
-    };
-
-    if (type === WsClientEvents.AUTH) {
-      if (managed.ws.readyState === WebSocket.OPEN) {
-        managed.ws.send(JSON.stringify(payload));
-      }
-      return;
+    if (readyState === WebSocket.OPEN && managed.isAuthenticated) {
+      managed.ws.send(JSON.stringify(envelope));
+      return true;
     }
-
-    if (managed.ws.readyState === WebSocket.OPEN && managed.isAuthenticated) {
-      managed.ws.send(JSON.stringify(payload));
-    } else if (
-      managed.ws.readyState === WebSocket.CONNECTING ||
-      (managed.ws.readyState === WebSocket.OPEN && !managed.isAuthenticated)
-    ) {
-      if (managed.pendingQueue.length < 50) {
-        managed.pendingQueue.push(payload);
-      }
-    }
+    const isConnecting = readyState === WebSocket.CONNECTING || readyState === WebSocket.OPEN;
+    if (!isConnecting || managed.pendingQueue.length >= 50) return false;
+    managed.pendingQueue.push(envelope);
+    return true;
   }
 
-  private scheduleReconnect(groupId: string): void {
+  private scheduleReconnect(groupId: string, maxDelayMs: number): void {
     const managed = this.sockets.get(groupId);
     if (!managed) return;
 
     managed.reconnectAttempt++;
-    // Exponential backoff: 1s, 2s, 4s, 8s, 16s, capped at 30s
-    const delay = Math.min(1000 * Math.pow(2, managed.reconnectAttempt - 1), 30_000);
+    // Exponential backoff: 1s, 2s, 4s, 8s, ...
+    const delay = Math.min(1000 * 2 ** (managed.reconnectAttempt - 1), maxDelayMs);
     managed.reconnectTimeout = setTimeout(() => {
       this.initSocket(groupId);
     }, delay);

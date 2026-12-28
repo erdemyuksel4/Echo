@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { RefObject } from 'react';
 import { firstUnreadId, recentMessages, type TimelineMessage } from '@echo/shared';
 import { getLastSeen, markSeen } from '../services/lastSeen';
+import { serverNow } from '../services/serverClock';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { useHostWindow } from './useHostWindow';
 
@@ -70,7 +71,7 @@ export function useConversationTimeline<T extends TimelineMessage>({
       isLineSet: false,
       // Messages kept arriving for the open conversation, so there is no answer to wait for
       startVersion: isSameConversation && historyVersion > 0 ? -1 : historyVersion,
-      openedAt: Date.now(),
+      openedAt: serverNow(),
       showsOlder: false,
     });
   }
