@@ -178,7 +178,7 @@ class EchoWebSocketService {
     this.sockets.set(groupId, managed);
 
     socket.onopen = async () => {
-      if (managed.ws !== socket) return;
+      if (this.sockets.get(groupId) !== managed) return;
 
       // Perform auth signature immediately
       try {
@@ -215,7 +215,7 @@ class EchoWebSocketService {
     };
 
     socket.onmessage = (event) => {
-      if (managed.ws !== socket) return;
+      if (this.sockets.get(groupId) !== managed) return;
       if (event.data === 'pong') return; // Pong reply from DO hibernation auto-response
 
       try {
@@ -226,8 +226,9 @@ class EchoWebSocketService {
       }
     };
 
+    // A connection that was replaced still reports its end, which says nothing about the new one.
     socket.onclose = (event) => {
-      if (managed.ws !== socket) return;
+      if (this.sockets.get(groupId) !== managed) return;
       this.cleanupSocketTimers(managed);
       managed.isAuthenticated = false;
       this.outbox.pause(groupId);
