@@ -20,7 +20,7 @@
     "mobile:analyze": "node scripts/run-mobile.mjs analyze",
     "mobile:test": "node scripts/run-mobile.mjs test",
     "typecheck": "pnpm -r run typecheck",
-    "test": "pnpm -r run test",
+    "test": "pnpm -r run test && node --test scripts/release-checks.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,md}\""

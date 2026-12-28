@@ -9,6 +9,8 @@ out-e2e/
 build/
 
 # .NET build outputs
+/apps/updater/bin/
+/apps/updater/obj/
 /apps/keys/bin/
 /apps/keys/obj/
 .cache/

@@ -21,6 +21,7 @@ import {
   ServerAppUpdateAvailablePayloadSchema,
   type HealthResponse,
 } from '@echo/shared';
+import { version } from '../package.json';
 import { GroupDO } from './durable/GroupDO';
 import { UserDO } from './durable/UserDO';
 import { clientAddress, readJson, searchLimiter } from './lib/requests';
@@ -241,7 +242,7 @@ app.get('/api/health', (c) => {
   const healthData: HealthResponse = {
     status: 'ok',
     app: APP_NAME,
-    version: '0.1.0',
+    version,
     protocolVersion: PROTOCOL_VERSION,
     timestamp: Date.now(),
   };

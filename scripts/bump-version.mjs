@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, existsSync, copyFileSync, readdirSync } fr
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
+import { findReleaseProblem, readRepository, runQualityChecks } from './release-checks.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -54,6 +55,19 @@ console.log(`🚀 Echo Otomatik Sürüm Yayınlayıcı`);
 console.log(`📌 Mevcut Sürüm: v${currentVersion}`);
 console.log(`✨ Yeni Sürüm:   ${nextTag}`);
 console.log('======================================================\n');
+
+// Nothing is changed before these pass
+const problem = findReleaseProblem(readRepository(rootDir));
+if (problem) {
+  console.error(`❌ Yayın durduruldu. ${problem}`);
+  process.exit(1);
+}
+try {
+  runQualityChecks(rootDir);
+} catch {
+  console.error('\n❌ Yayın durduruldu: kontroller geçmedi.');
+  process.exit(1);
+}
 
 // 1. Update package.json files
 for (const p of packagePaths) {
@@ -135,10 +149,10 @@ function runCmd(cmd, env = {}) {
 }
 
 try {
-  runCmd('git add .');
+  runCmd(`git add ${packagePaths.map((p) => `"${p}"`).join(' ')}`);
   runCmd(`git commit -m "chore: release ${nextTag}"`);
   runCmd(`git tag ${nextTag}`);
-  runCmd(`git push origin main --tags`);
+  runCmd(`git push origin main ${nextTag}`);
 } catch (err) {
   console.error('\n❌ Git işlemi hatası:', err.message);
   process.exit(1);
