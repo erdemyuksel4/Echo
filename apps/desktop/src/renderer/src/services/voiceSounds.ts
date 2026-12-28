@@ -12,13 +12,7 @@ const STORAGE_KEYS: Record<VoiceSoundKind, string> = {
   join: 'echo_voice_sound_join',
   leave: 'echo_voice_sound_leave',
 };
-const LEVEL_KEYS: Record<VoiceSoundKind, string> = {
-  join: 'echo_voice_sound_join_level',
-  leave: 'echo_voice_sound_leave_level',
-};
 
-/** 1 is as loud as somebody talking. The person who picks a sound decides for everybody. */
-export const VOICE_SOUND_MAX_LEVEL = 1.5;
 /** Average level of speech as it arrives from a microphone. */
 const SPEECH_RMS = 0.1;
 const LOUDNESS_WINDOW_SECONDS = 0.2;
@@ -36,28 +30,12 @@ function loudness(samples: Float32Array): number {
   return Math.sqrt(max / Math.max(1, size));
 }
 
-export function atVoiceLevel(
-  samples: Float32Array<ArrayBuffer>,
-  level: number,
-): Float32Array<ArrayBuffer> {
+/** As loud as somebody talking; how loud it is heard is up to every listener. */
+export function atVoiceLevel(samples: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
   const peak = samples.reduce((max, s) => Math.max(max, Math.abs(s)), 0);
   if (peak === 0) return samples;
-  const gain = Math.min((SPEECH_RMS * level) / loudness(samples), PEAK / peak);
+  const gain = Math.min(SPEECH_RMS / loudness(samples), PEAK / peak);
   return samples.map((s) => s * gain);
-}
-
-export function getVoiceSoundLevel(kind: VoiceSoundKind): number {
-  try {
-    const level = Number(localStorage.getItem(LEVEL_KEYS[kind]) ?? 1);
-    return level >= 0 && level <= VOICE_SOUND_MAX_LEVEL ? level : 1;
-  } catch {
-    return 1;
-  }
-}
-
-export function setVoiceSoundLevel(kind: VoiceSoundKind, level: number): void {
-  localStorage.setItem(LEVEL_KEYS[kind], String(level));
-  cache.delete(kind);
 }
 
 const cache = new Map<VoiceSoundKind, Float32Array<ArrayBuffer> | null>();
@@ -72,7 +50,7 @@ function decode(stored: string): Float32Array<ArrayBuffer> {
   return Float32Array.from(new Int16Array(bytes.buffer), (s) => s / 32767);
 }
 
-/** The chosen sound at the chosen level, as everybody hears it. */
+/** The chosen sound, as it is sent. */
 export function getVoiceSound(kind: VoiceSoundKind): Float32Array<ArrayBuffer> | null {
   const cached = cache.get(kind);
   if (cached !== undefined) return cached;
@@ -81,7 +59,7 @@ export function getVoiceSound(kind: VoiceSoundKind): Float32Array<ArrayBuffer> |
     const stored = localStorage.getItem(STORAGE_KEYS[kind]);
     if (stored) {
       const all = decode(stored).slice(0, SAMPLE_RATE * VOICE_SOUND_MAX_SECONDS);
-      samples = atVoiceLevel(all, getVoiceSoundLevel(kind));
+      samples = atVoiceLevel(all);
     }
   } catch (err) {
     console.warn('Voice sound could not be read:', err);

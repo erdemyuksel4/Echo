@@ -7,6 +7,12 @@ export class Inbox<Event> {
 
   constructor(private readonly handle: (event: Event) => void) {}
 
+  /** Runs once everything that has arrived so far is handled. */
+  afterwards(run: () => void): void {
+    if (this.last) void this.last.then(run);
+    else run();
+  }
+
   /** `prepare` is for events that need time; it may answer null to drop its event. */
   push(event: Event, prepare: (() => Promise<Event | null>) | null): void {
     if (!this.last && !prepare) {

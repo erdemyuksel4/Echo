@@ -7,10 +7,8 @@ import { webrtcService } from './webrtc';
 /** Effects stay on this computer. The others hear them over our own voice connection. */
 
 export const EFFECT_MAX_SECONDS = 30;
-export const EFFECT_MAX_LEVEL = 1.5;
 const MAX_FILE_BYTES = 30 * 1024 * 1024;
 const NAME_MAX_LENGTH = 40;
-const LEVEL_KEY = 'echo_effect_level';
 
 interface StoredEffect extends SoundEffect {
   samples: Float32Array<ArrayBuffer>;
@@ -68,15 +66,6 @@ export async function deleteEffect(id: string): Promise<void> {
   await loadEffects();
 }
 
-/** How loud the others hear the effects; 1 is as loud as somebody talking. */
-export function getEffectLevel(): number {
-  const level = Number(localStorage.getItem(LEVEL_KEY) ?? 1);
-  return level >= 0 && level <= EFFECT_MAX_LEVEL ? level : 1;
-}
-
-export const setEffectLevel = (level: number): void =>
-  localStorage.setItem(LEVEL_KEY, String(level));
-
 let plays = 0;
 
 export function stopEffect(): void {
@@ -91,7 +80,7 @@ export async function playEffect(id: string): Promise<void> {
   const play = ++plays;
   const effect = await read(id);
   if (!effect || play !== plays) return;
-  const samples = atVoiceLevel(effect.samples, getEffectLevel());
+  const samples = atVoiceLevel(effect.samples);
   useSoundEffectStore.setState({ playingId: id });
   const sent = webrtcService.playEffect(samples);
   soundService.playVoiceSound(samples, 'effects');

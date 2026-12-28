@@ -98,6 +98,19 @@ export class KeyStore {
     );
   }
 
+  /**
+   * Somebody who has just joined should be able to write although nobody with the key is online.
+   * Returns whether a new key may be made now.
+   */
+  replaceFor(userId: string): boolean {
+    const [newest] = [
+      ...this.sql.exec(`SELECT key_id FROM group_keys ORDER BY epoch DESC LIMIT 1`),
+    ];
+    if (!newest || this.hasPacket(String(newest.key_id), userId)) return false;
+    this.sql.exec(`UPDATE group_keys SET is_stale = 1 WHERE key_id = ?`, String(newest.key_id));
+    return true;
+  }
+
   /** Removes keys that were replaced before this time: their last messages are gone as well. */
   removeUnused(before: number): void {
     this.sql.exec(

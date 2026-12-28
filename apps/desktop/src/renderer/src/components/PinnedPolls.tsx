@@ -3,6 +3,8 @@ import { BarChart3, ChevronDown, CornerDownRight } from 'lucide-react';
 import { votersOf, type RunningPoll } from '@echo/shared';
 import { usePollClock } from '../hooks/usePollClock';
 import { formatTimeLeft } from '../services/pollTime';
+import { useCan } from '../services/permissions';
+import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useRunningPollStore } from '../stores/useRunningPollStore';
 import { PollCard } from './PollCard';
@@ -12,6 +14,10 @@ const PinnedPoll: React.FC<{ pinned: RunningPoll; onShow: (messageId: string) =>
   onShow,
 }) => {
   const userId = useAuthStore((s) => s.identity?.userId ?? '');
+  const canModerate = useCan(
+    useChatStore((s) => s.activeGroupId),
+    'manageMessages',
+  );
   const [isOpen, setIsOpen] = useState(false);
   const now = usePollClock(poll.endsAt);
   if (now >= poll.endsAt) return null;
@@ -53,7 +59,7 @@ const PinnedPoll: React.FC<{ pinned: RunningPoll; onShow: (messageId: string) =>
             poll={poll}
             channelId={channelId}
             messageId={messageId}
-            isAuthor={authorId === userId}
+            canEnd={authorId === userId || canModerate}
           />
         </div>
       )}

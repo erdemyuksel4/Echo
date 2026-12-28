@@ -3,6 +3,7 @@ import { Crown, Shield, MessageSquare } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import type { PresenceMode } from '@echo/shared';
 import { PRESENCE_LOOKS, usePresenceStore } from '../stores/usePresenceStore';
+import { useMemberRoles } from '../stores/useRoleStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { openDirectMessages, openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
@@ -10,6 +11,22 @@ import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
 import { EmptyPanel } from './panels/EmptyPanel';
 import { PanelDockStrip } from './panels/PanelDockStrip';
+
+const RoleMarks: React.FC<{ roleIds?: string[] }> = ({ roleIds }) => {
+  const roles = useMemberRoles(
+    useChatStore((s) => s.activeGroupId),
+    roleIds,
+  );
+  return roles.map(({ id, name, color }) => (
+    <span
+      key={id}
+      title={name}
+      aria-label={name}
+      className="h-2.5 w-2.5 shrink-0 rounded-full"
+      style={{ backgroundColor: color }}
+    />
+  ));
+};
 
 export const MemberList: React.FC = () => {
   const { members, activeGroupId } = useChatStore();
@@ -60,6 +77,7 @@ export const MemberList: React.FC = () => {
             {(shown === 'idle' || shown === 'busy') && (
               <span className={`shrink-0 text-[11px] ${look.text}`}>{look.label}</span>
             )}
+            <RoleMarks roleIds={member.roleIds} />
             {member.role === 'owner' && (
               <span title="Sunucu Sahibi">
                 <Crown className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />
@@ -100,7 +118,7 @@ export const MemberList: React.FC = () => {
         <h2 className="panel-title">Üyeler</h2>
         <span className="text-xs text-fg-mute">{members.length}</span>
       </div>
-      <div className="min-h-0 flex-auto overflow-y-auto p-3">
+      <div className="min-h-0 flex-auto overflow-y-auto bg-panel p-3">
         {onlineMembers.length > 0 && (
           <div className="mb-4 last:mb-0">
             <div className="section-label mb-1 px-2">Çevrimiçi — {onlineMembers.length}</div>

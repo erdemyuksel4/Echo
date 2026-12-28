@@ -1,3 +1,4 @@
+import { compareVersions } from '@echo/shared';
 import releaseNotes from '../releaseNotes.json';
 
 export interface ReleaseNotes {
@@ -7,13 +8,6 @@ export interface ReleaseNotes {
 
 const SEEN_KEY = 'echo_seen_version';
 const MAX_VERSIONS = 5;
-
-/** Negative when `a` is the older version. */
-function compareVersions(a: string, b: string): number {
-  const [left, right] = [a, b].map((v) => v.split('.').map(Number)) as [number[], number[]];
-  const index = left.findIndex((part, i) => part !== right[i]);
-  return index === -1 ? 0 : left[index]! - (right[index] ?? 0);
-}
 
 /** What came after the version this device last showed, newest first. */
 export function notesSince(

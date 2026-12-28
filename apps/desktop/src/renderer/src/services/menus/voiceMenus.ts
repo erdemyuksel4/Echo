@@ -21,6 +21,7 @@ import type { Channel, GroupMeta, MusicAction } from '@echo/shared';
 import type { MenuItems } from '../../components/ui/ContextMenu';
 import { openDialog } from '../../stores/useDialogStore';
 import { useMusicStore } from '../../stores/useMusicStore';
+import { getPeerSoundLevel, type PeerSoundKind } from '../../stores/usePeerSoundStore';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 import { useScreenShareStore } from '../../stores/useScreenShareStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
@@ -144,6 +145,14 @@ export function voiceChannelItems(
   ];
 }
 
+const soundItem = (userId: string, kind: PeerSoundKind, label: string): MenuItems[number] => ({
+  type: 'slider',
+  label,
+  value: Math.round(getPeerSoundLevel(userId, kind) * 100),
+  max: 200,
+  onChange: (value) => webrtcService.setPeerSoundLevel(userId, kind, value / 100),
+});
+
 export function volumeItems(userId: string): MenuItems {
   const { peerVolumes, peerMuted } = useVoiceStore.getState();
   const isMuted = Boolean(peerMuted[userId]);
@@ -160,6 +169,12 @@ export function volumeItems(userId: string): MenuItems {
       isChecked: isMuted,
       onSelect: () => webrtcService.setPeerMuted(userId, !isMuted),
     },
+    ...(userId.startsWith('bot-')
+      ? []
+      : [
+          soundItem(userId, 'personal', 'Giriş ve çıkış sesi'),
+          soundItem(userId, 'effects', 'Ses efektleri'),
+        ]),
   ];
 }
 

@@ -5,6 +5,7 @@ import type { ScreenShareSource, ScreenQualityPreset, ScreenShareMode } from '@e
 import { screenCaptureService } from '../services/screenShare/screenCaptureService';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { Backdrop } from './ui/Backdrop';
 
 interface ScreenSourcePickerModalProps {
   isOpen: boolean;
@@ -94,7 +95,7 @@ export const ScreenSourcePickerModal: React.FC<ScreenSourcePickerModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 select-none ">
+    <Backdrop>
       <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col panel">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
@@ -359,6 +360,6 @@ export const ScreenSourcePickerModal: React.FC<ScreenSourcePickerModalProps> = (
           </div>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

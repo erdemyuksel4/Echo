@@ -1,6 +1,7 @@
 import React from 'react';
 import { X, Activity, Wifi, ShieldAlert, Radio, Volume2 } from 'lucide-react';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { Backdrop } from './ui/Backdrop';
 
 export const VoiceDiagnosticsModal: React.FC = () => {
   const { isDiagnosticsOpen, setDiagnosticsOpen, diagnostics, currentChannelName, pingMs } =
@@ -46,7 +47,7 @@ export const VoiceDiagnosticsModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
+    <Backdrop>
       <div className="flex flex-col w-full max-w-2xl max-h-[85vh] rounded-xl bg-panel border border-line shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-card">
@@ -198,6 +199,6 @@ export const VoiceDiagnosticsModal: React.FC = () => {
           </button>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

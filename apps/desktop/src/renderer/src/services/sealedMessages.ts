@@ -50,6 +50,10 @@ async function openAll<Item>(
 const withPollText = (poll: Poll, text: SealedBody['poll']): Poll =>
   text?.answers.length === poll.answers.length ? { ...poll, ...text } : poll;
 
+/** Only what we have decrypted ourselves counts as encrypted, whatever the server says. */
+const asPlain = <M extends { isSealed?: boolean }>(messages: M[]): M[] =>
+  messages.map((message) => ({ ...message, isSealed: undefined }));
+
 function openedMessage(message: Message, body: SealedBody): Message {
   return {
     ...message,
@@ -64,7 +68,7 @@ function openedMessage(message: Message, body: SealedBody): Message {
 /** A message without its key stays as it is, so that it can be opened when the key arrives. */
 export const openMessages = (groupId: string, messages: Message[]): Promise<Message[]> =>
   openAll(
-    messages,
+    asPlain(messages),
     ({ channelId, authorId, content }) => ({
       place: { kind: 'group', groupId, channelId, authorId },
       content,
@@ -101,7 +105,7 @@ export async function openEdit(
 /** Everything needed to open a direct message is in it, so waiting would not help. */
 export const openDirectMessages = (messages: DmMessage[]): Promise<DmMessage[]> =>
   openAll(
-    messages,
+    asPlain(messages),
     ({ fromUserId, toUserId, content }) => ({
       place: { kind: 'dm', fromUserId, toUserId },
       content,
@@ -110,6 +114,7 @@ export const openDirectMessages = (messages: DmMessage[]): Promise<DmMessage[]> 
       ...message,
       content: body ? body.text : UNREADABLE_DM,
       attachments: body?.attachments ?? [],
+      isSealed: true,
     }),
   );
 

@@ -10,6 +10,7 @@ import {
 const RESEND_WINDOW_MS = 10 * 60_000;
 const ANSWER_TIMEOUT_MS = 15_000;
 
+type Send = () => boolean;
 type NewMessage = Omit<OutgoingMessage, 'id' | 'createdAt' | 'status' | 'note'>;
 
 /**
@@ -19,8 +20,14 @@ type NewMessage = Omit<OutgoingMessage, 'id' | 'createdAt' | 'status' | 'note'>;
 export class Outbox {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  /** `deliver` hands a message to the connection and returns false when there is none. */
-  constructor(private readonly deliver: (message: OutgoingMessage) => boolean) {}
+  private readonly preparing = new Set<string>();
+  private lastPrepared: Promise<void> = Promise.resolve();
+
+  /**
+   * `deliver` hands a message to the connection and returns false when there is none. One that has
+   * to be encrypted first answers with what sends it then, or fails with a note for its author.
+   */
+  constructor(private readonly deliver: (message: OutgoingMessage) => boolean | Promise<Send>) {}
 
   send(message: NewMessage): void {
     const id = crypto.randomUUID();
@@ -89,8 +96,29 @@ export class Outbox {
   private attempt(id: string): void {
     this.stopTimer(id);
     const message = findOutgoing(id);
-    if (message?.status !== 'sending' || !this.deliver(message)) return;
+    if (message?.status !== 'sending' || this.preparing.has(id)) return;
+    const result = this.deliver(message);
+    if (result === true) this.awaitAnswer(id);
+    else if (result !== false) this.sendWhenReady(id, result);
+  }
+
+  private awaitAnswer(id: string): void {
     this.startTimer(id, ANSWER_TIMEOUT_MS, () => this.refuse(id, 'Sunucu yanıt vermedi.'));
+  }
+
+  /** Messages are prepared at the same time, but go out in the order they were written. */
+  private sendWhenReady(id: string, ready: Promise<Send>): void {
+    this.preparing.add(id);
+    const outcome = ready.catch((err: unknown) =>
+      err instanceof Error ? err.message : 'Mesaj şifrelenemedi.',
+    );
+    this.lastPrepared = this.lastPrepared.then(async () => {
+      const send = await outcome;
+      this.preparing.delete(id);
+      if (findOutgoing(id)?.status !== 'sending') return;
+      if (typeof send === 'string') this.refuse(id, send);
+      else if (send()) this.awaitAnswer(id);
+    });
   }
 
   private waitingFor(groupId: string | null): OutgoingMessage[] {

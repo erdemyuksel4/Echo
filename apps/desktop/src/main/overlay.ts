@@ -44,6 +44,10 @@ const PARKED_DISTANCE = 100;
 /** Windows itself moves windows shortly after a screen was added, removed or resized. */
 const SCREEN_SETTLE_MS = 1000;
 
+/** A game that is always on top itself passes Echo when it gets the focus, sometimes a bit later. */
+const RAISE_DELAYS_MS = [30, 200, 800];
+const RAISE_INTERVAL_MS = 2000;
+
 /** What a watched key can do: an action, talking while held, or opening Echo. */
 type KeyId = ShortcutAction | 'talk' | 'open';
 
@@ -78,6 +82,7 @@ export class OverlayController {
     },
   });
   private pointerTimer: NodeJS.Timeout | undefined;
+  private raiseTimers: NodeJS.Timeout[] = [];
   private transition = 0;
   private resolveRendered: (() => void) | null = null;
 
@@ -113,9 +118,25 @@ export class OverlayController {
     window.on('focus', () => {
       if (this.mode === 'passive') window.blur();
     });
+    window.on('blur', () => this.stayInFront());
+    const raise = setInterval(() => this.raise(), RAISE_INTERVAL_MS);
     window.on('closed', () => {
+      clearInterval(raise);
+      this.raiseTimers.forEach(clearTimeout);
       if (this.window === window) this.window = null;
     });
+  }
+
+  /** Puts Echo in front of other windows that are always on top. The focus stays where it is. */
+  private raise(): void {
+    const window = this.window;
+    if (!window || window.isDestroyed() || window.isFocused() || !window.isVisible()) return;
+    window.moveTop();
+  }
+
+  private stayInFront(): void {
+    this.raiseTimers.forEach(clearTimeout);
+    this.raiseTimers = RAISE_DELAYS_MS.map((delay) => setTimeout(() => this.raise(), delay));
   }
 
   get hotkey(): string {

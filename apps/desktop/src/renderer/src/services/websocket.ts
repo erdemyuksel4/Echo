@@ -25,11 +25,19 @@ import {
   pollText,
   HISTORY_PAGE_SIZE,
   SEALED_PREFIX,
+  ServerRolesUpdatedPayloadSchema,
+  type ClientMemberRolePayload,
+  type ClientRoleSavePayload,
 } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { showToast } from '../stores/useMenuStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { getPeerSoundLevel } from '../stores/usePeerSoundStore';
+import type { OutgoingMessage } from '../stores/useOutboxStore';
+import { appVersion } from './appVersion';
+import { sealForGroupChat, type GroupDraft } from './sealing';
+import { setRoles } from '../stores/useRoleStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useMusicStore } from '../stores/useMusicStore';
 import { soundService } from './sound';
@@ -90,6 +98,14 @@ const SILENT_ERRORS = new Set([
   'UNKNOWN_EVENT',
 ]);
 
+/** Goes through decryption in any case: only that may say that a message was encrypted. */
+const MAYBE_SEALED = new Set<string>([
+  WsServerEvents.KEYS_STATE,
+  WsServerEvents.MSG_NEW,
+  WsServerEvents.HISTORY_DATA,
+  WsServerEvents.THREAD_DATA,
+]);
+
 const NOT_CONNECTED = 'Bağlantı yok, işlem yapılamadı.';
 
 const toChannelName = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, '-');
@@ -103,20 +119,23 @@ class EchoWebSocketService {
     (message) =>
       message.groupId !== null &&
       this.isConnected(message.groupId) &&
-      this.sendToGroup(
-        message.groupId,
-        WsClientEvents.MSG_SEND,
-        {
-          channelId: message.conversationId,
-          content: message.content,
-          replyTo: message.replyTo,
-          attachments: message.attachments,
-          threadId: message.threadId,
-          poll: message.poll,
-        },
-        message.id,
-      ),
+      this.seal(message.groupId, message),
   );
+
+  private async seal(groupId: string, message: OutgoingMessage): Promise<() => boolean> {
+    const { id, conversationId: channelId, content, replyTo, threadId, ...rest } = message;
+    const sealed = await this.sealBody({ ...rest, groupId, channelId, text: content });
+    const event = { channelId, replyTo, threadId, ...sealed };
+    return () =>
+      this.isConnected(groupId) && this.sendToGroup(groupId, WsClientEvents.MSG_SEND, event, id);
+  }
+
+  private sealBody(draft: Omit<GroupDraft, 'authorId'>): ReturnType<typeof sealForGroupChat> {
+    const authorId = useAuthStore.getState().identity?.userId ?? '';
+    return sealForGroupChat({ ...draft, authorId }, () =>
+      this.sendToGroup(draft.groupId, WsClientEvents.KEYS_FETCH, { needsNew: true }),
+    );
+  }
 
   /** Stays connected to every group, so that messages in groups nobody looks at arrive as well. */
   keepConnected(groupIds: string[]): void {
@@ -230,6 +249,7 @@ class EchoWebSocketService {
             deviceId: getDeviceId(),
             voiceChannelId: this.voiceChannelIn(groupId),
             presence: usePresenceStore.getState().mode,
+            appVersion: await appVersion(),
           },
         };
         socket.send(JSON.stringify(authPayload));
@@ -248,8 +268,7 @@ class EchoWebSocketService {
 
       try {
         const envelope: WsEnvelope = JSON.parse(event.data);
-        const isEncrypted =
-          envelope.t === WsServerEvents.KEYS_STATE || event.data.includes(SEALED_PREFIX);
+        const isEncrypted = MAYBE_SEALED.has(envelope.t) || event.data.includes(SEALED_PREFIX);
         managed.inbox.push(envelope, isEncrypted ? () => this.open(groupId, envelope) : null);
       } catch (err) {
         console.warn(`Failed to parse incoming WS message (${groupId}):`, err);
@@ -271,7 +290,10 @@ class EchoWebSocketService {
         this.sockets.delete(groupId);
       } else if (event.code === 4003) {
         // The group itself says that it is gone or that we are not a member.
-        this.forgetGroup(groupId, 'silinmiş ya da artık üyesi değilsin');
+        // The reason may have arrived just before, and still wait to be handled.
+        managed.inbox.afterwards(() =>
+          this.forgetGroup(groupId, 'silinmiş ya da artık üyesi değilsin'),
+        );
       } else {
         const isRefused = event.code === 4001;
         // Mostly a wrong clock: the signature carries the time.
@@ -417,6 +439,7 @@ class EchoWebSocketService {
           snapshot.members,
           snapshot.inviteCode,
         );
+        setRoles(groupId, snapshot.roles ?? []);
 
         syncRunningPolls(
           snapshot.channels.map((c) => c.id),
@@ -591,6 +614,14 @@ class EchoWebSocketService {
         break;
       }
 
+      case WsServerEvents.ROLES_UPDATED: {
+        const update = ServerRolesUpdatedPayloadSchema.safeParse(envelope.d);
+        if (!update.success) break;
+        setRoles(groupId, update.data.roles);
+        chatStore.setMemberRoles(groupId, update.data.memberRoles);
+        break;
+      }
+
       case WsServerEvents.MEMBER_LEFT: {
         const data = envelope.d as { groupId: string; userId: string };
         chatStore.removeMember(groupId, data.userId);
@@ -622,7 +653,11 @@ class EchoWebSocketService {
         const isNewHere = !wasPresent && data.channelId === voiceStore.currentChannelId;
         // Our own sound follows when we are connected; see webrtcService.
         if (isNewHere && data.userId !== myUserId && !data.customSound) {
-          soundService.play(data.userId.startsWith('bot-') ? 'botJoin' : 'join');
+          soundService.play(
+            data.userId.startsWith('bot-') ? 'botJoin' : 'join',
+            undefined,
+            getPeerSoundLevel(data.userId, 'personal'),
+          );
         }
 
         if (data.userId === myUserId) {
@@ -669,7 +704,11 @@ class EchoWebSocketService {
           (p) => p.userId === data.userId,
         );
         if (wasPresent && !data.customSound && data.channelId === voiceStore.currentChannelId) {
-          soundService.play(data.userId.startsWith('bot-') ? 'botLeave' : 'leave');
+          soundService.play(
+            data.userId.startsWith('bot-') ? 'botLeave' : 'leave',
+            undefined,
+            getPeerSoundLevel(data.userId, 'personal'),
+          );
         }
         voiceStore.removeChannelParticipant(data.channelId, data.userId);
         webrtcService.handleUserLeft(data.channelId, data.userId);
@@ -704,6 +743,7 @@ class EchoWebSocketService {
           speaking: boolean;
           camera?: boolean;
           playingSound?: boolean;
+          playingEffect?: boolean;
         };
         const voiceStore = useVoiceStore.getState();
         const before = voiceStore.channelParticipants[data.channelId]?.find(
@@ -718,8 +758,12 @@ class EchoWebSocketService {
           speaking: data.speaking,
           camera: data.camera,
           playingSound: data.playingSound,
+          playingEffect: data.playingEffect,
         });
-        if (Boolean(before?.playingSound) !== Boolean(data.playingSound)) {
+        if (
+          Boolean(before?.playingSound) !== Boolean(data.playingSound) ||
+          Boolean(before?.playingEffect) !== Boolean(data.playingEffect)
+        ) {
           webrtcService.applyPeerGain(data.userId);
         }
         break;
@@ -837,6 +881,7 @@ class EchoWebSocketService {
     replyTo?: string,
     attachments?: Attachment[],
     threadId?: string,
+    quote?: string,
   ): void {
     const trimmed = content.trim();
     const groupId = this.groupOf(channelId);
@@ -847,6 +892,7 @@ class EchoWebSocketService {
       threadId: threadId ?? null,
       content: trimmed,
       replyTo: replyTo ?? null,
+      quote,
       attachments: attachments ?? [],
     });
   }
@@ -875,13 +921,19 @@ class EchoWebSocketService {
     this.act(channelId, WsClientEvents.POLL_END, { channelId, messageId });
   }
 
-  editMessage(channelId: string, messageId: string, content: string): void {
-    if (!content.trim()) return;
-    this.act(channelId, WsClientEvents.MSG_EDIT, {
-      channelId,
-      messageId,
-      content: content.trim(),
-    });
+  /** The pictures and the quote are part of what is encrypted, so they are written again. */
+  async editMessage(message: Message, text: string): Promise<void> {
+    const { id: messageId, channelId, attachments, replyToContent } = message;
+    const groupId = this.groupOf(channelId);
+    if (!groupId || !text.trim()) return;
+    const quote = replyToContent?.slice(0, 100);
+    try {
+      const draft = { groupId, channelId, text: text.trim(), attachments, quote };
+      const { content } = await this.sealBody(draft);
+      this.act(channelId, WsClientEvents.MSG_EDIT, { channelId, messageId, content });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Mesaj düzenlenemedi.');
+    }
   }
 
   deleteMessage(channelId: string, messageId: string): void {
@@ -937,6 +989,18 @@ class EchoWebSocketService {
     if (!groupId || !this.sendToGroup(groupId, WsClientEvents.CHANNEL_CREATE, channel)) {
       showToast(NOT_CONNECTED);
     }
+  }
+
+  saveRole(groupId: string, role: ClientRoleSavePayload): void {
+    this.sendToGroup(groupId, WsClientEvents.ROLE_SAVE, role);
+  }
+
+  deleteRole(groupId: string, roleId: string): void {
+    this.sendToGroup(groupId, WsClientEvents.ROLE_DELETE, { roleId });
+  }
+
+  setMemberRole(groupId: string, change: ClientMemberRolePayload): void {
+    this.sendToGroup(groupId, WsClientEvents.MEMBER_ROLE, change);
   }
 
   renameChannel(channelId: string, name: string): void {

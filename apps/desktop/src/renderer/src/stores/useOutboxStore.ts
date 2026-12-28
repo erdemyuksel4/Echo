@@ -12,6 +12,8 @@ export interface OutgoingMessage {
   threadId: string | null;
   content: string;
   replyTo: string | null;
+  /** The start of the message this one answers. */
+  quote?: string;
   attachments: Attachment[];
   poll?: PollDraft;
   createdAt: number;

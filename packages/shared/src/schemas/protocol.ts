@@ -72,6 +72,9 @@ export const WsClientEvents = {
   KEYS_FETCH: 'keys.fetch',
   KEYS_PUBLISH: 'keys.publish',
   KEYS_SHARE: 'keys.share',
+  ROLE_SAVE: 'role.save',
+  ROLE_DELETE: 'role.delete',
+  MEMBER_ROLE: 'member.role',
 } as const;
 
 // Server to Client Events
@@ -127,6 +130,7 @@ export const WsServerEvents = {
   APP_UPDATE_AVAILABLE: 'app.update_available',
   KEYS_STATE: 'keys.state',
   KEYS_CHANGED: 'keys.changed',
+  ROLES_UPDATED: 'roles.updated',
 } as const;
 
 export const ServerAppUpdateAvailablePayloadSchema = z.object({

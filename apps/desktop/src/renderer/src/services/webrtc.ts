@@ -12,6 +12,11 @@ import { soundService } from './sound';
 import { iceServersService } from './iceServers';
 import { VoiceClip } from './voiceClip';
 import { useSoundLevelStore } from '../stores/useSoundLevelStore';
+import {
+  getPeerSoundLevel,
+  setPeerSoundLevel,
+  type PeerSoundKind,
+} from '../stores/usePeerSoundStore';
 import { getVoiceSound } from './voiceSounds';
 import {
   createRNNoiseProcessor,
@@ -115,6 +120,7 @@ class WebRTCVoiceService {
   private hasPlayedJoinSound = false;
   /** Carries our own join sound while it plays, instead of the plain microphone. */
   private clip: VoiceClip | null = null;
+  private isEffect = false;
   /** Connections kept open only until our own leave sound has been sent. */
   private farewell: { channelId: string; end: () => void } | null = null;
   private isReacquiringMic = false;
@@ -497,6 +503,10 @@ class WebRTCVoiceService {
     }
   }
 
+  private clipState(): { playingSound: boolean; playingEffect: boolean } {
+    return { playingSound: this.clip !== null, playingEffect: this.clip !== null && this.isEffect };
+  }
+
   /** The microphone changes, so what was mixed with the old one ends. */
   private dropClip(): void {
     this.clip?.close();
@@ -517,12 +527,12 @@ class WebRTCVoiceService {
     }
     if (attempt !== this.joinAttempt || !this.localStream) return;
     if (!people().some((pc) => pc.connectionState === 'connected')) return;
-    await this.sendClip(samples);
+    await this.sendClip(samples, false);
   }
 
   /** Sends one of our sound effects to the channel; settles when it is over. */
   async playEffect(samples: Float32Array<ArrayBuffer>): Promise<void> {
-    if (this.localStream && this.isJoinConfirmed) await this.sendClip(samples);
+    if (this.localStream && this.isJoinConfirmed) await this.sendClip(samples, true);
   }
 
   stopEffect(): void {
@@ -530,12 +540,13 @@ class WebRTCVoiceService {
   }
 
   /** Mixes a sound into what we send. A new one takes the place of the one before. */
-  private async sendClip(samples: Float32Array<ArrayBuffer>): Promise<void> {
+  private async sendClip(samples: Float32Array<ArrayBuffer>, isEffect: boolean): Promise<void> {
     const people = (): RTCPeerConnection[] =>
       [...this.peers].filter(([id]) => !id.startsWith('bot-')).map(([, pc]) => pc);
     const previous = this.clip;
     const clip = new VoiceClip(samples, this.localStream?.getAudioTracks()[0] ?? null);
     this.clip = clip;
+    this.isEffect = isEffect;
     this.sendAudioTrack(people(), clip.track);
     previous?.close();
     this.sendOwnState();
@@ -603,7 +614,7 @@ class WebRTCVoiceService {
       muted: isMuted,
       deafened: isDeafened,
       speaking: isSpeaking,
-      playingSound: this.clip !== null,
+      ...this.clipState(),
     });
   }
 
@@ -1263,7 +1274,7 @@ class WebRTCVoiceService {
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
-        playingSound: this.clip !== null,
+        ...this.clipState(),
         muted: nextAudioState === UserAudioState.MUTED,
         deafened: false,
         speaking: false,
@@ -1291,7 +1302,7 @@ class WebRTCVoiceService {
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
-        playingSound: this.clip !== null,
+        ...this.clipState(),
         muted: shouldMutePeers,
         deafened: shouldMutePeers,
         speaking: false,
@@ -1419,7 +1430,7 @@ class WebRTCVoiceService {
 
     if (this.currentChannelId) {
       wsService.sendVoiceState(this.currentChannelId, {
-        playingSound: this.clip !== null,
+        ...this.clipState(),
         muted: store.isMuted,
         deafened: store.isDeafened,
         speaking,
@@ -1853,10 +1864,13 @@ class WebRTCVoiceService {
     const isDeafened = store.isDeafened;
     const isPeerMuted = Boolean(store.peerMuted[peerId]);
     const userVolumeMultiplier = store.peerVolumes[peerId] ?? 1.0; // 0.0 to 2.0 (0% to 200%)
-    const isPlayingSound = Object.values(store.channelParticipants).some((list) =>
-      list.some((p) => p.userId === peerId && p.playingSound),
-    );
-    const soundLevel = isPlayingSound ? useSoundLevelStore.getState().personal : 1;
+    const sender = Object.values(store.channelParticipants)
+      .flat()
+      .find((p) => p.userId === peerId && p.playingSound);
+    const kind = sender?.playingEffect ? 'effects' : 'personal';
+    const soundLevel = sender
+      ? useSoundLevelStore.getState()[kind] * getPeerSoundLevel(peerId, kind)
+      : 1;
 
     const targetGain =
       isDeafened || isPeerMuted
@@ -1883,6 +1897,11 @@ class WebRTCVoiceService {
 
   setPeerVolume(userId: string, volume: number): void {
     useVoiceStore.getState().setPeerVolume(userId, volume);
+    this.applyPeerGain(userId);
+  }
+
+  setPeerSoundLevel(userId: string, kind: PeerSoundKind, level: number): void {
+    setPeerSoundLevel(userId, kind, level);
     this.applyPeerGain(userId);
   }
 
@@ -2192,7 +2211,7 @@ class WebRTCVoiceService {
 
         if (this.currentChannelId) {
           wsService.sendVoiceState(this.currentChannelId, {
-            playingSound: this.clip !== null,
+            ...this.clipState(),
             muted: voiceStore.isMuted,
             deafened: voiceStore.isDeafened,
             speaking: voiceStore.isSpeaking,
@@ -2236,7 +2255,7 @@ class WebRTCVoiceService {
 
       if (this.currentChannelId) {
         wsService.sendVoiceState(this.currentChannelId, {
-          playingSound: this.clip !== null,
+          ...this.clipState(),
           muted: voiceStore.isMuted,
           deafened: voiceStore.isDeafened,
           speaking: voiceStore.isSpeaking,

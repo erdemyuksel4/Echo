@@ -53,6 +53,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { setAlertSetting, useAlertSettingsStore } from '../stores/useAlertSettingsStore';
 import { deviceLinkService } from '../services/deviceLinkService';
 import type { DeviceLinkClaimResponse } from '@echo/shared';
+import { Backdrop } from './ui/Backdrop';
 
 type AppInfo = Awaited<ReturnType<NonNullable<typeof window.echoApi>['getAppInfo']>>;
 
@@ -377,7 +378,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 select-none ">
+    <Backdrop>
       <div className="w-full max-w-3xl max-h-[90vh] flex flex-col panel">
         {/* Header with Navigation Tabs */}
         <div className="shrink-0 bg-ink px-5 pb-4 pt-4">
@@ -405,7 +406,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto bg-panel p-5 space-y-5">
           {/* Tab 1: Voice & Audio Settings */}
           {activeTab === 'shortcuts' && <ShortcutSettings />}
 
@@ -1368,6 +1369,6 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
           </button>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

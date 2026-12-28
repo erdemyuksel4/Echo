@@ -49,6 +49,8 @@ export const ClientVoiceStatePayloadSchema = z.object({
   camera: z.boolean().optional(),
   /** The person's own join or leave sound is being sent; it is heard even while muted. */
   playingSound: z.boolean().optional(),
+  /** The sound is an effect and not a join or leave sound. */
+  playingEffect: z.boolean().optional(),
 });
 
 export type ClientVoiceStatePayload = z.infer<typeof ClientVoiceStatePayloadSchema>;
@@ -88,6 +90,8 @@ export const VoiceParticipantSchema = z.object({
   speaking: z.boolean().default(false),
   camera: z.boolean().default(false),
   playingSound: z.boolean().optional(),
+  /** The sound is an effect and not a join or leave sound. */
+  playingEffect: z.boolean().optional(),
   isBot: z.boolean().optional(),
   botId: z.string().optional(),
   botType: z.string().optional(),

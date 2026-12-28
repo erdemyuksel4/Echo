@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { WsClientEvents, WsServerEvents } from '@echo/shared';
+import { isTooOld, WsClientEvents, WsServerEvents } from '@echo/shared';
 import type {
   DeviceLinkApproveRequest,
   DeviceLinkClaimRequest,
@@ -17,19 +17,25 @@ import { DeviceLinks, LINK_LIFETIME_MS } from './deviceLinks';
 import { DmStore } from './dmStore';
 import { parseEnvelope } from './envelope';
 import { EventLimiter } from './groupPhoto';
+import { isWriting, readableByOldApps, UPDATE_REQUIRED } from './outdatedApps';
 import { takeFromQuota } from './quota';
+import { firstRow } from './sql';
 
 interface UserSessionAttachment {
   userId: string;
   displayName: string;
   color: string;
+  /** This app knows no encryption; see `outdatedApps`. */
+  isOutdated?: boolean;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 function send(ws: WebSocket, t: string, d: unknown, id?: string): void {
   try {
-    ws.send(JSON.stringify({ v: 1, t, id, d }));
+    const session = ws.deserializeAttachment() as UserSessionAttachment | null;
+    const payload = JSON.stringify({ v: 1, t, id, d });
+    ws.send(session?.isOutdated ? readableByOldApps(payload) : payload);
   } catch {
     // socket closed
   }
@@ -122,11 +128,18 @@ export class UserDO extends DurableObject<Env> {
         last_seen INTEGER NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS own_key (pubkey TEXT PRIMARY KEY);
+
       CREATE TABLE IF NOT EXISTS created_groups (
         group_id   TEXT PRIMARY KEY,
         created_at INTEGER NOT NULL
       );
     `);
+  }
+
+  /** Whoever wants to write to this person encrypts with it. */
+  private keepPublicKey(pubkey: string): void {
+    if (pubkey) this.sql.exec(`INSERT OR IGNORE INTO own_key (pubkey) VALUES (?)`, pubkey);
   }
 
   /** Only device links set it: a finished one must not stay behind. */
@@ -216,8 +229,16 @@ export class UserDO extends DurableObject<Env> {
       const color = url.searchParams.get('color') ?? '#6366f1';
 
       this.ctx.acceptWebSocket(server);
-      const attachment: UserSessionAttachment = { userId, displayName, color };
+      const minimum = this.env.MIN_APP_VERSION;
+      const isOutdated = isTooOld(url.searchParams.get('appVersion') ?? undefined, minimum);
+      const attachment: UserSessionAttachment = { userId, displayName, color, isOutdated };
       server.serializeAttachment(attachment);
+      this.keepPublicKey(url.searchParams.get('pubkey') ?? '');
+      // Every version since 0.1.80 looks for its update when it hears this.
+      if (isOutdated) {
+        const update = { version: minimum, isRequired: true };
+        send(server, WsServerEvents.APP_UPDATE_AVAILABLE, update);
+      }
 
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
@@ -268,6 +289,13 @@ export class UserDO extends DurableObject<Env> {
       return Response.json({ ok: true, delivered: sockets.length });
     }
 
+    if (url.pathname === '/internal/pubkey' && request.method === 'GET') {
+      const row = firstRow(this.sql.exec(`SELECT pubkey FROM own_key`));
+      return row
+        ? Response.json({ pubkey: String(row.pubkey) })
+        : Response.json({ error: 'Bilinmiyor' }, { status: 404 });
+    }
+
     // ── DM: Thread list ───────────────────────────────────────────────────────
 
     if (url.pathname === '/internal/dm/threads' && request.method === 'GET') {
@@ -293,6 +321,11 @@ export class UserDO extends DurableObject<Env> {
     const envelope = parseEnvelope(message);
     if (!envelope) return;
     const { t, id, d } = envelope;
+    const session = ws.deserializeAttachment() as UserSessionAttachment | null;
+    if (session?.isOutdated && isWriting(t)) {
+      send(ws, WsServerEvents.ERROR, { code: 'UPDATE_REQUIRED', message: UPDATE_REQUIRED }, id);
+      return;
+    }
 
     switch (t) {
       case WsClientEvents.DM_SEND:

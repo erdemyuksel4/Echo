@@ -19,7 +19,7 @@ export const DmList: React.FC = () => {
         <h1 className="panel-title">Mesajlar</h1>
       </div>
 
-      <div className="min-h-0 flex-auto space-y-1 overflow-y-auto p-3">
+      <div className="min-h-0 flex-auto space-y-1 overflow-y-auto bg-panel p-3">
         <button
           onClick={showInbox}
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors ${

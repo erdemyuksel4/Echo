@@ -3,6 +3,7 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import { markVersionSeen, notesSince, seenVersion, type ReleaseNotes } from '../services/whatsNew';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
+import { Backdrop } from './ui/Backdrop';
 
 /** Says once after an update what has changed, the next time the panels are open. */
 export const WhatsNew: React.FC = () => {
@@ -32,7 +33,7 @@ export const WhatsNew: React.FC = () => {
   if (!isShown) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+    <Backdrop>
       <div
         role="dialog"
         aria-label="Echo güncellendi"
@@ -55,6 +56,6 @@ export const WhatsNew: React.FC = () => {
           Tamam
         </button>
       </div>
-    </div>
+    </Backdrop>
   );
 };

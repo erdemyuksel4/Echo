@@ -10,10 +10,13 @@ import { openDialog } from '../../stores/useDialogStore';
 import { openMenu } from '../../stores/useMenuStore';
 import { openProfileCard } from '../../stores/useProfileCardStore';
 import { isPanelDetached } from '../../stores/usePanelWindowStore';
+import { coversAll } from '@echo/shared';
+import { rolesOf } from '../../stores/useRoleStore';
 import { removeMember } from '../invite';
+import { can, canActOn, ownPermissions } from '../permissions';
+import { wsService } from '../websocket';
 import { revealChat } from '../panelWindows';
 import { showChat } from '../views';
-import { isGroupOwner } from './conversationMenus';
 import { addToDraft, copyText } from './editMenus';
 import {
   MUSIC_BOT_ID,
@@ -44,10 +47,32 @@ function mention(name: string): void {
   revealChat();
 }
 
-/** The owner may take members out of the open group. */
+/** The roles of the open group that we may give to this person. */
+function roleItems(userId: string): MenuItems {
+  const { activeGroupId, members } = useChatStore.getState();
+  const member = members.find((m) => m.userId === userId);
+  if (!activeGroupId || !member || !can(activeGroupId, 'manageRoles')) return [];
+  if (!canActOn(activeGroupId, userId)) return [];
+  const own = ownPermissions(activeGroupId);
+  const roles = rolesOf(activeGroupId).filter((role) => coversAll(own, role.permissions));
+  return [
+    { type: 'separator' },
+    ...roles.map((role) => {
+      const hasRole = member.roleIds?.includes(role.id) ?? false;
+      return {
+        label: `Rol: ${role.name}`,
+        isChecked: hasRole,
+        onSelect: () =>
+          wsService.setMemberRole(activeGroupId, { userId, roleId: role.id, hasRole: !hasRole }),
+      };
+    }),
+  ];
+}
+
+/** People with the permission may take members out of the open group. */
 function removalItems({ userId, displayName }: MenuUser): MenuItems {
-  const { activeGroupMeta: group, members } = useChatStore.getState();
-  if (!group || !isGroupOwner(group) || !members.some((m) => m.userId === userId)) return [];
+  const group = useChatStore.getState().activeGroupMeta;
+  if (!group || !can(group.id, 'kickMembers') || !canActOn(group.id, userId)) return [];
   return [
     { type: 'separator' },
     {
@@ -94,6 +119,7 @@ export function userMenuItems(user: MenuUser, host: Window): MenuItems {
     ...volumeItems(userId),
     { type: 'separator' },
     copyItem,
+    ...roleItems(userId),
     ...removalItems(user),
   ];
 }

@@ -31,3 +31,5 @@ export * from './profile';
 export * from './nameStyle';
 export * from './poll';
 export * from './presence';
+export * from './roles';
+export * from './version';

@@ -2,17 +2,13 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { SoundMixer } from './SoundMixer';
+import { Backdrop } from './ui/Backdrop';
 
 export const VolumeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   useEscapeClose(true, onClose);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Backdrop onClose={onClose}>
       <div
         role="dialog"
         aria-label="Ses yöneticisi"
@@ -28,6 +24,6 @@ export const VolumeDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => 
           <SoundMixer />
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

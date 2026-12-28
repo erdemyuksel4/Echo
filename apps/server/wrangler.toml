@@ -5,6 +5,8 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 ENVIRONMENT = "production"
+# Bu sürümden eski uygulamalar mesaj yazamaz (boşsa herkes yazabilir)
+MIN_APP_VERSION = ""
 # Grup oluşturabilecek kullanıcı ID'lerini virgülle ayırarak yazın (boşsa herkes oluşturabilir)
 ALLOWED_CREATOR_IDS = ""
 

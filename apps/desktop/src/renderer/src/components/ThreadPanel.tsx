@@ -7,8 +7,8 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
 import { isTooLong, LengthCounter } from './ConversationParts';
-import { EmojiPicker } from './EmojiPicker';
-import { FormatMenu, formatSelection } from './FormatMenu';
+import { MessageTools } from './MessageTools';
+import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
 import { PendingMessages } from './PendingMessages';
 import { messageJoins } from '../services/messageGroups';
@@ -17,7 +17,6 @@ interface ThreadPanelProps {
   channelId: string;
   rootMessage: Message;
   channelName: string;
-  currentUserRole?: 'owner' | 'admin' | 'member';
   onClose: () => void;
 }
 
@@ -25,7 +24,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   channelId,
   rootMessage,
   channelName,
-  currentUserRole = 'member',
   onClose,
 }) => {
   const { threadMessages } = useChatStore();
@@ -108,17 +106,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
           <span>İlk mesaj</span>
         </div>
         <div>
-          <ChatMessageItem
-            message={rootMessage}
-            channelId={channelId}
-            currentUserRole={currentUserRole}
-            isInThreadPanel={true}
-          />
+          <ChatMessageItem message={rootMessage} channelId={channelId} isInThreadPanel={true} />
         </div>
       </div>
 
       {/* Thread Messages List */}
-      <div className="min-h-0 flex-auto space-y-2 overflow-y-auto p-3">
+      <div className="min-h-0 flex-auto space-y-2 overflow-y-auto bg-panel p-3">
         {messages.length === 0 ? (
           <div className="flex flex-col items-center text-center p-6 select-none">
             <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-accent/10 text-accent-soft mb-3 border border-accent/20">
@@ -135,7 +128,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
               key={msg.id}
               message={msg}
               channelId={channelId}
-              currentUserRole={currentUserRole}
               isInThreadPanel={true}
               joins={messageJoins(messages, index)}
             />
@@ -149,8 +141,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       <div className="relative p-3">
         <LengthCounter text={content} />
         <form onSubmit={handleSend} className="relative flex items-center gap-2">
-          <FormatMenu inputRef={inputRef} onChange={setContent} />
-          <EmojiPicker inputRef={inputRef} onChange={setContent} />
+          <MessageTools inputRef={inputRef} onChange={setContent} />
           <div className="relative flex-1 flex items-center">
             <input
               ref={inputRef}

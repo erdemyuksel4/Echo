@@ -1,6 +1,7 @@
 import {
   extractMediaUrls,
   hideSpoilers,
+  isSealed,
   isSpoilerFile,
   splitFileKey,
   type Attachment,
@@ -43,4 +44,12 @@ export function quotePreview(
   const file = attachments[0];
   // Without the original, only messages with an attachment have no text to quote.
   return { text: file ? `Dosya: ${file.name}` : 'Görsel veya dosya', picture: null };
+}
+
+/** The start of a message we answer, which goes along encrypted. */
+export function quoteOf(message: Message | null | undefined): string | undefined {
+  if (!message || isSealed(message.content)) return undefined;
+  const start = message.content || quotePreview('', message).text;
+  // Half of an emoji would not be valid text.
+  return start.slice(0, 100).replace(/[\uD800-\uDBFF]$/, '') || undefined;
 }

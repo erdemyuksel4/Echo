@@ -2,6 +2,16 @@
   {
     "version": "next",
     "notes": [
+      "Mesajlar, görseller, anketler ve özel mesajlar artık uçtan uca şifreli. Sunucu bile okuyamaz.",
+      "Bu sürümden eski Echo'lar mesaj yazamaz, herkesin güncellemesi gerekir.",
+      "Roller: Grubun adına sağ tıkla, Grup ayarları'ndan rol oluştur, yetkilerini seç ve dağıt.",
+      "Emoji, yazı biçimi ve anket tek düğmede toplandı.",
+      "Tek başına gönderilen emojiler büyük görünür.",
+      "Giriş, çıkış ve efekt seslerini herkes kendine göre ayarlar. Kişiye sağ tıklayıp ayrı ayrı da kısabilirsin.",
+      "Arkadaki uygulamaya tıklayınca Echo artık kaybolmaz, üstte kalır.",
+      "Arkaya tıklama açıkken ayarlar ve diğer pencereler açıkken de arkaya tıklayabilirsin.",
+      "Tüm ekranını paylaşırken kendi yayının iç içe tekrar etmez.",
+      "Mesajları kaydırırken takılma azaldı.",
       "Panelleri üstündeki şeritten sürükleyip istediğin yere koy, kenarlarından boyutlandır.",
       "Her panel için Esnek, Kapla ve Minimal boyutları Ayarlar > Görünüm'de.",
       "Ayırdığın pencereyi başlığına çift tıklayarak veya \"Yerine tak\" düğmesiyle yerine koy.",
@@ -10,8 +20,7 @@
       "Yayının üstünde çözünürlüğü ve kare hızı yazar.",
       "Profil kartında fotoğrafına veya arka planına tıklayıp değiştir.",
       "Echo simgesine sağ tıklayınca uygulamayı kapatabilirsin.",
-      "Konuşma çerçevesi yalnızca bulunduğun ses kanalında görünür.",
-      "Hazırlık: Bu sürüm uçtan uca şifreli mesajları okuyabilir. Şifreli yazma, herkes güncelleyince açılacak."
+      "Konuşma çerçevesi yalnızca bulunduğun ses kanalında görünür."
     ]
   },
   {

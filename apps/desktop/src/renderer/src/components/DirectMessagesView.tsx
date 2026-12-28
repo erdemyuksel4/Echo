@@ -96,7 +96,7 @@ export const DirectMessagesView: React.FC = () => {
         )}
       </div>
 
-      <div className="min-h-0 flex-auto overflow-y-auto p-4">
+      <div className="min-h-0 flex-auto overflow-y-auto bg-panel p-4">
         <div className="space-y-3">
           {unread.length === 0 && (
             <div className="px-1 py-6">

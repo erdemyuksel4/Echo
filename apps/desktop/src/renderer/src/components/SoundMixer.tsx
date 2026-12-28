@@ -156,7 +156,7 @@ export const SoundMixer: React.FC = () => {
               picture={<RowIcon icon={KINDS[id].icon} />}
               onChange={(level) => {
                 setSoundLevel(id, level);
-                if (id === 'personal') webrtcService.applyAllPeerGains();
+                if (id === 'personal' || id === 'effects') webrtcService.applyAllPeerGains();
               }}
               onRelease={() => playSample(id)}
             />

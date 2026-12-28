@@ -6,7 +6,7 @@ export const SOUND_CATEGORIES = [
   { id: 'messages', label: 'Açık sohbette mesaj' },
   { id: 'voice', label: 'Odaya giriş ve çıkış' },
   { id: 'personal', label: 'Kişisel giriş ve çıkış' },
-  { id: 'effects', label: 'Kendi efektlerin (sana)' },
+  { id: 'effects', label: 'Ses efektleri' },
   { id: 'streams', label: 'Yayın ve kamera' },
   { id: 'music', label: 'Müzik botu geldi, gitti' },
   { id: 'ownMic', label: 'Kendi mikrofonun' },

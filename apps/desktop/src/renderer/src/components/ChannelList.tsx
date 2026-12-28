@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { BellOff, ChevronDown, Hash, Plus } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
-import { useAuthStore } from '../stores/useAuthStore';
+import { useCan } from '../services/permissions';
 import { useMuteStore } from '../stores/useMuteStore';
 import { openMenu } from '../stores/useMenuStore';
 import { useHostWindow } from '../hooks/useHostWindow';
@@ -16,14 +16,12 @@ import { MemberListToggle } from './MemberListToggle';
 import { VoicePanel } from './VoicePanel';
 
 export const ChannelList: React.FC = () => {
-  const { identity } = useAuthStore();
   const {
     activeGroupId,
     activeGroupMeta,
     channels,
     activeChannelId,
     setActiveChannel,
-    members,
     unreadCounts,
   } = useChatStore();
 
@@ -33,8 +31,7 @@ export const ChannelList: React.FC = () => {
   const [newChannelName, setNewChannelName] = useState('');
   const [newChannelType, setNewChannelType] = useState<'text' | 'voice'>('text');
 
-  const myRole = members.find((m) => m.userId === identity?.userId)?.role;
-  const canManage = myRole === 'owner' || myRole === 'admin';
+  const canManage = useCan(activeGroupId, 'manageChannels');
 
   if (!activeGroupId) {
     return (
@@ -123,7 +120,7 @@ export const ChannelList: React.FC = () => {
         </div>
 
         {/* Channels List */}
-        <div className="min-h-0 flex-auto overflow-y-auto px-2 py-3 space-y-4">
+        <div className="min-h-0 flex-auto overflow-y-auto bg-panel px-2 py-3 space-y-4">
           {/* Add Channel Modal Form */}
           {showAddChannel && (
             <div className="rounded-lg bg-ink p-2.5 border border-line shadow-md">

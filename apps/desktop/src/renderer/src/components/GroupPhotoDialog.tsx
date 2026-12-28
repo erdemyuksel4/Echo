@@ -3,6 +3,7 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import { preparePhoto, publishGroupPhoto } from '../services/groupPhoto';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
 import { Avatar } from './ui/Avatar';
+import { Backdrop } from './ui/Backdrop';
 
 interface Props {
   groupId: string;
@@ -39,12 +40,7 @@ export const GroupPhotoDialog: React.FC<Props> = ({ groupId, groupName, onClose 
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Backdrop onClose={onClose}>
       <div
         role="dialog"
         aria-label="Grup fotoğrafı"
@@ -101,6 +97,6 @@ export const GroupPhotoDialog: React.FC<Props> = ({ groupId, groupName, onClose 
           </button>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

@@ -141,10 +141,13 @@ class SoundService {
     if (this.isOn && level > 0) playLocally(samples, level);
   }
 
-  /** `as` plays it at the level of another kind, to try that level out. */
-  play(name: SoundName, as?: SoundCategory): void {
+  /**
+   * `as` plays it at the level of another kind, to try that level out. `factor` is on top of the
+   * level.
+   */
+  play(name: SoundName, as?: SoundCategory, factor = 1): void {
     const { category, tones, volume = VOLUME, wave = 'sine' } = soundFor(name);
-    const level = useSoundLevelStore.getState()[as ?? category];
+    const level = useSoundLevelStore.getState()[as ?? category] * factor;
     if (!this.isOn || level === 0) return;
     const now = performance.now();
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < REPEAT_GAP_MS) return;

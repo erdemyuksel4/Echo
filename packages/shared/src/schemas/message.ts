@@ -82,6 +82,8 @@ export const DmMessageSchema = z.object({
   attachments: z.array(AttachmentSchema).default([]),
   createdAt: z.number().int().positive(),
   deleted: z.boolean().default(false),
+  /** Set by the app that decrypted the message; the server never sends it. */
+  isSealed: z.boolean().optional(),
 });
 
 export type DmMessage = z.infer<typeof DmMessageSchema>;

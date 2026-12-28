@@ -19,6 +19,7 @@ import type { ScreenShareState } from '@echo/shared';
 import { useScreenShareStore } from '../../stores/useScreenShareStore';
 import { formatRecordingDuration, useRecordingStore } from '../../stores/useRecordingStore';
 import { screenRecorderService } from '../../services/screenRecorder';
+import { showsWholeScreen } from '../../services/screenShare/screenCaptureService';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useHostWindow } from '../../hooks/useHostWindow';
 import { useScreenShareViewerDucking } from '../../hooks/useScreenShareViewerDucking';
@@ -94,6 +95,8 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
 
   const stream = isLocal ? localStream : (viewingShare?.stream ?? null);
   const name = isLocal ? 'Senin ekranın' : share.displayName;
+  // Drawn on the shared screen, our own stream would contain itself again and again.
+  const isPreviewHidden = isLocal && stream !== null && showsWholeScreen(stream);
 
   const { isRecording, isSaving, recordingTargetName, durationSeconds } = useRecordingStore();
   const isRecordingThis = isRecording && recordingTargetName === name;
@@ -195,7 +198,13 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
         isFullscreen || isStreamDetached ? 'h-full w-full' : 'aspect-video rounded-2xl'
       }`}
     >
-      {stream ? (
+      {isPreviewHidden ? (
+        <div data-own-stream className="flex flex-col items-center gap-2 text-center">
+          <Monitor className="h-8 w-8 text-accent-soft" />
+          <span className="text-sm font-semibold text-white">Yayındasın</span>
+          <span className="text-xs text-fg-soft">Ekranın paylaşılıyor</span>
+        </div>
+      ) : stream ? (
         <video
           ref={videoRef}
           autoPlay
@@ -221,7 +230,12 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
             <span>{name}</span>
           </div>
         )}
-        {stream && <StreamQuality videoRef={videoRef} />}
+        {stream && (
+          <StreamQuality
+            videoRef={videoRef}
+            track={isPreviewHidden ? stream.getVideoTracks()[0] : undefined}
+          />
+        )}
         {isRecordingThis && (
           <div className="rounded-full bg-black/70 px-2 py-0.5 text-[12px] font-semibold text-rose-300">
             {isSaving ? 'Kaydediliyor…' : `Kayıt ${formatRecordingDuration(durationSeconds)}`}

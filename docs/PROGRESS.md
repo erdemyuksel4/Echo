@@ -1379,3 +1379,15 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Düzeltildi: Açılışta grup listesi gelmeden gelen kutusuna basınca ekran ilk gruba dönüyordu.
 - Denendi: `encrypted` (üç istemci, sunucu dosyalarında düz metin araması dahil), v0.1.84 ile `messages` ve `polls`. Mobil uygulama şifreli mesajı okuyamaz.
 - **Sunucu değişti:** Yayından önce deploy gerekir.
+
+## v0.1.85 — Şifreli yazma, roller ve düzeltmeler (28.12.2026)
+
+- [x] Uçtan uca şifreli gönderme ve zorunlu güncelleme (`MIN_APP_VERSION`).
+- [x] Roller ve yetkiler: sunucuda `RoleStore`, istemcide "Grup ayarları".
+- [x] Giriş, çıkış ve efekt sesleri dinleyenin ayarına göre, kişi başına da ayarlanır.
+- [x] Emoji, yazı biçimi ve anket tek düğmede; tek başına emoji büyük.
+- [x] Kendi tüm ekran yayını kendine gösterilmez.
+- [x] Arkaya tıklayınca Echo üstte kalır; pencereler açıkken de arkaya tıklanır.
+- [x] Gruptan çıkarılınca nedeni bazen yazmıyordu; olay sırası düzeltildi.
+
+Bilinen sınırlar: Mobil uygulama şifreli mesaj okuyamaz ve yazamaz. Eski uygulamaların özel mesaj listesinde önizleme yerine şifreli metin görünebilir. Grubu silmek ve fotoğrafını değiştirmek yalnızca kurucuya açıktır.

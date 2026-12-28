@@ -1,6 +1,6 @@
 # Uçtan uca şifreleme planı
 
-Durum: patron 28.12.2026'da onayladı. Sürüm A yazıldı (yayınlanmadı), sürüm B bekliyor.
+Durum: patron 28.12.2026'da onayladı. Sürüm A ve B birlikte v0.1.85 ile yayınlanıyor; eski sürümler `MIN_APP_VERSION` ile yazamaz.
 
 ## Hedef
 
@@ -44,13 +44,15 @@ Mesaj metni, dosyalar, anketler ve alıntılar yalnızca konuşmadaki cihazlarda
 - **Dosyalar** kendi anahtarıyla şifrelenip yüklenir, anahtar adresin `#key=` kısmında ve yalnızca şifreli gövdededir.
 - **DM** mesajı iki tarafın açık anahtarını taşır, ikisi de kullanıcı kimliğiyle doğrulanır.
 
-## Sürüm B'de yapılacaklar
+## Sürüm B'de yapılanlar
 
-- Gönderme, düzenleme, anket ve alıntıyı `e2ee.seal` ile yazmak. Anahtar yoksa göndermemek ve nedenini yazmak.
-- Görseller şu an mesajın içine gömülü gidiyor. Şifreli dosya olarak yüklenmeli (gövde sınırı 64 KB).
-- Hiç ortak grupta görülmemiş kişinin açık anahtarını DM için bulmak.
-- En yüksek anahtar numarasını cihazda hatırlamak: sunucu, ayrılan birinin bildiği eski anahtara döndürememeli.
-- Şifreli gelmesi gereken yerde düz mesajı işaretlemek; `isSealed` yalnızca kendi çözdüğümüz mesajda geçerli olmalı.
+- Gönderme, düzenleme, anket ve alıntı şifreli (`services/sealing.ts`). Anahtar yoksa mesaj gitmez ve nedeni yazar.
+- Görseller şifreli dosya olarak yüklenir; anahtarı mesajın içindedir.
+- Gruba yeni giren, çevrimiçi kimse anahtarı vermezse yeni anahtar üretir (`keys.fetch` içinde `needsNew`). Eski mesajları, anahtarı bilen biri gelince açılır.
+- Ortak grubu kalmayan kişinin açık anahtarı sunucudan alınır ve `userId` ile doğrulanır.
+- En yüksek anahtar numarası cihazda durur (`key-epochs.json`); daha eskisiyle yazılmaz.
+- 30.12.2026'dan sonra düz gelen mesajın yanında açık kilit görünür.
+- `MIN_APP_VERSION` altındaki uygulamalar yazamaz, şifreli metin yerine "güncelle" yazısını görür. Mobil uygulama sürüm bildirmediği için o da yazamaz.
 
 ## Bilinen sınırlar
 

@@ -4,6 +4,8 @@ import { MessageSquare, Pencil } from 'lucide-react';
 import type { ProfileImageKind } from '@echo/shared';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { openDirectMessages } from '../services/menus/userMenu';
+import { useChatStore } from '../stores/useChatStore';
+import { useMemberRoles } from '../stores/useRoleStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import {
@@ -52,6 +54,10 @@ export const ProfileCardView: React.FC<ViewProps> = ({
   children,
 }) => {
   const color = user.avatarColor ?? colorFor(user.userId);
+  const roles = useMemberRoles(
+    useChatStore((s) => s.activeGroupId),
+    useChatStore((s) => s.members.find((m) => m.userId === user.userId)?.roleIds),
+  );
   return (
     <div className="w-[300px] overflow-hidden rounded-2xl bg-ink shadow-panel">
       <div className="relative h-[120px]" style={{ backgroundColor: color }}>
@@ -82,6 +88,19 @@ export const ProfileCardView: React.FC<ViewProps> = ({
         <h2 className="break-words text-lg font-semibold">
           <UserName userId={user.userId}>{user.displayName}</UserName>
         </h2>
+        {roles.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {roles.map(({ id, name, color: roleColor }) => (
+              <span
+                key={id}
+                className="flex items-center gap-1.5 rounded-full bg-raised px-2 py-0.5 text-xs text-fg-soft"
+              >
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: roleColor }} />
+                {name}
+              </span>
+            ))}
+          </div>
+        )}
         {about && (
           <p className="mt-1.5 select-text whitespace-pre-wrap break-words text-xs text-fg-soft">
             {about}

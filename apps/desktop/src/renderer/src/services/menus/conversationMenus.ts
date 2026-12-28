@@ -9,6 +9,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  Settings,
   Trash2,
   UserPlus,
 } from 'lucide-react';
@@ -22,6 +23,7 @@ import { showToast } from '../../stores/useMenuStore';
 import { isMuted, useMuteStore } from '../../stores/useMuteStore';
 import { dmWebSocketService } from '../dmWebsocket';
 import { getInviteCode, renewInviteCode } from '../invite';
+import { can } from '../permissions';
 import { copyText, targetMenuItems } from './editMenus';
 import { channelManagementItems } from './voiceMenus';
 
@@ -99,7 +101,7 @@ export function groupItems(
       icon: UserPlus,
       onSelect: () => void copyInviteCode(group.id, host),
     },
-    isOwner && {
+    can(group.id, 'manageGroup') && {
       label: 'Davet kodunu yenile',
       icon: RefreshCw,
       onSelect: () =>
@@ -125,6 +127,12 @@ export function groupItems(
     },
     ...muteItem(group.id),
     { type: 'separator' },
+    can(group.id, 'manageRoles') && {
+      label: 'Grup ayarları',
+      icon: Settings,
+      onSelect: () =>
+        openDialog({ type: 'groupSettings', groupId: group.id, groupName: group.name }),
+    },
     isOwner && {
       label: 'Fotoğrafı değiştir',
       icon: ImagePlus,

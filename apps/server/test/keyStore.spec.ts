@@ -63,6 +63,18 @@ describe('a new key', () => {
   });
 });
 
+it('a member nobody has given the key to may ask for a new one, others may not', () => {
+  expect(store.replaceFor('ada')).toBe(false);
+  publish('ada', 1, 'k1', 'ada', 'bob');
+  join('cem');
+  expect(store.replaceFor('ada')).toBe(false);
+  expect(store.replaceFor('cem')).toBe(true);
+  expect(store.stateFor('cem')).toMatchObject({ epoch: 1, isStale: true });
+  expect(publish('cem', 2, 'k2', 'ada', 'bob', 'cem')).toBe(true);
+  expect(store.replaceFor('cem')).toBe(false);
+  expect(keyIds('ada')).toEqual(['k2', 'k1']);
+});
+
 describe('sharing', () => {
   const share = (author: string, keyId: string, userId: string, packet = 's') =>
     store.share(who(author), { packets: [{ keyId, userId, packet }] });

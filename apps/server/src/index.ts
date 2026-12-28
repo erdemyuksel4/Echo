@@ -35,6 +35,8 @@ export interface Env {
   CLOUDFLARE_TURN_KEY_ID?: string;
   CLOUDFLARE_TURN_API_TOKEN?: string;
   RELEASE_NOTIFY_SECRET?: string;
+  /** Apps older than this may read, but not write. Empty means that every version may. */
+  MIN_APP_VERSION?: string;
   GROUP_DO: DurableObjectNamespace<GroupDO>;
   USER_DO: DurableObjectNamespace<UserDO>;
 }
@@ -1020,6 +1022,17 @@ app.get('/api/music/search', async (c) => {
 // ── DM: User WebSocket endpoint ──────────────────────────────────────────────
 // Auth: same signed header as group WS. Tags: [userId, displayName, color]
 
+/** The public key of somebody we write to without being in a group together any more. */
+app.get('/api/users/:id/pubkey', async (c) => {
+  const auth = verifySignedHttpRequest(c.req, 'user-pubkey');
+  if (!auth.ok) return c.json({ error: auth.error }, auth.status);
+  const userId = c.req.param('id');
+  if (!/^[a-z2-7]{26}$/.test(userId)) return c.json({ error: 'Geçersiz kullanıcı' }, 400);
+  const stub = c.env.USER_DO.get(c.env.USER_DO.idFromName(userId));
+  const response = await stub.fetch('http://do/internal/pubkey');
+  return new Response(response.body, { status: response.status, headers: response.headers });
+});
+
 app.get('/ws/user', async (c) => {
   const userId = c.req.query('userId');
   const pubkey = c.req.query('pubkey');
@@ -1068,7 +1081,7 @@ app.get('/ws/user', async (c) => {
   // Build URL for UserDO WebSocket with user tags in query string
   const doUrl = new URL(c.req.url);
   doUrl.pathname = '/internal/ws';
-  doUrl.search = `?userId=${encodeURIComponent(userId)}&displayName=${encodeURIComponent(displayName)}&color=${encodeURIComponent(color)}`;
+  doUrl.search = `?userId=${encodeURIComponent(userId)}&displayName=${encodeURIComponent(displayName)}&color=${encodeURIComponent(color)}&pubkey=${encodeURIComponent(pubkey)}&appVersion=${encodeURIComponent(c.req.query('appVersion') ?? '')}`;
 
   return userStub.fetch(new Request(doUrl.toString(), c.req.raw));
 });

@@ -10,6 +10,9 @@ import { Heartbeat } from './heartbeat';
 import { Inbox } from './inbox';
 import { openDirectMessages, openPreviews } from './sealedMessages';
 import { Outbox } from './outbox';
+import { requireUpdate } from '../stores/useRequiredUpdateStore';
+import { appVersion } from './appVersion';
+import { sealForPeer } from './sealing';
 import { signingTime, syncServerClock } from './serverClock';
 import { getSignedAuthHeaders } from './signedFetch';
 import { checkAfterReconnect, handleAnnouncedRelease } from './updates';
@@ -36,11 +39,12 @@ class DmWebSocketService {
         : threads.find((t) => t.peerId === conversationId);
     // Our other devices learn from the name and colour who the message went to.
     const recipient = peer && { peerName: peer.peerName, peerColor: peer.peerColor };
-    return this.send(
-      WsClientEvents.DM_SEND,
-      { toUserId: conversationId, content, ...recipient },
-      id,
-    );
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    const myUserId = useAuthStore.getState().identity?.userId ?? '';
+    return sealForPeer(myUserId, conversationId, content).then((sealed) => () => {
+      const event = { toUserId: conversationId, content: sealed, ...recipient };
+      return this.send(WsClientEvents.DM_SEND, event, id);
+    });
   });
 
   connect(): void {
@@ -77,6 +81,7 @@ class DmWebSocketService {
         sig: signed.sig,
         displayName: identity.displayName,
         color: identity.avatarColor,
+        appVersion: (await appVersion()) ?? '',
       });
 
       if (this.isIntentionallyClosed) return;
@@ -107,7 +112,9 @@ class DmWebSocketService {
 
         try {
           const envelope: WsEnvelope = JSON.parse(event.data);
-          const isEncrypted = event.data.includes(SEALED_PREFIX);
+          const isMessage =
+            envelope.t === WsServerEvents.DM_NEW || envelope.t === WsServerEvents.HISTORY_DATA;
+          const isEncrypted = isMessage || event.data.includes(SEALED_PREFIX);
           this.inbox.push(envelope, isEncrypted ? () => this.open(envelope) : null);
         } catch (err) {
           console.warn('Failed to parse incoming DM WS message:', err);
@@ -185,7 +192,8 @@ class DmWebSocketService {
         break;
       }
       case WsServerEvents.APP_UPDATE_AVAILABLE: {
-        const data = envelope.d as { version?: string };
+        const data = envelope.d as { version?: string; isRequired?: boolean };
+        if (data.isRequired) requireUpdate();
         console.log('[Echo Updater] Server pushed update notification:', data.version);
         void handleAnnouncedRelease(data.version);
         break;

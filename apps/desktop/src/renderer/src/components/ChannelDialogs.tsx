@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import type { Channel } from '@echo/shared';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { wsService } from '../services/websocket';
+import { Backdrop } from './ui/Backdrop';
 
 export const DialogFrame: React.FC<{
   title: string;
@@ -10,17 +11,12 @@ export const DialogFrame: React.FC<{
 }> = ({ title, onClose, children }) => {
   useEscapeClose(true, onClose);
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Backdrop onClose={onClose}>
       <div role="dialog" aria-label={title} className="w-full max-w-sm rounded-2xl bg-panel p-6">
         <h2 className="mb-4 text-base font-semibold text-white">{title}</h2>
         {children}
       </div>
-    </div>
+    </Backdrop>
   );
 };
 

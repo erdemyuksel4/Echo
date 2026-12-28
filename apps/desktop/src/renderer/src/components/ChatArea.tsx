@@ -1,16 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import {
-  BarChart3,
-  CornerUpLeft,
-  Eye,
-  EyeOff,
-  Hash,
-  Image,
-  Paperclip,
-  Send,
-  Users,
-  X,
-} from 'lucide-react';
+import { CornerUpLeft, Eye, EyeOff, Hash, Image, Paperclip, Send, Users, X } from 'lucide-react';
 import {
   isSpoilerFile,
   toggleSpoilerFile,
@@ -19,11 +8,10 @@ import {
   type GiphyItem,
   type Message,
 } from '@echo/shared';
-import { openDialog } from '../stores/useDialogStore';
 import { formatOfKey } from '../services/textFormat';
 import { QuoteContent } from './QuotedMessage';
-import { EmojiPicker } from './EmojiPicker';
-import { FormatMenu, formatSelection } from './FormatMenu';
+import { formatSelection } from './FormatMenu';
+import { MessageTools } from './MessageTools';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { showToast } from '../stores/useMenuStore';
@@ -49,6 +37,7 @@ import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
 import { messageJoins } from '../services/messageGroups';
 import { GiphyPicker } from './GiphyPicker';
+import { quoteOf } from '../services/quotes';
 import { uploadImageAttachment } from '../services/imageCompression';
 import { p2pFileTransferService } from '../services/p2pFileTransfer';
 import { SERVER_HTTP_URL } from '../config';
@@ -103,7 +92,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   const activeChannel = channels.find((c) => c.id === activeChannelId);
   const currentMessages = (activeChannelId && messages[activeChannelId]) || NO_MESSAGES;
   const currentTyping = activeChannelId ? (typingUsers[activeChannelId] ?? []) : [];
-  const myMember = members.find((m) => m.userId === identity?.userId);
 
   const timeline = useConversationTimeline({
     conversationId: activeChannelId,
@@ -220,13 +208,14 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
 
     const content = inputContent;
     const replyId = replyingTo?.id;
+    const quote = quoteOf(replyingTo);
     const attachments = [...stagedAttachments];
 
     setInputContent('');
     setStagedAttachments([]);
     setReplyingTo(null);
 
-    wsService.sendMessage(activeChannelId, content, replyId, attachments);
+    wsService.sendMessage(activeChannelId, content, replyId, attachments, undefined, quote);
 
     if (identity?.displayName) {
       useChatStore.setState((state) => {
@@ -366,7 +355,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     } else {
       const replyId = replyingTo?.id;
       setReplyingTo(null);
-      wsService.sendMessage(activeChannelId, gifUrl, replyId, []);
+      wsService.sendMessage(activeChannelId, gifUrl, replyId, [], undefined, quoteOf(replyingTo));
     }
   };
 
@@ -455,7 +444,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
         <div
           ref={timeline.listRef}
           onScroll={timeline.handleScroll}
-          className="min-h-0 flex-auto overflow-y-auto p-4 [overflow-anchor:none]"
+          className="min-h-0 flex-auto overflow-y-auto bg-panel p-4 [overflow-anchor:none]"
         >
           <div ref={timeline.contentRef} className="space-y-2">
             {timeline.hasOlder && (
@@ -491,7 +480,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                     <ChatMessageItem
                       message={msg}
                       channelId={activeChannel.id}
-                      currentUserRole={myMember?.role ?? 'member'}
                       onOpenQuote={timeline.showMessage}
                       isHighlighted={msg.id === timeline.highlightedId}
                       onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
@@ -730,19 +718,12 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
               GIF
             </button>
 
-            <FormatMenu inputRef={inputRef} onChange={setInputContent} />
-            <button
-              type="button"
-              onClick={() => openDialog({ type: 'poll', channelId: activeChannel.id })}
-              disabled={connectionStatus !== 'connected'}
-              className="icon-button !bg-transparent hover:!bg-raised disabled:opacity-40"
-              title="Anket oluştur"
-              aria-label="Anket oluştur"
-            >
-              <BarChart3 className="h-4 w-4" />
-            </button>
-
-            <EmojiPicker inputRef={inputRef} onChange={setInputContent} onToggle={setShowEmojis} />
+            <MessageTools
+              inputRef={inputRef}
+              onChange={setInputContent}
+              onToggle={setShowEmojis}
+              pollChannelId={connectionStatus === 'connected' ? activeChannel.id : undefined}
+            />
 
             {/* Text Input */}
             <div className="flex-1 relative">
@@ -780,7 +761,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
           channelId={activeChannel.id}
           rootMessage={activeThreadMessage}
           channelName={activeChannel.name}
-          currentUserRole={myMember?.role ?? 'member'}
           onClose={() => setActiveThreadMessage(null)}
         />
       )}

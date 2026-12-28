@@ -107,6 +107,7 @@ interface ChatState {
   removeGroup: (groupId: string) => void;
   addMember: (groupId: string, member: GroupMember) => void;
   renameMember: (groupId: string, userId: string, displayName: string) => void;
+  setMemberRoles: (groupId: string, memberRoles: Record<string, string[]>) => void;
   removeMember: (groupId: string, userId: string) => void;
   setMemberPresence: (groupId: string, userId: string, shown: PublicPresence) => void;
   setTypingUser: (channelId: string, displayName: string) => void;
@@ -353,6 +354,13 @@ export const useChatStore = create<ChatState>((set) => ({
     set((state) =>
       patchGroupLists(state, groupId, ({ members }) => ({
         members: members.map((m) => (m.userId === userId ? { ...m, displayName } : m)),
+      })),
+    ),
+
+  setMemberRoles: (groupId, memberRoles) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ members }) => ({
+        members: members.map((m) => ({ ...m, roleIds: memberRoles[m.userId] })),
       })),
     ),
 

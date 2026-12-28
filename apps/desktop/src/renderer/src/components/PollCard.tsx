@@ -11,10 +11,10 @@ interface Props {
   poll: Poll;
   channelId: string;
   messageId: string;
-  isAuthor: boolean;
+  canEnd: boolean;
 }
 
-export const PollCard: React.FC<Props> = ({ poll, channelId, messageId, isAuthor }) => {
+export const PollCard: React.FC<Props> = ({ poll, channelId, messageId, canEnd }) => {
   const userId = useAuthStore((s) => s.identity?.userId ?? '');
   const members = useChatStore((s) => s.members);
   const [chosen, setChosen] = useState<number[]>([]);
@@ -111,7 +111,7 @@ export const PollCard: React.FC<Props> = ({ poll, channelId, messageId, isAuthor
         <span className="mr-auto">
           {total} kişi oy verdi{!hasEnded && ` · ${formatTimeLeft(poll.endsAt - now)}`}
         </span>
-        {!hasEnded && isAuthor && (
+        {!hasEnded && canEnd && (
           <button
             type="button"
             className="pill-quiet"

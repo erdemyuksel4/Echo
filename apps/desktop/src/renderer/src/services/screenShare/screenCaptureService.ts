@@ -11,6 +11,11 @@ export interface CaptureOptions {
   hasAudio: boolean;
 }
 
+const wholeScreens = new WeakSet<MediaStream>();
+
+/** Whether a stream of ours shows everything on a screen, and so Echo as well. */
+export const showsWholeScreen = (stream: MediaStream): boolean => wholeScreens.has(stream);
+
 export class ScreenCaptureService {
   async captureScreen(options: CaptureOptions): Promise<MediaStream> {
     const config = SCREEN_QUALITY_PRESETS[options.quality];
@@ -41,6 +46,7 @@ export class ScreenCaptureService {
         // Set motion or detail hint
         videoTrack.contentHint = options.mode;
       }
+      if (options.sourceId.startsWith('screen:')) wholeScreens.add(stream);
       return stream;
     } catch (err) {
       // If audio capture failed, retry without audio

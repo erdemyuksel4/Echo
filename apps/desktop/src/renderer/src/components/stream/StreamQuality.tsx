@@ -2,16 +2,27 @@ import React, { useEffect, useState } from 'react';
 
 const INTERVAL_MS = 2000;
 
+interface Props {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  /** What is sent, while there is no picture of it on screen. */
+  track?: MediaStreamTrack;
+}
+
 /** Size and frame rate of the picture that is really on screen, not the ones that were asked for. */
-export const StreamQuality: React.FC<{ videoRef: React.RefObject<HTMLVideoElement | null> }> = ({
-  videoRef,
-}) => {
+export const StreamQuality: React.FC<Props> = ({ videoRef, track }) => {
   const [text, setText] = useState('');
 
   useEffect(() => {
     let frames: number | null = null;
     let since = performance.now();
     const update = (): void => {
+      if (track) {
+        const { width, height, frameRate } = track.getSettings();
+        if (width && height) {
+          setText(`${width}×${height}${frameRate ? ` · ${Math.round(frameRate)} FPS` : ''}`);
+        }
+        return;
+      }
       const video = videoRef.current;
       if (!video?.videoWidth) return;
       const now = performance.now();
@@ -25,7 +36,7 @@ export const StreamQuality: React.FC<{ videoRef: React.RefObject<HTMLVideoElemen
     update();
     const timer = setInterval(update, INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [videoRef]);
+  }, [videoRef, track]);
 
   if (!text) return null;
   return (

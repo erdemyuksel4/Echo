@@ -35,6 +35,7 @@ import { startOverlay } from './services/overlay';
 import { startAutoInstall } from './services/updates';
 import { useOverlayStore } from './stores/useOverlayStore';
 import { UpdateNotification } from './components/UpdateNotification';
+import { RequiredUpdate } from './components/RequiredUpdate';
 import { WhatsNew } from './components/WhatsNew';
 import { MusicPlayerWidget } from './components/music/MusicPlayerWidget';
 import { MusicModal } from './components/music/MusicModal';
@@ -179,6 +180,7 @@ export const App: React.FC = () => {
       <ContextMenuHost />
       <ProfileCardHost />
       <WhatsNew />
+      <RequiredUpdate />
       {!isOpen && <PassiveOverlay />}
       {isOpen && isPlacingWidget && (
         <div className="fixed inset-0 bg-black/45">

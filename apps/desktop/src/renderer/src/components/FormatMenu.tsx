@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Bold,
   Code,
@@ -7,7 +7,6 @@ import {
   Italic,
   Quote,
   Strikethrough,
-  Type,
   Underline,
   AArrowDown,
   type LucideIcon,
@@ -53,58 +52,25 @@ interface Props {
   onChange: (text: string) => void;
 }
 
-/** The button with the text formats, for the row of a message field. */
-export const FormatMenu: React.FC<Props> = ({ inputRef, onChange }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  return (
-    <div
-      className="shrink-0"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setIsOpen(false);
-      }}
-      onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !isOpen) return;
-        e.stopPropagation();
-        setIsOpen(false);
-      }}
-    >
-      <button
-        type="button"
-        title="Yazı biçimi"
-        aria-label="Yazı biçimi"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen(!isOpen)}
-        className={`icon-button ${isOpen ? '!bg-accent text-white' : '!bg-transparent hover:!bg-raised'}`}
-      >
-        <Type className="h-4 w-4" />
-      </button>
-      {isOpen && (
-        <div
-          role="menu"
-          aria-label="Yazı biçimi"
-          className="absolute bottom-full left-0 z-30 mb-3 grid w-[300px] max-w-full grid-cols-2 gap-0.5 rounded-2xl bg-ink p-2 shadow-panel"
+export const FormatList: React.FC<Props> = ({ inputRef, onChange }) => (
+  <div role="menu" aria-label="Yazı biçimi" className="grid grid-cols-2 gap-0.5">
+    {FORMATS.map((format) => {
+      const Icon = ICONS[format];
+      return (
+        <button
+          key={format}
+          type="button"
+          role="menuitem"
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-fg-soft hover:bg-raised hover:text-white"
+          onClick={() => {
+            formatSelection(inputRef.current, format, onChange);
+          }}
         >
-          {FORMATS.map((format) => {
-            const Icon = ICONS[format];
-            return (
-              <button
-                key={format}
-                type="button"
-                role="menuitem"
-                className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs text-fg-soft hover:bg-raised hover:text-white"
-                onClick={() => {
-                  setIsOpen(false);
-                  formatSelection(inputRef.current, format, onChange);
-                }}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="flex-1">{TEXT_FORMATS[format].label}</span>
-                <span className="text-[11px] text-fg-faint">{KEYS[format]}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
+          <Icon className="h-4 w-4 shrink-0" />
+          <span className="flex-1">{TEXT_FORMATS[format].label}</span>
+          <span className="text-[11px] text-fg-faint">{KEYS[format]}</span>
+        </button>
+      );
+    })}
+  </div>
+);

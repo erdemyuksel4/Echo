@@ -4,17 +4,15 @@ import { useEscapeClose } from '../hooks/useEscapeClose';
 import {
   addEffects,
   deleteEffect,
-  EFFECT_MAX_LEVEL,
   EFFECT_MAX_SECONDS,
-  getEffectLevel,
   loadEffects,
   playEffect,
   renameEffect,
-  setEffectLevel,
   stopEffect,
 } from '../services/soundEffects';
 import { useSoundEffectStore } from '../stores/useSoundEffectStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { Backdrop } from './ui/Backdrop';
 
 export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { effects, playingId } = useSoundEffectStore();
@@ -23,7 +21,6 @@ export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose 
   const [isEditing, setIsEditing] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [error, setError] = useState('');
-  const [level, setLevel] = useState(getEffectLevel);
   useEscapeClose(true, onClose);
 
   useEffect(() => {
@@ -55,12 +52,7 @@ export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose 
         : 'Bastığın efekti odadaki herkes duyar.';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
+    <Backdrop onClose={onClose}>
       <div
         role="dialog"
         aria-label="Ses efektleri"
@@ -139,7 +131,7 @@ export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose 
 
         {error && <p className="mt-3 text-xs text-rose-400">{error}</p>}
 
-        <div className="mt-4 flex flex-wrap items-center gap-4">
+        <div className="mt-4 flex">
           <input
             ref={inputRef}
             type="file"
@@ -161,24 +153,8 @@ export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose 
             <Plus className="h-4 w-4" />
             {isAdding ? 'Ekleniyor...' : 'Efekt ekle'}
           </button>
-          <label className="flex min-w-[220px] flex-1 items-center gap-3 text-xs text-fg-soft">
-            Gönderme sesi
-            <input
-              type="range"
-              min={0}
-              max={EFFECT_MAX_LEVEL}
-              step={0.05}
-              value={level}
-              onChange={(e) => {
-                setLevel(Number(e.target.value));
-                setEffectLevel(Number(e.target.value));
-              }}
-              className="min-w-0 flex-1 cursor-pointer accent-accent-hi"
-            />
-            <span className="w-10 text-right text-fg-mute">%{Math.round(level * 100)}</span>
-          </label>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

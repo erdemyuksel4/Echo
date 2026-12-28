@@ -74,6 +74,9 @@ export const TakeKeysRequestSchema = z.object({
   groupId: IdSchema,
   keys: z.array(GroupKeyPacketSchema),
 });
+/** What a device remembers: the highest key number it has seen, by account and group. */
+export const KeyEpochsSchema = z.record(z.string(), EpochSchema);
+
 export type TakeKeysRequest = z.infer<typeof TakeKeysRequestSchema>;
 export const CreateKeyRequestSchema = z.object({
   groupId: IdSchema,
@@ -90,6 +93,8 @@ export type ShareKeysRequest = z.infer<typeof ShareKeysRequestSchema>;
 /** `broken` names keys whose packet could not be opened, so that somebody shares them again. */
 export const ClientKeysFetchPayloadSchema = z.object({
   broken: z.array(KeyIdSchema).max(100).default([]),
+  /** Nobody has passed the current key on to us, so there should be a new one for everybody. */
+  needsNew: z.boolean().default(false),
 });
 export const ClientKeysPublishPayloadSchema = z.object({
   epoch: EpochSchema,

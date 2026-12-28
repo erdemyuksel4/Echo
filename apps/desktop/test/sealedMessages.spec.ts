@@ -83,7 +83,7 @@ describe('group messages', () => {
     const votes = [['ada'], []];
     const plain = { ...message, id: 'p', content: 'düz' };
     const opened = await openMessages('g', [plain, { ...message, poll: { ...shell, votes } }]);
-    expect(opened[0]).toBe(plain);
+    expect(opened[0]).toEqual(plain);
     expect(opened[1]).toMatchObject({ content: 'gizli', replyToContent: 'önceki', isSealed: true });
     expect(opened[1]?.poll).toEqual({ ...shell, ...poll, votes });
   });
@@ -105,6 +105,32 @@ describe('group messages', () => {
     expect([old, fresh].map((m) => m.content.split(':')[2])).toEqual([first, second]);
     use(bob);
     expect((await openMessages('g', [old, fresh])).map((m) => m.content)).toEqual(['eski', 'yeni']);
+  });
+
+  it('count as encrypted only when they were decrypted here', async () => {
+    use(bob);
+    const forged = { ...(await written(ada, { text: '' })), content: 'düz', isSealed: true };
+    expect((await openMessages('g', [forged]))[0]?.isSealed).toBeUndefined();
+  });
+
+  it('are not written with an old key when the newest one is held back', async () => {
+    let highest = 0;
+    const raise = (_: string, epoch: number) => (highest = Math.max(highest, epoch));
+    const keys = new ConversationKeys(() => ada.own, { highest: () => highest, raise });
+    const [old, fresh] = [1, 2].map((epoch) =>
+      ada.keys.create({ groupId: 'g', epoch, holders: [holder(ada)] }),
+    );
+    const packetOf = async (created: typeof old) => {
+      const { keyId = '', epoch = 0, packets = [] } = (await created) ?? {};
+      return { keyId, epoch, packet: packets[0]?.packet ?? '', fromPubkey: ada.own.publicKeyHex };
+    };
+    const request = { place: placeOf(ada), body: { text: 'x' } };
+    await keys.take({ groupId: 'g', keys: [await packetOf(old)] });
+    expect(await keys.seal(request)).not.toBeNull();
+    highest = 2;
+    expect(await keys.seal(request)).toBeNull();
+    await keys.take({ groupId: 'g', keys: [await packetOf(fresh)] });
+    expect(await keys.seal(request)).not.toBeNull();
   });
 
   it('can be opened after an edit', async () => {
@@ -178,4 +204,18 @@ it('events keep their order while one is being decrypted', async () => {
   await Promise.resolve();
   inbox.push('4', null);
   expect(handled.at(-1)).toBe('4');
+});
+
+it('what follows the last event waits until that one is handled', async () => {
+  const seen: string[] = [];
+  const inbox = new Inbox<string>((event) => seen.push(event));
+  inbox.push('mesaj', () => Promise.resolve('mesaj'));
+  inbox.push('çıkarıldın', null);
+  await new Promise<void>((resolve) =>
+    inbox.afterwards(() => {
+      seen.push('kapandı');
+      resolve();
+    }),
+  );
+  expect(seen).toEqual(['mesaj', 'çıkarıldın', 'kapandı']);
 });

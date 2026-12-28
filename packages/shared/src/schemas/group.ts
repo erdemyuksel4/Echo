@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { RunningPollSchema } from '../poll';
 import { PublicPresenceSchema } from '../presence';
 import { NameStyleSchema } from '../nameStyle';
+import { RoleSchema } from '../roles';
 
 export const UserRoleSchema = z.enum(['owner', 'admin', 'member']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
@@ -31,6 +32,7 @@ export const GroupMemberSchema = z.object({
   status: z.enum(['online', 'idle', 'offline']).default('offline'),
   presence: PublicPresenceSchema.shape.presence,
   nameStyle: NameStyleSchema.optional(),
+  roleIds: z.array(z.string()).optional(),
 });
 
 export type GroupMember = z.infer<typeof GroupMemberSchema>;
@@ -50,6 +52,7 @@ export const GroupSnapshotSchema = z.object({
   members: z.array(GroupMemberSchema),
   inviteCode: z.string().optional(),
   runningPolls: z.array(RunningPollSchema).optional(),
+  roles: z.array(RoleSchema).optional(),
 });
 
 export type GroupSnapshot = z.infer<typeof GroupSnapshotSchema>;

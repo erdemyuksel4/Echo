@@ -35,6 +35,10 @@ import {
   type PresenceMode,
   type PublicPresence,
   ClientPollVotePayloadSchema,
+  ClientRoleSavePayloadSchema,
+  isTooOld,
+  ClientRoleDeletePayloadSchema,
+  ClientMemberRolePayloadSchema,
   NameStyleSchema,
   isSealed,
   pollText,
@@ -61,6 +65,8 @@ import {
 import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
+import { isWriting, readableByOldApps, UPDATE_REQUIRED } from './outdatedApps';
+import { RoleStore } from './roleStore';
 import { KeyStore } from './keyStore';
 import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from './groupPhoto';
 import {
@@ -88,6 +94,8 @@ interface WsSessionAttachment {
   messageCountWindow: number;
   deviceId?: string;
   presence?: PresenceMode;
+  /** This app knows no encryption; see `outdatedApps`. */
+  isOutdated?: boolean;
   /** Set while this connection holds a place in a voice channel. */
   voiceChannelId?: string;
   /** Set while this connection shares its screen in that channel. */
@@ -138,6 +146,7 @@ export class GroupDO extends DurableObject<Env> {
   private musicStates: Map<string, MusicPlaybackState> = new Map(); // channelId -> MusicPlaybackState
   private readonly messages: MessageStore;
   private readonly keys: KeyStore;
+  private readonly roles: RoleStore;
   /** An object starts for any address somebody makes up; only real groups may store anything. */
   private exists = false;
 
@@ -146,6 +155,7 @@ export class GroupDO extends DurableObject<Env> {
     this.sql = this.ctx.storage.sql;
     this.messages = new MessageStore(this.sql);
     this.keys = new KeyStore(this.sql);
+    this.roles = new RoleStore(this.sql);
     this.exists = this.hasGroup();
     if (this.exists) {
       this.initDatabase();
@@ -429,6 +439,7 @@ export class GroupDO extends DurableObject<Env> {
 
     this.messages.prepare();
     this.keys.prepare();
+    this.roles.prepare();
 
     try {
       this.ctx.storage.transactionSync(() => {
@@ -636,8 +647,8 @@ export class GroupDO extends DurableObject<Env> {
 
     if (url.pathname === '/internal/invite/renew' && request.method === 'POST') {
       const { userId } = (await request.json()) as { userId: string };
-      if (!this.isOwner(userId)) {
-        return Response.json({ error: 'Kodu yalnızca grup sahibi yenileyebilir' }, { status: 403 });
+      if (!this.roles.can(userId, 'manageGroup')) {
+        return Response.json({ error: 'Kodu yenileme yetkiniz yok' }, { status: 403 });
       }
       return Response.json({ inviteCode: this.replaceInvite(userId) });
     }
@@ -647,14 +658,14 @@ export class GroupDO extends DurableObject<Env> {
         userId: string;
         targetUserId: string;
       };
-      if (!this.isOwner(userId) || targetUserId === userId) {
-        return Response.json(
-          { error: 'Üyeleri yalnızca grup sahibi çıkarabilir' },
-          { status: 403 },
-        );
+      if (!this.roles.can(userId, 'kickMembers')) {
+        return Response.json({ error: 'Üye çıkarma yetkiniz yok' }, { status: 403 });
       }
       if (!this.isMember(targetUserId)) {
         return Response.json({ error: 'Bu kişi grubun üyesi değil' }, { status: 404 });
+      }
+      if (!this.roles.canRemove(userId, targetUserId)) {
+        return Response.json({ error: 'Bu kişiyi çıkarma yetkiniz yok' }, { status: 403 });
       }
       this.dropMember(targetUserId, 'removed');
       // The person knows the old code.
@@ -784,11 +795,6 @@ export class GroupDO extends DurableObject<Env> {
     return new Response('Not Found', { status: 404 });
   }
 
-  private isOwner(userId: string): boolean {
-    const meta = firstRow(this.sql.exec(`SELECT owner_id FROM group_meta LIMIT 1`));
-    return meta?.owner_id === userId;
-  }
-
   private replaceInvite(userId: string): string {
     const inviteCode = this.ctx.storage.transactionSync(() =>
       renewInvite(this.sql, this.groupId(), userId, Date.now()),
@@ -805,6 +811,7 @@ export class GroupDO extends DurableObject<Env> {
     if (channelId) this.leaveVoiceRoom(userId, channelId);
     this.sql.exec(`DELETE FROM members WHERE user_id = ?`, userId);
     this.keys.memberLeft(userId);
+    this.roles.memberLeft(userId);
 
     this.sendToUser(userId, WsServerEvents.GROUP_DELETED, { groupId, reason });
     for (const { socket, session } of this.otherSessions()) {
@@ -851,6 +858,7 @@ export class GroupDO extends DurableObject<Env> {
       createdAt: r.created_at,
     }));
 
+    const { roles, memberRoles } = this.roles.state();
     const membersCursor = this.sql.exec(`SELECT * FROM members WHERE banned = 0`);
     const connections = this.otherSessions().map((o) => o.session);
 
@@ -863,6 +871,7 @@ export class GroupDO extends DurableObject<Env> {
       banned: Boolean(r.banned),
       ...presenceIn(connections, r.user_id),
       nameStyle: parseNameStyle(r.name_style),
+      roleIds: memberRoles[r.user_id],
     }));
 
     const now = Date.now();
@@ -876,6 +885,7 @@ export class GroupDO extends DurableObject<Env> {
       members,
       inviteCode,
       runningPolls: this.messages.polls.running(now),
+      roles,
     };
   }
 
@@ -915,6 +925,11 @@ export class GroupDO extends DurableObject<Env> {
       }
 
       await this.handleAuth(ws, session, envelope);
+      return;
+    }
+
+    if (session.isOutdated && isWriting(envelope.t)) {
+      this.sendError(ws, 'UPDATE_REQUIRED', UPDATE_REQUIRED, envelope.id);
       return;
     }
 
@@ -1007,6 +1022,11 @@ export class GroupDO extends DurableObject<Env> {
       case WsClientEvents.KEYS_SHARE:
         this.handleKeysShare(session, envelope.d);
         break;
+      case WsClientEvents.ROLE_SAVE:
+      case WsClientEvents.ROLE_DELETE:
+      case WsClientEvents.MEMBER_ROLE:
+        this.handleRoles(ws, session.userId, envelope);
+        break;
       case WsClientEvents.POLL_VOTE:
         this.handlePollVote(ws, session, envelope);
         break;
@@ -1070,7 +1090,8 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    const { userId, pubkey, ts, sig, deviceId, voiceChannelId, presence } = parseRes.data;
+    const { userId, pubkey, ts, sig, deviceId, voiceChannelId, presence, appVersion } =
+      parseRes.data;
 
     // Time window check: ±60 seconds
     const now = Date.now();
@@ -1116,6 +1137,7 @@ export class GroupDO extends DurableObject<Env> {
     session.authenticated = true;
     session.deviceId = deviceId;
     session.presence = presence;
+    session.isOutdated = isTooOld(appVersion, this.env.MIN_APP_VERSION);
     this.takeOverVoicePlace(ws, session, voiceChannelId);
     ws.serializeAttachment(session);
 
@@ -1155,7 +1177,8 @@ export class GroupDO extends DurableObject<Env> {
   private handleKeysFetch(ws: WebSocket, session: WsSessionAttachment, d: unknown): void {
     const parsed = ClientKeysFetchPayloadSchema.safeParse(d ?? {});
     if (!parsed.success) return;
-    const { broken } = parsed.data;
+    const { broken, needsNew } = parsed.data;
+    if (needsNew) this.keys.replaceFor(session.userId);
     if (broken.length > 0) {
       this.keys.forgetBroken(session.userId, broken);
       this.broadcast(WsServerEvents.KEYS_CHANGED, {});
@@ -1417,7 +1440,7 @@ export class GroupDO extends DurableObject<Env> {
       this.sendError(ws, 'MESSAGE_NOT_FOUND', 'Silinecek mesaj bulunamadı', envelope.id);
       return;
     }
-    if (msg.author_id !== session.userId && session.role === 'member') {
+    if (msg.author_id !== session.userId && !this.roles.can(session.userId, 'manageMessages')) {
       this.sendError(ws, 'FORBIDDEN', 'Bu mesajı silme yetkiniz yok', envelope.id);
       return;
     }
@@ -1433,6 +1456,26 @@ export class GroupDO extends DurableObject<Env> {
         threadCount: this.messages.countReply(threadId, -1),
       });
     }
+  }
+
+  private handleRoles(ws: WebSocket, userId: string, { t, d }: WsEnvelope): void {
+    const refusal = this.ctx.storage.transactionSync(() => this.changeRoles(userId, t, d));
+    if (refusal) this.sendError(ws, 'FORBIDDEN', refusal);
+    else this.broadcast(WsServerEvents.ROLES_UPDATED, this.roles.state());
+  }
+
+  private changeRoles(userId: string, type: string, data: unknown): string | null {
+    if (type === WsClientEvents.ROLE_SAVE) {
+      const role = ClientRoleSavePayloadSchema.safeParse(data);
+      if (role.success) return this.roles.save(userId, role.data, ulid(), Date.now());
+    } else if (type === WsClientEvents.ROLE_DELETE) {
+      const role = ClientRoleDeletePayloadSchema.safeParse(data);
+      if (role.success) return this.roles.remove(userId, role.data.roleId);
+    } else {
+      const change = ClientMemberRolePayloadSchema.safeParse(data);
+      if (change.success) return this.roles.assign(userId, change.data);
+    }
+    return 'Rol bilgileri geçersiz';
   }
 
   private handlePollVote(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -1456,8 +1499,11 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
     const { channelId, messageId } = parse.data;
-    if (this.messages.find(messageId, channelId)?.author_id !== session.userId) {
-      this.sendError(ws, 'FORBIDDEN', 'Yalnızca kendi anketinizi bitirebilirsiniz');
+    const poll = this.messages.find(messageId, channelId);
+    const isAllowed =
+      poll?.author_id === session.userId || this.roles.can(session.userId, 'manageMessages');
+    if (!poll || !isAllowed) {
+      this.sendError(ws, 'FORBIDDEN', 'Bu anketi bitirme yetkiniz yok');
       return;
     }
     this.messages.polls.end(messageId, Date.now());
@@ -1588,7 +1634,7 @@ export class GroupDO extends DurableObject<Env> {
     session: WsSessionAttachment,
     envelope: WsEnvelope,
   ): void {
-    if (session.role !== 'owner' && session.role !== 'admin') {
+    if (!this.roles.can(session.userId, 'manageChannels')) {
       this.sendError(ws, 'FORBIDDEN', 'Kanal oluşturma yetkiniz yok');
       return;
     }
@@ -1627,7 +1673,7 @@ export class GroupDO extends DurableObject<Env> {
     session: WsSessionAttachment,
     envelope: WsEnvelope,
   ): void {
-    if (session.role !== 'owner' && session.role !== 'admin') {
+    if (!this.roles.can(session.userId, 'manageChannels')) {
       this.sendError(ws, 'FORBIDDEN', 'Kanal düzenleme yetkiniz yok');
       return;
     }
@@ -1652,7 +1698,7 @@ export class GroupDO extends DurableObject<Env> {
     session: WsSessionAttachment,
     envelope: WsEnvelope,
   ): void {
-    if (session.role !== 'owner' && session.role !== 'admin') {
+    if (!this.roles.can(session.userId, 'manageChannels')) {
       this.sendError(ws, 'FORBIDDEN', 'Kanal silme yetkiniz yok');
       return;
     }
@@ -1885,7 +1931,8 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceStatePayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { channelId, muted, deafened, speaking, camera, playingSound } = parse.data;
+    const { channelId, muted, deafened, speaking, camera, playingSound, playingEffect } =
+      parse.data;
     const room = this.voiceRooms.get(channelId);
     const participant = room?.get(session.userId);
     if (!participant) return;
@@ -1898,6 +1945,7 @@ export class GroupDO extends DurableObject<Env> {
     participant.deafened = deafened;
     participant.speaking = speaking;
     participant.playingSound = playingSound;
+    participant.playingEffect = playingEffect;
     if (camera !== undefined) participant.camera = camera;
 
     // Speaking changes all the time and means nothing after a restart, so it is not written.
@@ -1920,6 +1968,7 @@ export class GroupDO extends DurableObject<Env> {
       speaking,
       camera: participant.camera,
       playingSound,
+      playingEffect,
     });
   }
 
@@ -2180,7 +2229,7 @@ export class GroupDO extends DurableObject<Env> {
       const att = ws.deserializeAttachment() as WsSessionAttachment | null;
       if (att?.userId === userId) {
         try {
-          ws.send(payload);
+          ws.send(att.isOutdated ? readableByOldApps(payload) : payload);
         } catch {
           // ignore write failure
         }
@@ -2428,8 +2477,10 @@ export class GroupDO extends DurableObject<Env> {
   }
 
   private send(ws: WebSocket, type: string, data: unknown, id?: string): void {
+    const payload = JSON.stringify({ v: 1, t: type, id, d: data });
+    const session = ws.deserializeAttachment() as WsSessionAttachment | null;
     try {
-      ws.send(JSON.stringify({ v: 1, t: type, id, d: data }));
+      ws.send(session?.isOutdated ? readableByOldApps(payload) : payload);
     } catch {
       // socket likely closed
     }
@@ -2443,7 +2494,7 @@ export class GroupDO extends DurableObject<Env> {
       if (!att?.authenticated) continue;
       if (skipUserId && att.userId === skipUserId) continue;
       try {
-        ws.send(payload);
+        ws.send(att.isOutdated ? readableByOldApps(payload) : payload);
       } catch {
         // ignore write failure
       }

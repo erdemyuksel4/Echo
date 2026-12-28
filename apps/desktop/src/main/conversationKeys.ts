@@ -23,7 +23,10 @@ import {
   type ShareKeysRequest,
   type TakeKeysRequest,
 } from '@echo/shared';
+import path from 'node:path';
+import { app } from 'electron';
 import { appIpc } from './appIpc';
+import { KeyEpochs } from './keyEpochs';
 
 /**
  * Encrypts and decrypts messages. The keys stay in this process and in memory: they arrive
@@ -32,7 +35,10 @@ import { appIpc } from './appIpc';
 export class ConversationKeys {
   private readonly keys = new Map<string, Map<string, GroupKey>>();
 
-  constructor(private readonly ownKeys: () => OwnKeys | null) {}
+  constructor(
+    private readonly ownKeys: () => OwnKeys | null,
+    private readonly epochs?: Pick<KeyEpochs, 'highest' | 'raise'>,
+  ) {}
 
   /** `broken` are packets nobody can use, `hasNew` says that more messages can be read now. */
   async take({
@@ -44,7 +50,11 @@ export class ConversationKeys {
     const known = this.of(own, groupId);
     const fresh = packets.filter((p) => !known.has(p.keyId));
     const opened = await Promise.all(fresh.map((p) => unpackGroupKey(own, groupId, p)));
-    for (const key of opened) if (key) known.set(key.keyId, key);
+    for (const key of opened) {
+      if (!key) continue;
+      known.set(key.keyId, key);
+      this.epochs?.raise(nameOf(own, groupId), key.epoch);
+    }
     return {
       broken: fresh.filter((_, i) => !opened[i]).map((p) => p.keyId),
       hasNew: opened.some(Boolean),
@@ -94,16 +104,20 @@ export class ConversationKeys {
       return sealForPerson(own, { userId: place.toUserId, pubkey: peerPubkey }, body);
     }
     const [newest] = [...this.of(own, place.groupId).values()].sort((a, b) => b.epoch - a.epoch);
+    if (newest && newest.epoch < (this.epochs?.highest(nameOf(own, place.groupId)) ?? 0))
+      return null;
     return newest && place.authorId === own.userId ? sealForGroup(newest, place, body) : null;
   }
 
   private of(own: OwnKeys, groupId: string): Map<string, GroupKey> {
-    const name = `${own.userId}|${groupId.toLowerCase()}`;
+    const name = nameOf(own, groupId);
     const known = this.keys.get(name) ?? new Map<string, GroupKey>();
     this.keys.set(name, known);
     return known;
   }
 }
+
+const nameOf = (own: OwnKeys, groupId: string): string => `${own.userId}|${groupId.toLowerCase()}`;
 
 /** Leaves out whoever has a public key that is not theirs. */
 async function packFor<Receiver extends KeyHolder>(
@@ -127,7 +141,8 @@ async function packFor<Receiver extends KeyHolder>(
 }
 
 export function registerConversationKeysIpc(ownKeys: () => OwnKeys | null): void {
-  const keys = new ConversationKeys(ownKeys);
+  const epochs = new KeyEpochs(() => path.join(app.getPath('userData'), 'key-epochs.json'));
+  const keys = new ConversationKeys(ownKeys, epochs);
   appIpc.handle('e2ee:takeKeys', (_, input: unknown) =>
     keys.take(TakeKeysRequestSchema.parse(input)),
   );

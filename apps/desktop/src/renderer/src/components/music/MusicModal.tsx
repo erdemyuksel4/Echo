@@ -27,6 +27,7 @@ import { getSignedAuthHeaders } from '../../services/signedFetch';
 import { serverNow } from '../../services/serverClock';
 import { webrtcService } from '../../services/webrtc';
 import { SERVER_HTTP_URL } from '../../config';
+import { Backdrop } from '../ui/Backdrop';
 
 const MUSIC_BOT_ID = 'bot-music';
 
@@ -202,7 +203,7 @@ export const MusicModal: React.FC = () => {
   if (!isPanelOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
+    <Backdrop>
       <div className="w-full max-w-xl rounded-2xl border border-line bg-panel shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5 bg-panel">
@@ -623,6 +624,6 @@ export const MusicModal: React.FC = () => {
           </div>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

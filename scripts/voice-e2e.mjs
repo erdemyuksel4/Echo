@@ -29,6 +29,22 @@ async function savePage(client) {
   writeFileSync(process.env.ECHO_E2E_PAGE, page);
 }
 
+/** Moves a slider in the menu of a person. */
+async function setSlider(client, name, label, percent) {
+  await client.eval(`[...document.querySelectorAll('span, div')]
+    .filter((el) => el.textContent.trim() === '${name}').at(-1)
+    .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 200, clientY: 200 }))`);
+  const slider = `[...document.querySelectorAll('[role=menu] input[type=range]')]
+    .find((el) => el.closest('label, div').textContent.includes('${label}'))`;
+  await client.until(`!!${slider}`, label);
+  await client.eval(`(() => {
+    const el = ${slider};
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '${percent}');
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  })()`);
+}
+
 const scenarios = {
   async basic(a, b) {
     await a.joinVoice();
@@ -169,12 +185,13 @@ const scenarios = {
     const speech = (await a.eval('__loudness(13800)')).rms;
     const heard = {};
     for (const level of [1, 0.5]) {
+      // The listener decides how loud this person's sounds are.
+      if (level < 1) await setSlider(a, 'Test B', 'Giriş ve çıkış sesi', level * 100);
       await b.click('Bağlantıyı Kes');
       await b.eval(`(() => {
         const samples = Int16Array.from({ length: 48000 }, (_, i) => (i % 48 < 24 ? 19660 : -19660));
         const text = Array.from(new Uint8Array(samples.buffer), (c) => String.fromCharCode(c));
         localStorage.setItem('echo_voice_sound_join', btoa(text.join('')));
-        localStorage.setItem('echo_voice_sound_join_level', '${level}');
       })()`);
       // Settings are read once, so start again like after closing Echo
       await b.cdp('Page.reload');
@@ -195,7 +212,7 @@ const scenarios = {
     check('join sound: arrives', heard[1] > SILENT, detail);
     check('join sound: about as loud as speech', ratio > 0.5 && ratio < 1.6, detail);
     check(
-      'join sound: follows the chosen level',
+      'join sound: follows the level of the listener',
       heard[0.5] < heard[1] * 0.7,
       heard[0.5].toFixed(3),
     );

@@ -103,4 +103,47 @@ describe('Outbox', () => {
     expect(outbox.confirm('unknown')).toBe(false);
     expect(outbox.refuse('unknown', '')).toBe(false);
   });
+
+  describe('with messages that are encrypted first', () => {
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+
+    it('sends them in the order they were written', async () => {
+      const sent: string[] = [];
+      const ready = new Map<string, () => void>();
+      outbox = new Outbox(async ({ content }) => {
+        await new Promise<void>((resolve) => ready.set(content, resolve));
+        return () => sent.push(content) > 0;
+      });
+      outbox.send(text('resimli'));
+      outbox.send(text('kısa'));
+      ready.get('kısa')?.();
+      await settle();
+      expect(sent).toEqual([]);
+      ready.get('resimli')?.();
+      await settle();
+      expect(sent).toEqual(['resimli', 'kısa']);
+    });
+
+    it('says why one could not be encrypted and goes on with the next', async () => {
+      const sent: string[] = [];
+      outbox = new Outbox(async ({ content }) => {
+        if (content === 'bir') throw new Error('Anahtar yok.');
+        return () => sent.push(content) > 0;
+      });
+      outbox.send(text('bir'));
+      outbox.send(text('iki'));
+      await settle();
+      expect(waiting()[0]).toMatchObject({ status: 'failed', note: 'Anahtar yok.' });
+      expect(sent).toEqual(['iki']);
+    });
+
+    it('does not send one twice when the connection returns meanwhile', async () => {
+      let sent = 0;
+      outbox = new Outbox(async () => () => ++sent > 0);
+      outbox.send(text('selam'));
+      outbox.resume('g');
+      await settle();
+      expect(sent).toBe(1);
+    });
+  });
 });

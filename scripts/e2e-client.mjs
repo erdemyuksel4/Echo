@@ -89,21 +89,26 @@ function pageHooks() {
   };
   // Average level and highest sample over a period, i.e. how loud it is and whether it clips
   window.__loudness = async (ms) => {
-    let sum = 0;
-    let count = 0;
-    let max = 0;
+    // The app's own sounds have an output as well; the person is the loudest one.
+    const heard = new Map();
     const end = Date.now() + ms;
     while (Date.now() < end) {
-      const { analyser } = window.__taps.at(-1);
-      const buf = new Float32Array(analyser.fftSize);
-      analyser.getFloatTimeDomainData(buf);
-      for (const v of buf) {
-        sum += v * v;
-        max = Math.max(max, Math.abs(v));
+      for (const { ctx, analyser } of window.__taps) {
+        // A closed output keeps showing the last thing it played.
+        if (ctx.state !== 'running') continue;
+        const tap = heard.get(analyser) ?? { sum: 0, count: 0, max: 0 };
+        heard.set(analyser, tap);
+        const buf = new Float32Array(analyser.fftSize);
+        analyser.getFloatTimeDomainData(buf);
+        for (const v of buf) {
+          tap.sum += v * v;
+          tap.max = Math.max(tap.max, Math.abs(v));
+        }
+        tap.count += buf.length;
       }
-      count += buf.length;
       await new Promise((r) => setTimeout(r, 40));
     }
+    const { sum, count, max } = [...heard.values()].sort((x, y) => y.sum - x.sum)[0];
     return { rms: Math.sqrt(sum / count), max };
   };
   window.__type = (placeholder, value) => {

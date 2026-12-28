@@ -19,13 +19,15 @@ import {
   NewMessagesLine,
   OlderMessages,
 } from './ConversationParts';
+import { PlainMark } from './PlainMark';
 import { formatMessageTime, startsNewDay } from '../services/messageDates';
 import { serverNow } from '../services/serverClock';
 import { PendingMessages } from './PendingMessages';
 import { messageJoins } from '../services/messageGroups';
-import { RichText } from './RichText';
-import { EmojiPicker } from './EmojiPicker';
-import { FormatMenu, formatSelection } from './FormatMenu';
+import { MessageText } from './MessageText';
+import { countOnlyEmojis } from '../services/emojis';
+import { MessageTools } from './MessageTools';
+import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { PanelDockStrip } from './panels/PanelDockStrip';
@@ -34,6 +36,11 @@ const NO_MESSAGES: DmMessage[] = [];
 
 interface DmChatAreaProps {
   peer: ActivePeer;
+}
+
+function bubbleStyle(text: string, isMe: boolean): string {
+  if (countOnlyEmojis(text) > 0) return '';
+  return `px-4 py-2.5 ${isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'}`;
 }
 
 export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
@@ -131,7 +138,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       <div
         ref={timeline.listRef}
         onScroll={timeline.handleScroll}
-        className="min-h-0 flex-auto overflow-y-auto p-4 [overflow-anchor:none]"
+        className="min-h-0 flex-auto overflow-y-auto bg-panel p-4 [overflow-anchor:none]"
       >
         <div ref={timeline.contentRef} className="space-y-4">
           {timeline.hasOlder && (
@@ -206,6 +213,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                             {isMe ? 'Sen' : msg.fromName}
                           </UserName>
                           <span className="text-[11px] text-fg-faint">{timeStr}</span>
+                          <PlainMark isSealed={msg.isSealed} createdAt={msg.createdAt} />
                         </div>
                       )}
 
@@ -218,13 +226,11 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                           )
                         }
                         title={joins.toPrevious ? timeStr : undefined}
-                        className={`w-fit select-text break-words rounded-2xl px-4 py-2.5 text-sm text-fg ${
+                        className={`w-fit select-text break-words rounded-2xl text-sm text-fg ${
                           isMe ? 'ml-auto' : ''
-                        } ${
-                          isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'
-                        }`}
+                        } ${bubbleStyle(msg.content, isMe)}`}
                       >
-                        <RichText text={msg.content} />
+                        <MessageText text={msg.content} />
                       </div>
                     </div>
                   </div>
@@ -243,8 +249,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
           onSubmit={handleSend}
           className="relative flex items-center rounded-full bg-ink pl-1.5"
         >
-          <FormatMenu inputRef={inputRef} onChange={setContent} />
-          <EmojiPicker inputRef={inputRef} onChange={setContent} />
+          <MessageTools inputRef={inputRef} onChange={setContent} />
           <input
             ref={inputRef}
             type="text"

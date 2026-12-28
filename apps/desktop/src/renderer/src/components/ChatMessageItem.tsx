@@ -19,6 +19,8 @@ import {
   type Attachment,
   type Message,
 } from '@echo/shared';
+import { PlainMark } from './PlainMark';
+import { useCan } from '../services/permissions';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
@@ -33,6 +35,7 @@ import { PollCard } from './PollCard';
 import { SpoilerCover } from './SpoilerCover';
 import { colorFor } from './ui/colors';
 import { isTooLong, LengthCounter } from './ConversationParts';
+import { MessageText } from './MessageText';
 import { RichText } from './RichText';
 import { ImageViewerModal } from './ImageViewerModal';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
@@ -183,7 +186,6 @@ const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, channelId, author
 interface Props {
   message: Message;
   channelId: string;
-  currentUserRole?: 'owner' | 'admin' | 'member';
   onOpenThread?: (message: Message) => void;
   isInThreadPanel?: boolean;
   joins?: MessageJoins;
@@ -194,7 +196,6 @@ interface Props {
 export const ChatMessageItem: React.FC<Props> = ({
   message,
   channelId,
-  currentUserRole = 'member',
   onOpenThread,
   isInThreadPanel = false,
   joins,
@@ -202,7 +203,8 @@ export const ChatMessageItem: React.FC<Props> = ({
   isHighlighted = false,
 }) => {
   const { identity } = useAuthStore();
-  const { setReplyingTo } = useChatStore();
+  const { setReplyingTo, activeGroupId } = useChatStore();
+  const canModerate = useCan(activeGroupId, 'manageMessages');
 
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState('');
@@ -211,9 +213,8 @@ export const ChatMessageItem: React.FC<Props> = ({
   const text = useMessageText(message.channelId, message.content);
 
   const isAuthor = identity?.userId === message.authorId;
-  // Edits are still sent as plain text, which must never replace an encrypted one.
-  const canEdit = isAuthor && !message.poll && !message.isSealed && !isSealed(message.content);
-  const canDelete = isAuthor || currentUserRole === 'owner' || currentUserRole === 'admin';
+  const canEdit = isAuthor && !message.poll && !isSealed(message.content);
+  const canDelete = isAuthor || canModerate;
 
   const mediaEmbeds = useMemo(() => extractMediaUrls(text), [text]);
 
@@ -244,7 +245,7 @@ export const ChatMessageItem: React.FC<Props> = ({
     if (!editContent.trim() || isTooLong(editContent)) return;
 
     if (editContent.trim() !== text) {
-      wsService.editMessage(channelId, message.id, editContent.trim());
+      void wsService.editMessage(message, editContent);
     }
     setIsEditing(false);
   };
@@ -471,6 +472,9 @@ export const ChatMessageItem: React.FC<Props> = ({
               {sentAt}
             </span>
             {message.editedAt && editedTag}
+            {!message.externalSource && (
+              <PlainMark isSealed={message.isSealed} createdAt={message.createdAt} />
+            )}
           </div>
         )}
 
@@ -514,13 +518,13 @@ export const ChatMessageItem: React.FC<Props> = ({
             poll={message.poll}
             channelId={channelId}
             messageId={message.id}
-            isAuthor={isAuthor}
+            canEnd={isAuthor || canModerate}
           />
         ) : (
           <>
             {!isOnlyMediaLink && text && (
               <div className="mt-0.5 select-text break-words text-sm text-fg">
-                <RichText text={text} />
+                <MessageText text={text} />
               </div>
             )}
             {joins?.toPrevious && message.editedAt && editedTag}

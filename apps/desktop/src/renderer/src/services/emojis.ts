@@ -56,6 +56,17 @@ const STORAGE_KEY = 'echo_recent_emojis';
 const MAX_RECENT = 16;
 const KNOWN = new Set(EMOJI_GROUPS.flatMap((group) => group.emojis));
 
+const MAX_BIG = 12;
+const EMOJI =
+  /(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*(?:\u200D\p{Extended_Pictographic}[\uFE0F\p{Emoji_Modifier}]*)*)/gu;
+
+/** How many emojis a text consists of; 0 when it has anything else in it, or too many. */
+export function countOnlyEmojis(text: string): number {
+  if (text.replace(EMOJI, '').trim() !== '') return 0;
+  const count = text.match(EMOJI)?.length ?? 0;
+  return count <= MAX_BIG ? count : 0;
+}
+
 /** The emojis used last on this computer, newest first. */
 export function readRecentEmojis(): string[] {
   try {

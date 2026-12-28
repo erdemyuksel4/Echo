@@ -7,6 +7,7 @@ import { signingTime } from '../services/serverClock';
 import { wsService } from '../services/websocket';
 import { webrtcService } from '../services/webrtc';
 import { SERVER_HTTP_URL } from '../config';
+import { Backdrop } from './ui/Backdrop';
 
 interface Props {
   isOpen: boolean;
@@ -89,14 +90,8 @@ export const DeleteGroupModal: React.FC<Props> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 select-none p-4"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-md rounded-xl bg-panel border border-line shadow-2xl p-6 relative fade-in "
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Backdrop onClose={onClose}>
+      <div className="w-full max-w-md rounded-xl bg-panel border border-line shadow-2xl p-6 relative fade-in ">
         <button
           onClick={onClose}
           className="absolute right-4 top-4 text-fg-mute hover:text-white transition"
@@ -183,6 +178,6 @@ export const DeleteGroupModal: React.FC<Props> = ({
           </button>
         </div>
       </div>
-    </div>
+    </Backdrop>
   );
 };

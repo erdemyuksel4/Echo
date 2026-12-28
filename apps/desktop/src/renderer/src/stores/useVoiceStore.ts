@@ -86,6 +86,7 @@ export interface VoiceState {
       speaking: boolean;
       camera?: boolean;
       playingSound?: boolean;
+      playingEffect?: boolean;
     },
   ) => void;
 
@@ -453,6 +454,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
               speaking,
               camera: update.camera !== undefined ? update.camera : p.camera,
               playingSound: Boolean(update.playingSound),
+              playingEffect: Boolean(update.playingEffect),
             };
           }),
         },

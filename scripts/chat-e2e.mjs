@@ -6,7 +6,7 @@
 //
 // ECHO_E2E_GIF is a moving GIF for the gifphoto scenario.
 // ECHO_E2E_SERVER picks another local server than http://localhost:8787.
-/* global btoa, crypto, fetch, TextEncoder, window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
+/* global window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -83,12 +83,22 @@ const choose = async (client, item) => {
   await client.until(`!!__button(${q(item)})`, `button ${item}`);
   await client.eval(`__button(${q(item)}).click()`);
 };
+/** Emojis, text formats and polls are behind one button. */
+const openTools = async (client, tab) => {
+  await client.click('Emoji, yazı biçimi ve anket');
+  await choose(client, tab);
+};
 /** The bar over the message field names the message that is being answered. */
 const quotes = (client, text) =>
   client
     .until(`!!document.querySelector('[data-reply-bar]')?.innerText.includes(${q(text)})`, text)
     .then(() => true)
     .catch(() => false);
+/** What a changed app could send. */
+const sendRaw = (client, t, d) =>
+  client.eval(
+    `__sockets.filter((s) => s.url.includes('/ws/group/')).at(-1).send(${q(JSON.stringify({ v: 1, t, d }))})`,
+  );
 const openMenu = (client, text) => client.eval(`__menu(${q(text)})`);
 
 async function prepare(...clients) {
@@ -167,85 +177,6 @@ const fakeHistory = (client, total) =>
       answer(undefined, 100);
     })()`);
 
-/**
- * Encrypts what the page sends, as a later version of Echo will do by itself: this version can
- * only read. Pictures are uploaded as encrypted files.
- */
-function sealingHooks(serverUrl) {
-  const plainSend = WebSocket.prototype.send;
-  const base64 = (bytes) => {
-    let text = '';
-    for (const byte of bytes) text += String.fromCharCode(byte);
-    return btoa(text);
-  };
-  async function upload(groupId, attachment) {
-    const data = await (await fetch(attachment.url)).arrayBuffer();
-    const key = crypto.getRandomValues(new Uint8Array(32));
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const aes = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
-    const additionalData = new TextEncoder().encode('echo-file|');
-    const encrypted = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData },
-      aes,
-      data,
-    );
-    const sealed = new Uint8Array([...iv, ...new Uint8Array(encrypted)]);
-    const ts = Date.now();
-    const signed = await window.echoApi.signAuth(`attachment:${groupId.toLowerCase()}`, ts);
-    const response = await fetch(`${serverUrl}/api/groups/${groupId}/attachments`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Echo-User-Id': signed.userId,
-        'X-Echo-Pubkey': signed.pubkey,
-        'X-Echo-Ts': String(ts),
-        'X-Echo-Sig': signed.sig,
-      },
-      body: JSON.stringify({
-        filename: 'dosya',
-        mimeType: 'application/octet-stream',
-        sizeBytes: sealed.length,
-        totalChunks: 1,
-        chunks: [{ index: 0, dataBase64: base64(sealed) }],
-      }),
-    });
-    const { attachment: shell } = await response.json();
-    const hex = [...key].map((b) => b.toString(16).padStart(2, '0')).join('');
-    return { shell, inner: { ...attachment, id: shell.id, url: `${shell.url}#key=${hex}` } };
-  }
-  async function seal(socket, event) {
-    const { d } = event;
-    const { identity } = await window.echoApi.getIdentityState();
-    const groupId = socket.url.split('/ws/group/')[1];
-    const files = [];
-    for (const file of d.attachments ?? []) files.push(await upload(groupId, file));
-    const quoted = document.querySelector('[data-reply-bar]')?.innerText;
-    const place = groupId
-      ? { kind: 'group', groupId, channelId: d.channelId, authorId: identity.userId }
-      : { kind: 'dm', fromUserId: identity.userId, toUserId: d.toUserId };
-    const body = {
-      text: d.poll ? '' : d.content,
-      attachments: files.map((f) => f.inner),
-      ...(d.poll && { poll: { question: d.poll.question, answers: d.poll.answers } }),
-      ...((d.replyTo || quoted) && { quote: window.__quote }),
-    };
-    d.content = await window.echoApi.e2ee.seal({ place, body, peerPubkey: window.__peerPubkey });
-    if (groupId && d.attachments) d.attachments = files.map((f) => f.shell);
-    if (d.poll) {
-      const answers = d.poll.answers.map((_, i) => String(i + 1));
-      d.poll = { ...d.poll, question: 'Anket', answers };
-    }
-    plainSend.call(socket, JSON.stringify(event));
-  }
-  WebSocket.prototype.send = function (data) {
-    const event = String(data).startsWith('{') ? JSON.parse(data) : null;
-    const isWritten = ['msg.send', 'msg.edit', 'dm.send'].includes(event?.t);
-    if (isWritten && window.__sealing) void seal(this, event);
-    else plainSend.call(this, data);
-  };
-  window.__sealing = true;
-}
-
 /** The newest key a client would write with, or null while it has none. */
 const newestKey = (client) =>
   client.eval(`(async () => {
@@ -273,11 +204,12 @@ function isStored(text) {
     dirname(fileURLToPath(import.meta.url)),
     '../apps/server/.wrangler/state/v3/do',
   );
+  // SQLite removes files of its own while they are being looked at.
+  const isThere = (path) => (statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0) > START;
   return readdirSync(root, { recursive: true, withFileTypes: true })
-    .filter(
-      (entry) => entry.isFile() && statSync(join(entry.parentPath, entry.name)).mtimeMs > START,
-    )
-    .some((entry) => readFileSync(join(entry.parentPath, entry.name)).includes(text));
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .some((path) => isThere(path) && readFileSync(path).includes(text));
 }
 const START = Date.now() - 60_000;
 
@@ -287,7 +219,7 @@ const scenarios = {
     await say(a, 'merhaba dünya');
     check('text: B reads it', await sees(b, 'merhaba dünya'));
     const sent = await a.eval(`__sent.filter((m) => m.includes('msg.send')).join()`);
-    check('text: sent as plain text', sent.includes('merhaba') && !sent.includes('e2ee:'));
+    check('text: sent encrypted', !sent.includes('merhaba') && sent.includes('e2ee:v2:'));
     check(
       'text: nothing stays pending',
       (await a.eval('document.querySelectorAll("[data-pending]").length')) === 0,
@@ -419,17 +351,30 @@ const scenarios = {
     await a.eval('window.echoApi.overlay.open()');
     await a.eval(`__fill(__messageBox(), 'selam dünya')`);
     await a.eval('__messageBox().setSelectionRange(5, 5)');
-    await a.click('Emoji Ekle');
+    await openTools(a, 'Emoji');
     const emoji = (e) => `document.querySelector('[aria-label="Emojiler"] [aria-label="${e}"]')`;
     await a.until(`!!${emoji('😂')}`, 'emojis');
     for (const e of ['😂', '🔥']) {
       await a.eval(`${emoji(e)}.click()`);
       await sleep(120);
     }
-    check('emojis: go to the cursor', (await a.eval('__messageBox().value')) === 'selam😂🔥 dünya');
     await savePage(a);
+    check('emojis: go to the cursor', (await a.eval('__messageBox().value')) === 'selam😂🔥 dünya');
     await a.eval('__messageBox().form.requestSubmit()');
     check('emojis: arrive', await sees(b, 'selam😂🔥 dünya'));
+    await say(a, '🎉');
+    check(
+      'emojis: big when alone',
+      await b
+        .until(
+          `parseFloat(getComputedStyle(document.querySelector('[data-big-emojis]') ?? document.body).fontSize) > 60`,
+          'big',
+        )
+        .then(
+          () => true,
+          () => false,
+        ),
+    );
   },
 
   // A reply shows what it answers, with its picture, and leads there.
@@ -536,7 +481,7 @@ const scenarios = {
   async polls(a, b) {
     await inOneGroup(a, b);
     await a.eval('window.echoApi.overlay.open()');
-    await a.click('Anket oluştur');
+    await openTools(a, 'Anket');
     await a.until(`!!document.querySelector('[role=dialog]')`, 'dialog');
     const field = (n) =>
       `document.querySelectorAll('[role=dialog] input:not([type=checkbox])')[${n}]`;
@@ -638,7 +583,7 @@ const scenarios = {
     await b.until('!!__messageBox()', 'message box');
     await b.eval(`__fill(__messageBox(), 'katil uşak')`);
     await b.eval(`__messageBox().setSelectionRange(6, 10)`);
-    await b.click('Yazı biçimi');
+    await openTools(b, 'Yazı biçimi');
     await b.until(`!!document.querySelector('[role=menu]')`, 'formats');
     await b.eval(
       `[...document.querySelectorAll('[role=menu] button')].find((x) => x.textContent === 'Spoiler').click()`,
@@ -1025,25 +970,87 @@ const scenarios = {
   async versions(a, b) {
     await inOneGroup(a, b);
     await say(a, 'yeniden eskiye');
-    check('versions: B reads A', await sees(b, 'yeniden eskiye'));
+    check('versions: B is told to update', await sees(b, 'Okumak için Echo’yu güncelle'));
     await say(b, 'eskiden yeniye');
-    check('versions: A reads B', await sees(a, 'eskiden yeniye'));
-    check(
-      'versions: A never shows a cipher',
-      !(await a.eval(`document.body.innerText.includes('e2ee:')`)),
-    );
-    await a.eval(`__menu('eskiden yeniye')`);
-    await choose(a, 'Yanıtla');
-    check('versions: quote is readable', await quotes(a, 'eskiden yeniye'));
-    await openMenu(a, 'Test B');
-    await choose(a, 'Mesaj gönder');
-    await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
-    await say(a, 'özel yeniden');
+    check('versions: B may not write', await sees(b, 'Mesaj yazmak için Echo’yu güncelle'));
+    check('versions: A gets nothing from it', !(await sees(a, 'eskiden yeniye', 1500)));
+    const showsCipher = `document.body.innerText.includes('e2ee:')`;
+    check('versions: B never shows a cipher', !(await b.eval(showsCipher)));
     await openMenu(b, 'Test A');
     await choose(b, 'Mesaj gönder');
-    check('versions: B reads the direct message', await sees(b, 'özel yeniden'));
+    await b.until(`__messageBox()?.placeholder.includes('Test A')`, 'direct message');
     await say(b, 'özel eskiden');
-    check('versions: A reads the answer', await sees(a, 'özel eskiden'));
+    check('versions: no direct messages either', !(await sees(a, 'özel eskiden', 1500)));
+  },
+
+  // Roles are made and given by the owner, and allow what they say.
+  async roles(a, b) {
+    await inOneGroup(a, b);
+    for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
+    await say(a, 'silinecek');
+    await sees(b, 'silinecek');
+    const items = async (client, name) => {
+      await openMenu(client, name);
+      await sleep(200);
+      const text = await client.eval(
+        `[...document.querySelectorAll('[role=menu]')].map((m) => m.innerText).join()`,
+      );
+      await client.eval(
+        `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+      );
+      await sleep(100);
+      return text;
+    };
+    check(
+      'roles: B may not delete at first',
+      !(await items(b, 'silinecek')).includes('Mesajı sil'),
+    );
+    check('roles: B sees no settings', !(await items(b, 'E2E')).includes('Grup ayarları'));
+
+    await openMenu(a, 'E2E');
+    await choose(a, 'Grup ayarları');
+    await choose(a, 'Rol oluştur');
+    await a.until(`!!document.querySelector('[aria-label="Grup ayarları"] input')`, 'editor');
+    await a.eval(
+      `__fill(document.querySelector('[aria-label="Grup ayarları"] input'), 'Moderatör')`,
+    );
+    await a.eval(
+      `[...document.querySelectorAll('[aria-label="Grup ayarları"] label')].find((l) => /mesaj/i.test(l.innerText)).click()`,
+    );
+    await sleep(100);
+    await savePage(a);
+    await choose(a, 'Kaydet');
+    await a.until(`!!document.querySelector('[data-role="Moderatör"]')`, 'role');
+    await choose(a, 'Üyeler');
+    const chip = `document.querySelector('[data-member="Test B"] button')`;
+    await a.until(`!!${chip}`, 'chip');
+    await a.eval(`${chip}.click()`);
+    await a.until(`${chip}.getAttribute('aria-pressed') === 'true'`, 'given');
+    await savePage(a, process.env.ECHO_E2E_SETTINGS);
+    await a.click('Kapat');
+    check(
+      'roles: B sees the mark',
+      await b.until(`!!document.querySelector('[title="Moderatör"]')`, 'mark').then(
+        () => true,
+        () => false,
+      ),
+    );
+    await openMenu(b, 'silinecek');
+    await b.until(`!!__button('Mesajı sil')`, 'delete');
+    await b.eval(`__button('Mesajı sil').click()`);
+    check(
+      'roles: B may delete now',
+      await a.until(`!document.body.innerText.includes('silinecek')`, 'deleted').then(
+        () => true,
+        () => false,
+      ),
+    );
+    await sendRaw(b, 'role.save', { name: 'Hile', color: '#ffffff', permissions: ['manageRoles'] });
+    check('roles: B may not make roles', await sees(b, 'yetki', 3000));
+    check(
+      'roles: and none was made',
+      !(await a.eval(`!!document.querySelector('[title="Hile"]')`)),
+    );
   },
 
   // After an update the changes are shown once.
@@ -1187,6 +1194,29 @@ const scenarios = {
   },
 
   // The window never leaves the app, and comes back when its page crashes.
+  async outdated(a) {
+    await prepare(a);
+    await a.createGroup();
+    await a.eval('window.echoApi.overlay.open()');
+    const tell = (d) =>
+      a.eval(`__sockets.filter((s) => s.url.includes('/ws/user')).at(-1).onmessage({
+        data: JSON.stringify({ v: 1, t: 'app.update_available', d: ${q(d)} }),
+      })`);
+    const screen = `!!document.querySelector('[role=dialog][aria-label="Echo’yu güncelle"]')`;
+    await tell({ version: '0.1.0' });
+    await sleep(300);
+    check('outdated: an optional update covers nothing', !(await a.eval(screen)));
+    await tell({ version: '9.9.9', isRequired: true });
+    check(
+      'outdated: a required one covers the panels',
+      await a.until(screen, 'screen').then(
+        () => true,
+        () => false,
+      ),
+    );
+    await savePage(a);
+  },
+
   async guards(a) {
     const isMain = `!!document.querySelector('[title="Grup Ekle veya Katıl"]')`;
     await a.eval(`location.href = 'file:///C:/Windows/win.ini'`);
@@ -1232,6 +1262,10 @@ const scenarios = {
     await a.eval(
       `[...document.querySelectorAll('button')].filter((b) => /Yayını? ?Başlat|Paylaşımı Başlat|Başlat/.test(b.textContent)).at(-1).click()`,
     );
+    check(
+      'stream: A does not see the own screen again',
+      await a.eval(`!document.querySelector('[data-own-stream] video')`),
+    );
     const watch = `[...document.querySelectorAll('button')].find((b) => /İzle|Yayın/.test(b.title + b.textContent))`;
     await b.until(`!!${watch}`, 'watch button');
     await b.eval(`${watch}.click()`);
@@ -1263,24 +1297,20 @@ const scenarios = {
   async encrypted(a, b) {
     const code = await inOneGroup(a, b);
     const secret = `kedi${Date.now()}`;
-    const mark = `acik${Date.now()}`;
     const first = await shareOneKey([a, b]);
     check('encrypted: both have the same key', first !== null);
-    await say(a, mark);
-    await sees(b, mark);
-    const startSealing = (c) =>
-      c.eval(`(${sealingHooks})(${q(process.env.ECHO_E2E_SERVER ?? 'http://localhost:8787')})`);
-    await startSealing(a);
     await a.eval('window.echoApi.overlay.open()');
     await b.eval('window.echoApi.overlay.open()');
 
     await say(a, `${secret} metin`);
     check('encrypted: B reads it', await sees(b, `${secret} metin`));
     check('encrypted: A reads it too', await sees(a, `${secret} metin`));
-    check(
-      'encrypted: it cannot be edited as plain text',
-      await a.eval(`!__row(${q(`${secret} metin`)}).querySelector('[title="Düzenle"]')`),
-    );
+    await a.eval(`__row(${q(`${secret} metin`)}).querySelector('[title="Düzenle"]').click()`);
+    await a.until(`!!document.querySelector('textarea')`, 'edit box');
+    await a.eval(`__fill(document.querySelector('textarea'), ${q(`${secret} metin düzeltildi`)})`);
+    await sleep(100);
+    await choose(a, 'Kaydet');
+    check('encrypted: B reads the edit', await sees(b, `${secret} metin düzeltildi`));
 
     await dropPicture(a);
     await a.until(`!!document.querySelector('img[alt^="resim"]')`, 'staged picture');
@@ -1294,7 +1324,6 @@ const scenarios = {
       ),
     );
 
-    await a.eval(`window.__quote = ${q(`${secret} metin`)}`);
     await a.eval(`__row(${q(`${secret} metin`)}).querySelector('[title="Yanıtla"]').click()`);
     await sleep(200);
     await say(a, `${secret} yanıt`);
@@ -1304,7 +1333,7 @@ const scenarios = {
       await b.eval(`document.querySelector('[data-quote]').innerText.includes(${q(secret)})`),
     );
 
-    await a.click('Anket oluştur');
+    await openTools(a, 'Anket');
     await a.until(`!!document.querySelector('[role=dialog]')`, 'dialog');
     const texts = [`${secret} soru`, `${secret} bir`, `${secret} iki`];
     for (const [n, text] of texts.entries()) {
@@ -1361,10 +1390,6 @@ const scenarios = {
       c.stop();
     }
 
-    const { pubkey } = await b.eval(
-      `window.echoApi.getIdentityState().then((s) => ({ pubkey: s.identity.publicKeyHex }))`,
-    );
-    await a.eval(`window.__peerPubkey = ${q(pubkey)}`);
     await openMenu(a, 'Test B');
     await choose(a, 'Mesaj gönder');
     await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
@@ -1374,8 +1399,9 @@ const scenarios = {
     check('encrypted: B sees its preview', await sees(b, `${secret} özel`));
 
     await sleep(1500);
-    check('encrypted: a plain text is found on the server', isStored(mark));
-    check('encrypted: the encrypted ones are not', !isStored(secret));
+    // Something that is stored readable shows that the search finds what is there.
+    check('encrypted: a readable name is found on the server', isStored('Test B'));
+    check('encrypted: what was written is not', !isStored(secret));
   },
 };
 

@@ -12,6 +12,7 @@ export const AuthPayloadSchema = z.object({
   voiceChannelId: z.string().min(1).max(64).optional(),
   /** A state that this version does not know must not keep anybody out. */
   presence: PresenceModeSchema.optional().catch(undefined),
+  appVersion: z.string().max(32).optional().catch(undefined),
 });
 
 export type AuthPayload = z.infer<typeof AuthPayloadSchema>;

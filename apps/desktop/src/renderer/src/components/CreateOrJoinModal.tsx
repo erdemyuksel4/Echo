@@ -6,6 +6,7 @@ import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { signingTime } from '../services/serverClock';
 import { wsService } from '../services/websocket';
+import { Backdrop } from './ui/Backdrop';
 
 interface Props {
   isOpen: boolean;
@@ -140,7 +141,7 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
+    <Backdrop>
       <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
         <div className="flex border-b border-line pb-3 mb-4">
           <button
@@ -242,6 +243,6 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </form>
         )}
       </div>
-    </div>
+    </Backdrop>
   );
 };
