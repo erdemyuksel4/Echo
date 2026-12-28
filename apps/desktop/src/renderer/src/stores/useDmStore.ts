@@ -3,7 +3,7 @@ import { isMuted } from './useMuteStore';
 import { isConversationVisible } from './useChatWindowStore';
 import { byTime, mergeHistory, type DmMessage, type DmThread } from '@echo/shared';
 import { without } from '../services/records';
-import { soundService } from '../services/sound';
+import { alertMessage } from '../services/alert';
 
 export interface ActivePeer {
   peerId: string;
@@ -103,13 +103,8 @@ export const useDmStore = create<DmState>((set) => ({
         updatedThreads = [newThread, ...state.threads];
       }
 
-      // Audio notification if incoming
       if (!isOutgoing && !isCurrentlyActive && !isMuted(peerId)) {
-        soundService.playNotification();
-        void window.echoApi?.showNotification({
-          title: `DM: ${peerName}`,
-          body: msg.content,
-        });
+        alertMessage(`DM: ${peerName}`, msg.content);
       }
 
       return {

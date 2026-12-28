@@ -49,6 +49,7 @@ import { OverlaySettings } from './overlay/OverlaySettings';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
+import { setAlertSetting, useAlertSettingsStore } from '../stores/useAlertSettingsStore';
 import { deviceLinkService } from '../services/deviceLinkService';
 import type { DeviceLinkClaimResponse } from '@echo/shared';
 
@@ -87,14 +88,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   const [linkSuccessMessage, setLinkSuccessMessage] = useState<string | null>(null);
 
   const [soundEnabled, setSoundEnabled] = useState(soundService.isEnabled());
-  const [notifEnabled, setNotifEnabled] = useState(() => {
-    try {
-      const stored = localStorage.getItem('echo_notifications_enabled');
-      return stored === null ? true : stored === 'true';
-    } catch {
-      return true;
-    }
-  });
+  const notifEnabled = useAlertSettingsStore((s) => s.desktop);
 
   const [audioProcessing, setAudioProcessing] = useState<AudioProcessingSettings>(() =>
     webrtcService.getAudioProcessingSettings(),
@@ -267,18 +261,10 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
     const next = !soundEnabled;
     setSoundEnabled(next);
     soundService.setEnabled(next);
-    if (next) soundService.playNotification();
+    if (next) soundService.play('alert');
   };
 
-  const handleToggleNotif = () => {
-    const next = !notifEnabled;
-    setNotifEnabled(next);
-    try {
-      localStorage.setItem('echo_notifications_enabled', String(next));
-    } catch {
-      // Ignore
-    }
-  };
+  const handleToggleNotif = () => setAlertSetting('desktop', !notifEnabled);
 
   const handleToggleAutoStart = async () => {
     const next = !autoStartEnabled;
@@ -304,7 +290,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
   };
 
   const handleTestSound = () => {
-    soundService.playNotification();
+    soundService.play('alert');
   };
 
   const handleCheckUpdates = async () => {

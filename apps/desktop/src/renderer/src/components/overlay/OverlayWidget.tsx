@@ -4,6 +4,7 @@ import { computeAudioState, UserAudioState, type VoiceParticipant } from '@echo/
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useDmStore } from '../../stores/useDmStore';
+import { useMessagePopupStore, type MessagePopup } from '../../stores/useMessagePopupStore';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { Avatar } from '../ui/Avatar';
@@ -57,6 +58,13 @@ const ParticipantRow: React.FC<{ participant: VoiceParticipant; isRight: boolean
   );
 };
 
+const PopupCard: React.FC<{ popup: MessagePopup }> = ({ popup }) => (
+  <div role="status" className="w-[300px] rounded-xl bg-ink/95 px-3 py-2">
+    <p className="truncate text-xs font-semibold text-accent-soft">{popup.title}</p>
+    <p className="line-clamp-2 break-words text-sm text-white">{popup.body}</p>
+  </div>
+);
+
 /** What stays on the edge of the screen while the panels are closed. */
 export const OverlayWidget: React.FC<{ isPreview?: boolean }> = ({ isPreview = false }) => {
   const isRight = useOverlayStore((s) => s.placement.edge === 'right');
@@ -64,6 +72,8 @@ export const OverlayWidget: React.FC<{ isPreview?: boolean }> = ({ isPreview = f
   const channelParticipants = useVoiceStore((s) => s.channelParticipants);
   const unreadCounts = useChatStore((s) => s.unreadCounts);
   const threads = useDmStore((s) => s.threads);
+  const recent = useMessagePopupStore((s) => s.popups);
+  const popups = isPreview ? [] : recent;
 
   const live = currentChannelId ? (channelParticipants[currentChannelId] ?? []) : [];
   const participants = isPreview && live.length === 0 ? SAMPLE_PARTICIPANTS : live;
@@ -71,7 +81,7 @@ export const OverlayWidget: React.FC<{ isPreview?: boolean }> = ({ isPreview = f
   const unread =
     Object.values(unreadCounts).reduce((sum, count) => sum + count, 0) +
     threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
-  const isEmpty = participants.length === 0 && unread === 0;
+  const isEmpty = participants.length === 0 && unread === 0 && popups.length === 0;
 
   return (
     <div
@@ -96,6 +106,9 @@ export const OverlayWidget: React.FC<{ isPreview?: boolean }> = ({ isPreview = f
           {unread > 99 ? '99+' : unread}
         </span>
       )}
+      {popups.map((popup) => (
+        <PopupCard key={popup.id} popup={popup} />
+      ))}
     </div>
   );
 };
@@ -131,6 +144,7 @@ export const PassiveOverlay: React.FC = () => {
       useVoiceStore.subscribe(update),
       useChatStore.subscribe(update),
       useDmStore.subscribe(update),
+      useMessagePopupStore.subscribe(update),
     ];
     return () => {
       clearTimeout(timer);

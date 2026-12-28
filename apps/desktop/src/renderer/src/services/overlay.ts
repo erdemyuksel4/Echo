@@ -3,6 +3,7 @@ import type { OverlayState } from '@echo/shared';
 import { closeTopLayer } from '../hooks/useEscapeClose';
 import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
+import { clearMessagePopups } from '../stores/useMessagePopupStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { attachPanel } from './panelWindows';
 import { runOpenKey, runShortcut } from './shortcuts';
@@ -45,7 +46,10 @@ function applyState(state: OverlayState): void {
 
   flushSync(() => {
     useOverlayStore.setState(isOpen ? state : { ...state, isPlacingWidget: false });
-    if (isOpen && !wasOpen) markVisibleConversationRead();
+    if (isOpen && !wasOpen) {
+      clearMessagePopups();
+      markVisibleConversationRead();
+    }
   });
   notifyWhenPainted();
 }

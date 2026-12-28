@@ -4,9 +4,8 @@ import { useChatStore } from '../stores/useChatStore';
 import { isConversationVisible } from '../stores/useChatWindowStore';
 import { isMuted } from '../stores/useMuteStore';
 import { readMessageText } from './messageText';
+import { alertMessage } from './alert';
 import { soundService } from './sound';
-
-const PREVIEW_LENGTH = 120;
 
 /** Sound and notification for a message that somebody else wrote in one of our groups. */
 export async function announceMessage(groupId: string, message: Message): Promise<void> {
@@ -16,19 +15,16 @@ export async function announceMessage(groupId: string, message: Message): Promis
 
   // Being mentioned still gets through, as everywhere else.
   if (mentioned || !isMuted(message.channelId, groupId)) {
-    soundService.playNotification();
     const isVisible = isConversationVisible(
       message.channelId,
       activeChannelId === message.channelId,
     );
-    if (!isVisible || mentioned) {
+    if (isVisible && !mentioned) soundService.play('message');
+    else {
       const channel = groupSnapshots[groupId]?.channels.find((c) => c.id === message.channelId);
       const group = groups.find((g) => g.id === groupId);
       const place = [group?.name, channel && `#${channel.name}`].filter(Boolean).join(' ');
-      void window.echoApi?.showNotification({
-        title: place ? `${message.authorName} (${place})` : message.authorName,
-        body: text.slice(0, PREVIEW_LENGTH) || 'Dosya gönderdi',
-      });
+      alertMessage(place ? `${message.authorName} (${place})` : message.authorName, text);
     }
   }
   const unread = Object.values(unreadCounts).reduce((sum, count) => sum + count, 0);

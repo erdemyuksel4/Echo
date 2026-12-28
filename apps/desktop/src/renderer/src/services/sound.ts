@@ -15,12 +15,32 @@ export const SOUND_CATEGORIES: { id: SoundCategory; label: string }[] = [
 /** Frequency (Hz), start and length (seconds). */
 type Tone = [frequency: number, start: number, length: number];
 
+interface Sound {
+  category: SoundCategory;
+  tones: Tone[];
+  /** Peak at 100%, up to 0.5 because the level goes to 200%. */
+  volume?: number;
+  /** A triangle has overtones, so it is easier to hear than a sine of the same height. */
+  wave?: OscillatorType;
+}
+
 const SOUNDS = {
   message: {
     category: 'messages',
     tones: [
       [587, 0, 0.15],
       [880, 0.08, 0.27],
+    ],
+  },
+  /** For messages nobody is looking at: has to get through the noise of a game. */
+  alert: {
+    category: 'messages',
+    volume: 0.35,
+    wave: 'triangle',
+    tones: [
+      [784, 0, 0.14],
+      [1175, 0.09, 0.2],
+      [1175, 0.25, 0.25],
     ],
   },
   join: {
@@ -91,7 +111,7 @@ const SOUNDS = {
       [494, 0.05, 0.1],
     ],
   },
-} satisfies Record<string, { category: SoundCategory; tones: Tone[] }>;
+} satisfies Record<string, Sound>;
 
 export type SoundName = keyof typeof SOUNDS;
 
@@ -149,12 +169,8 @@ class SoundService {
     write(DISABLED_CATEGORIES_KEY, [...this.disabled].filter(Boolean).join(','));
   }
 
-  playNotification(): void {
-    this.play('message');
-  }
-
   play(name: SoundName): void {
-    const { category, tones } = SOUNDS[name];
+    const { category, tones, volume = VOLUME, wave = 'sine' }: Sound = SOUNDS[name];
     if (!this.isOn || !this.isCategoryEnabled(category)) return;
     const now = performance.now();
     if (now - (this.lastPlayed.get(name) ?? -Infinity) < REPEAT_GAP_MS) return;
@@ -166,16 +182,22 @@ class SoundService {
     try {
       this.ctx ??= new AudioContext();
       if (this.ctx.state === 'suspended') void this.ctx.resume();
-      for (const tone of tones) this.playTone(this.ctx, tone, VOLUME * level);
+      for (const tone of tones) this.playTone(this.ctx, tone, volume * level, wave);
     } catch (err) {
       console.warn('Could not play a sound:', err);
     }
   }
 
-  private playTone(ctx: AudioContext, [frequency, start, length]: Tone, volume: number): void {
+  private playTone(
+    ctx: AudioContext,
+    [frequency, start, length]: Tone,
+    volume: number,
+    wave: OscillatorType,
+  ): void {
     const begin = ctx.currentTime + start;
     const oscillator = ctx.createOscillator();
     const gain = ctx.createGain();
+    oscillator.type = wave;
     oscillator.frequency.value = frequency;
     gain.gain.setValueAtTime(0, begin);
     gain.gain.linearRampToValueAtTime(volume, begin + 0.008);
