@@ -1,5 +1,9 @@
 [
   {
+    "version": "next",
+    "notes": ["GIF araması artık Echo'nun kendi sunucusu üzerinden çalışır."]
+  },
+  {
     "version": "0.1.83",
     "notes": [
       "Oyundayken gelen mesajın sesi daha güçlü.",

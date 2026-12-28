@@ -33,80 +33,22 @@ export const GiphyPicker: React.FC<GiphyPickerProps> = ({ onSelect, onClose }) =
     };
   }, [onClose, hostDocument]);
 
-  // Fetch GIFs (trending if empty, search if query typed) with automatic direct fallback
+  // Trending ones while nothing is typed. The key for GIPHY stays on the server.
   const fetchGifs = useCallback(async (searchQuery: string, signal: AbortSignal) => {
     setLoading(true);
     try {
-      const endpoint = searchQuery.trim()
-        ? `${SERVER_HTTP_URL}/api/giphy/search?q=${encodeURIComponent(searchQuery.trim())}&limit=24`
-        : `${SERVER_HTTP_URL}/api/giphy/search?limit=24`;
-
-      let items: GiphyItem[] = [];
-      try {
-        const headers = await getSignedAuthHeaders('search');
-        const res = await fetch(endpoint, { signal, headers });
-        if (res.ok) {
-          const data = (await res.json()) as { results?: GiphyItem[] };
-          items = data.results || [];
-        }
-      } catch (proxyErr) {
-        if ((proxyErr as Error)?.name === 'AbortError') return;
-        // Proxy error, fallback to direct Giphy API
-      }
-
-      // Direct client fallback to Giphy API if server proxy returns empty
-      if (items.length === 0 && !signal.aborted) {
-        const directKey = 'REMOVED-GIPHY-KEY---------------';
-        const directUrl = searchQuery.trim()
-          ? `https://api.giphy.com/v1/gifs/search?api_key=${directKey}&q=${encodeURIComponent(searchQuery.trim())}&limit=24&rating=g&lang=tr`
-          : `https://api.giphy.com/v1/gifs/trending?api_key=${directKey}&limit=24&rating=g`;
-
-        try {
-          const directRes = await fetch(directUrl, { signal });
-          if (directRes.ok) {
-            const d = (await directRes.json()) as {
-              data?: Array<{
-                id: string;
-                title: string;
-                images?: {
-                  original?: { url?: string; width?: string; height?: string };
-                  fixed_width?: { url?: string; width?: string; height?: string };
-                };
-              }>;
-            };
-            items = (d.data || [])
-              .map((item) => {
-                const original = item.images?.original;
-                const fixed = item.images?.fixed_width;
-                if (!original?.url) return null;
-                return {
-                  id: item.id,
-                  title: item.title || 'GIF',
-                  url: original.url,
-                  previewUrl: fixed?.url || original.url,
-                  width: parseInt(original.width || '300', 10) || 300,
-                  height: parseInt(original.height || '200', 10) || 200,
-                };
-              })
-              .filter((item): item is NonNullable<typeof item> => item !== null);
-          }
-        } catch (directErr) {
-          if ((directErr as Error)?.name === 'AbortError') return;
-          console.warn('Direct Giphy fetch error:', directErr);
-        }
-      }
-
-      if (!signal.aborted) {
-        setResults(items);
-      }
+      const params = new URLSearchParams({ limit: '24' });
+      if (searchQuery.trim()) params.set('q', searchQuery.trim());
+      const headers = await getSignedAuthHeaders('search');
+      const res = await fetch(`${SERVER_HTTP_URL}/api/giphy/search?${params}`, { signal, headers });
+      const data = res.ok ? ((await res.json()) as { results?: GiphyItem[] }) : {};
+      if (!signal.aborted) setResults(data.results ?? []);
     } catch (err) {
-      if ((err as Error)?.name !== 'AbortError') {
-        console.warn('Failed to load GIFs:', err);
-      }
+      if (signal.aborted) return;
+      console.warn('Failed to load GIFs:', err);
+      setResults([]);
     } finally {
-      if (!signal.aborted) {
-        setLoading(false);
-      }
+      if (!signal.aborted) setLoading(false);
     }
   }, []);
 

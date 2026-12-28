@@ -1307,3 +1307,9 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - Denendi: birim testleri, `whatsnew`, `alerts`, `messages`, `background`, `direct`, `offline`, ses `basic` ve `netloss`.
 - **Denenmedi:** paketlenmiş uygulamada gerçek bir güncellemenin kendiliğinden kurulması, canlı anlık haber.
 - **Açık:** 28.12.2026'da patronun "bağlanıyor"da kalma sorununun nedeni bulunamadı.
+
+## Echo: GIF Anahtarı
+
+- `GIPHY_API_KEY` artık Cloudflare'de ve yereldeki `.dev.vars` içinde. Masaüstündeki gömülü yedek anahtar kaldırıldı, arama yalnızca sunucudan geçer.
+- Denendi: canlı sunucuda arama; uygulamada popüler GIF'ler, arama ve gönderme (yerel sunucu).
+- **Açık:** İki eski Giphy anahtarı git geçmişinde (`7654562` ve sonrası) duruyor. 0.1.83 ve öncesi, birini yedek olarak kullanır.
