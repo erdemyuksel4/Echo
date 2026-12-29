@@ -7,7 +7,7 @@
 // Audibility is measured on the signal each client sends to its speakers, not on
 // connection states. The clients run hidden, muted and at low priority, one pair at a time,
 // so the test can run while the computer is in use.
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { check, runScenarios, sleep } from './e2e-client.mjs';
 
 const SILENT = 0.001;
@@ -173,6 +173,67 @@ const scenarios = {
     );
     check('volume: 50% is quieter than 100%', db(50, 100) < -4.5, `${db(50, 100).toFixed(1)} dB`);
     check('volume: 200% does not clip', levels[200].max < 1, levels[200].max.toFixed(2));
+  },
+
+  // A moving picture plays while its owner talks, pauses, and goes on from the same place.
+  async gifpicture(a, b) {
+    if (!process.env.ECHO_E2E_GIF) return console.log('SKIP gifpicture: set ECHO_E2E_GIF to a GIF');
+    const gif = readFileSync(process.env.ECHO_E2E_GIF).toString('base64');
+    await b.eval('window.echoApi.overlay.open()');
+    await b.click('Ayarlar');
+    await b.until(
+      `!![...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Profil')`,
+      'settings',
+    );
+    await b.eval(
+      `[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Profil').click()`,
+    );
+    await b.until(`!!document.querySelector('[data-image=avatar]')`, 'profile');
+    await b.eval(`(() => {
+      const bytes = Uint8Array.from(atob(${JSON.stringify(gif)}), (c) => c.charCodeAt(0));
+      const files = new DataTransfer();
+      files.items.add(new File([bytes], 'x.gif', { type: 'image/gif' }));
+      const input = document.querySelector('[data-image=avatar]');
+      input.files = files.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(500);
+    await b.eval(
+      `[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Kaydet').click()`,
+    );
+    await a.joinVoice();
+    await b.joinVoice();
+    await a.hears();
+    const canvas = `document.querySelector('[data-slot="channels"] canvas[data-playing]')`;
+    await a.until(`!!${canvas}`, 'the picture of B', 20000);
+    // The color of the corner tells the pictures of the test GIF apart.
+    const look = () =>
+      a.eval(`[...${canvas}.getContext('2d').getImageData(2, 96, 1, 1).data].join()`);
+    const watch = async (ms) => {
+      const seen = [];
+      for (const end = Date.now() + ms; Date.now() < end; await sleep(60)) {
+        const now = await look();
+        if (seen.at(-1) !== now) seen.push(now);
+      }
+      return seen;
+    };
+    await a.until(`${canvas}.dataset.playing === 'true'`, 'talking', 20000);
+    check('gif: plays while talking', (await watch(1500)).length > 3);
+    await b.click('Mikrofonu Kapat');
+    await a.until(`${canvas}.dataset.playing === 'false'`, 'silence', 5000);
+    await sleep(400);
+    const paused = await watch(1200);
+    check('gif: pauses in silence', paused.length === 1, paused.join(' | '));
+    await b.click('Mikrofonu Aç');
+    await a.until(`${canvas}.dataset.playing === 'true'`, 'talking again', 20000);
+    const goesOn = await watch(1000);
+    const red = (color) => Number(color.split(',')[0]);
+    const step = (red(goesOn[1] ?? '999') - red(paused[0]) + 240) % 240;
+    check(
+      'gif: goes on from there',
+      step > 0 && step <= 70,
+      `${paused[0]} > ${goesOn.join(' | ')}`,
+    );
   },
 
   // Somebody's own join sound must not be louder than people talking, however loud the file is.

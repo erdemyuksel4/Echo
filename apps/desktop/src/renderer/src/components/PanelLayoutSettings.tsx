@@ -15,7 +15,8 @@ export const PanelLayoutSettings: React.FC = () => {
       </div>
       <p className="mb-3 mt-1 text-xs text-fg-mute">
         Paneli üstündeki gri şeritten tutup başka bir panelin yanına, üstüne veya altına sürükle.
-        Boyutunu sağ ve alt kenarından değiştir, kenara çift tıklarsan eski boyutuna döner.
+        Boyutunu sağ ve alt kenarından değiştir, kenara çift tıklarsan eski boyutuna döner. İyice
+        sıkıştırırsan panel küçük haline geçer.
       </p>
       <div className="space-y-2 rounded-xl bg-card p-4">
         {SLOT_IDS.map((id) => (
@@ -42,7 +43,8 @@ export const PanelLayoutSettings: React.FC = () => {
         ))}
       </div>
       <p className="mt-2 text-xs text-fg-mute">
-        Esnek: senin seçtiğin boyut. Kapla: kalan bütün alan. Minimal: olabilecek en küçük boyut.
+        Esnek: senin seçtiğin boyut. Kapla: kalan bütün alan. Minimal: yalnızca simgeler, tıklayınca
+        panelin tamamı kısa süreliğine açılır. Sohbet minimalde yalnızca daralır.
       </p>
     </section>
   );

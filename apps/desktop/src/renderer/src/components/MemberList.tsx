@@ -1,8 +1,7 @@
 import React from 'react';
 import { Crown, Shield, MessageSquare } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
-import type { PresenceMode } from '@echo/shared';
-import { PRESENCE_LOOKS, usePresenceStore } from '../stores/usePresenceStore';
+import { PRESENCE_LOOKS, shownPresence, usePresenceStore } from '../stores/usePresenceStore';
 import { useMemberRoles } from '../stores/useRoleStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { openDirectMessages, openProfile, openUserMenu } from '../services/menus/userMenu';
@@ -11,6 +10,8 @@ import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
 import { EmptyPanel } from './panels/EmptyPanel';
 import { PanelDockStrip } from './panels/PanelDockStrip';
+import { CompactMembers } from './panels/CompactMembers';
+import { useIsCompact } from '../hooks/usePanelForm';
 
 const RoleMarks: React.FC<{ roleIds?: string[] }> = ({ roleIds }) => {
   const roles = useMemberRoles(
@@ -28,7 +29,7 @@ const RoleMarks: React.FC<{ roleIds?: string[] }> = ({ roleIds }) => {
   ));
 };
 
-export const MemberList: React.FC = () => {
+const FullMemberList: React.FC = () => {
   const { members, activeGroupId } = useChatStore();
   const { identity } = useAuthStore();
   const ownMode = usePresenceStore((s) => s.mode);
@@ -39,11 +40,7 @@ export const MemberList: React.FC = () => {
 
   const renderMember = (member: (typeof members)[0]) => {
     const isLocal = member.userId === identity?.userId;
-    const shown: PresenceMode = isLocal
-      ? ownMode
-      : member.status === 'online'
-        ? (member.presence ?? 'online')
-        : 'invisible';
+    const shown = shownPresence(member, isLocal, ownMode);
     const look = PRESENCE_LOOKS[shown];
     const avatarColor = (isLocal && identity?.avatarColor) || colorFor(member.userId);
     const { userId, displayName } = member;
@@ -135,4 +132,10 @@ export const MemberList: React.FC = () => {
       </div>
     </div>
   );
+};
+
+export const MemberList: React.FC = () => {
+  const isCompact = useIsCompact('members');
+  const hasGroup = useChatStore((s) => s.activeGroupId !== null);
+  return isCompact && hasGroup ? <CompactMembers full={<FullMemberList />} /> : <FullMemberList />;
 };

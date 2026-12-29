@@ -21,6 +21,7 @@ export const DmList: React.FC = () => {
 
       <div className="min-h-0 flex-auto space-y-1 overflow-y-auto bg-panel p-3">
         <button
+          data-pick
           onClick={showInbox}
           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition-colors ${
             !activePeer ? 'bg-card text-white' : 'text-fg-mute hover:bg-card hover:text-white'
@@ -39,6 +40,7 @@ export const DmList: React.FC = () => {
           threads.map((thread) => (
             <button
               key={thread.peerId}
+              data-pick
               onClick={() =>
                 openDirectMessages({
                   peerId: thread.peerId,

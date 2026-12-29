@@ -14,8 +14,10 @@ import { PanelDockStrip } from './panels/PanelDockStrip';
 import { VoiceChannelCard } from './VoiceChannelCard';
 import { MemberListToggle } from './MemberListToggle';
 import { VoicePanel } from './VoicePanel';
+import { CompactChannels } from './panels/CompactChannels';
+import { useIsCompact } from '../hooks/usePanelForm';
 
-export const ChannelList: React.FC = () => {
+const FullChannelList: React.FC = () => {
   const {
     activeGroupId,
     activeGroupMeta,
@@ -201,6 +203,7 @@ export const ChannelList: React.FC = () => {
                 return (
                   <button
                     key={channel.id}
+                    data-pick
                     onClick={() => {
                       setActiveChannel(channel.id);
                       wsService.fetchHistory(channel.id);
@@ -264,3 +267,6 @@ export const ChannelList: React.FC = () => {
     </div>
   );
 };
+
+export const ChannelList: React.FC = () =>
+  useIsCompact('channels') ? <CompactChannels full={<FullChannelList />} /> : <FullChannelList />;

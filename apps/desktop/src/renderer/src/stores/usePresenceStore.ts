@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { PresenceModeSchema, type PresenceMode } from '@echo/shared';
+import { PresenceModeSchema, type GroupMember, type PresenceMode } from '@echo/shared';
 
 const STORAGE_KEY = 'echo_presence';
 
@@ -11,6 +11,16 @@ export const usePresenceStore = create<{ mode: PresenceMode }>(() => ({
 export function setOwnPresence(mode: PresenceMode): void {
   localStorage.setItem(STORAGE_KEY, mode);
   usePresenceStore.setState({ mode });
+}
+
+/** What the dot beside somebody shows; `invisible` also stands for people who are offline. */
+export function shownPresence(
+  member: GroupMember,
+  isLocal: boolean,
+  ownMode: PresenceMode,
+): PresenceMode {
+  if (isLocal) return ownMode;
+  return member.status === 'online' ? (member.presence ?? 'online') : 'invisible';
 }
 
 export const PRESENCE_LOOKS: Record<PresenceMode, { label: string; dot: string; text: string }> = {

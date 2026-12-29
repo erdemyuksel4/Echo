@@ -1,5 +1,15 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Mesajdaki tepkinin üstüne gelince kimlerin bıraktığını görürsün.",
+      "GIF profil resimleri seste konuşurken oynar, susunca durur ve kaldığı yerden devam eder.",
+      "Grup paneli genişliğine göre sıralanır. Sohbetin üstüne koyarsan yan yana dizilir.",
+      "Minimal paneller artık küçük simgelere dönüşür. Tıklayınca panelin tamamı kısa süreliğine açılır.",
+      "Paneli kenarından iyice sıkıştırırsan da küçülür, geri çekince eski haline döner."
+    ]
+  },
+  {
     "version": "0.1.85",
     "notes": [
       "Mesajlar, görseller, anketler ve özel mesajlar artık uçtan uca şifreli. Sunucu bile okuyamaz.",

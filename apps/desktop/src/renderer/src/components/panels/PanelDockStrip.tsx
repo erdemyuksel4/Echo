@@ -1,7 +1,8 @@
-import React, { useRef } from 'react';
+import React, { useContext, useRef } from 'react';
 import { ExternalLink, LayoutGrid, PanelTop, RotateCcw, Settings } from 'lucide-react';
 import { PANEL_SIZE_MODES, PANEL_WINDOWS, slotOfPanel, type PanelId } from '@echo/shared';
 import { useHostWindow } from '../../hooks/useHostWindow';
+import { FlyoutContext } from '../../hooks/usePanelForm';
 import { togglePanel } from '../../services/panelWindows';
 import { dropTargetAt, SIZE_MODE_LABELS } from '../../services/panelLayout';
 import { useLayoutStore } from '../../stores/useLayoutStore';
@@ -54,6 +55,7 @@ export function panelMenuItems(id: PanelId, isDetached: boolean): MenuItems {
  */
 export const PanelDockStrip: React.FC<{ id: PanelId }> = ({ id }) => {
   const isDetached = useHostWindow() !== window;
+  const isInFlyout = useContext(FlyoutContext);
   const start = useRef<{ x: number; y: number; isDragging: boolean } | null>(null);
   const title = isDetached
     ? 'Taşımak için sürükle, yerine takmak için çift tıkla'
@@ -74,6 +76,8 @@ export const PanelDockStrip: React.FC<{ id: PanelId }> = ({ id }) => {
     if (drag?.target) move(drag.id, drag.target);
   };
 
+  // A panel that is only open for a moment has no place to move from.
+  if (isInFlyout) return null;
   return (
     <>
       <button

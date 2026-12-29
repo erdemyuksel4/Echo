@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Inbox, Plus } from 'lucide-react';
 import { useHostWindow } from '../hooks/useHostWindow';
+import { useElementWidth, useIsCompact } from '../hooks/usePanelForm';
 import { directMessageItems, groupItems } from '../services/menus/conversationMenus';
 import { openDirectMessages } from '../services/menus/userMenu';
 import { selectGroup, showInbox } from '../services/views';
@@ -12,6 +13,7 @@ import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
 import { openMenu } from '../stores/useMenuStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { useIsPanelDetached } from '../stores/usePanelWindowStore';
+import { CompactPanel } from './panels/CompactPanel';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { Avatar } from './ui/Avatar';
 import { EchoMark } from './ui/EchoMark';
@@ -27,9 +29,14 @@ const UnreadCount: React.FC<{ count: number }> = ({ count }) => (
   </span>
 );
 
-export const Sidebar: React.FC = () => {
+/** Two squares and the space around them; below this there is one column. */
+const GRID_WIDTH = 136;
+
+const FullSidebar: React.FC = () => {
   const hostWindow = useHostWindow();
   const isDetached = hostWindow !== window;
+  const [panel, setPanel] = useState<HTMLElement | null>(null);
+  const isWide = useElementWidth(panel) >= GRID_WIDTH;
   const hotkey = useOverlayStore((s) => s.hotkey);
   const { groups, activeGroupId, groupSnapshots, unreadCounts } = useChatStore();
   const hasUnread = (groupId: string): boolean =>
@@ -44,6 +51,7 @@ export const Sidebar: React.FC = () => {
   const inbox = (
     <button
       type="button"
+      data-pick
       onClick={showInbox}
       className={`relative ${SQUARE} ${
         isInboxShown
@@ -65,6 +73,7 @@ export const Sidebar: React.FC = () => {
           <button
             key={peerId}
             type="button"
+            data-pick
             onClick={() => openDirectMessages({ peerId, peerName, peerColor })}
             onContextMenu={(e) => openMenu(e, peerName, directMessageItems(peerId, peerName))}
             className="relative shrink-0 rounded-full transition-transform hover:scale-105"
@@ -79,6 +88,7 @@ export const Sidebar: React.FC = () => {
         <button
           key={group.id}
           type="button"
+          data-pick
           onClick={() => selectGroup(group.id)}
           onContextMenu={(e) => openMenu(e, group.name, groupItems(group, hostWindow))}
           className={`relative h-12 w-12 shrink-0 rounded-[15px] transition-transform hover:scale-105 ${
@@ -101,6 +111,7 @@ export const Sidebar: React.FC = () => {
       ))}
       <button
         type="button"
+        data-pick
         onClick={() => openDialog({ type: 'addGroup' })}
         className={`${SQUARE} bg-card text-emerald-400 hover:bg-raised`}
         title="Grup Ekle veya Katıl"
@@ -110,35 +121,77 @@ export const Sidebar: React.FC = () => {
     </>
   );
 
-  if (isDetached) {
+  const echoMark = (
+    <button
+      type="button"
+      className={`${SQUARE} bg-card hover:bg-raised`}
+      aria-label="Echo'yu kapat"
+      title={`Kapat (${hotkey})`}
+      onClick={() => void window.echoApi.overlay.close()}
+      onContextMenu={(e) => openMenu(e, 'Echo', echoMenuItems())}
+    >
+      <EchoMark className="w-10" />
+    </button>
+  );
+
+  // Rows are read from left to right, as many squares wide as the shape of the panel allows.
+  if (isDetached || isWide) {
     return (
-      <div className="panel relative select-none">
+      <div ref={setPanel} className="panel relative flex max-h-full select-none flex-col">
         <PanelDockStrip id="servers" />
-        <div className="flex h-full flex-wrap content-start gap-3 overflow-y-auto p-4 pt-8">
+        <div
+          className={`grid min-h-0 flex-auto grid-cols-[repeat(auto-fit,48px)] content-start justify-center gap-3 overflow-y-auto px-4 pb-4 ${
+            isDetached ? 'pt-8' : 'pt-5'
+          }`}
+        >
           {inbox}
           {groupButtons}
+          {!isDetached && echoMark}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="panel relative flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 pb-3.5 pt-5">
+    <div
+      ref={setPanel}
+      className="panel relative flex max-h-full w-[76px] shrink-0 select-none flex-col items-center gap-3 pb-3.5 pt-5"
+    >
       <PanelDockStrip id="servers" />
       {inbox}
-      <div className="flex min-h-0 w-full flex-auto flex-wrap content-start justify-center gap-3 overflow-y-auto overflow-x-hidden py-1">
+      <div className="flex min-h-0 w-full flex-auto flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-1">
         {groupButtons}
       </div>
-      <button
-        type="button"
-        className={`${SQUARE} bg-card hover:bg-raised`}
-        aria-label="Echo'yu kapat"
-        title={`Kapat (${hotkey})`}
-        onClick={() => void window.echoApi.overlay.close()}
-        onContextMenu={(e) => openMenu(e, 'Echo', echoMenuItems())}
-      >
-        <EchoMark className="w-10" />
-      </button>
+      {echoMark}
     </div>
   );
 };
+
+/** Only the Echo sign; a click opens all groups beside it. */
+const CompactSidebar: React.FC = () => {
+  const unreadMessages = useDmStore((s) => s.threads.reduce((sum, t) => sum + t.unreadCount, 0));
+  const unreadCounts = useChatStore((s) => s.unreadCounts);
+  const hasUnread = Object.values(unreadCounts).some((count) => count > 0);
+  return (
+    <CompactPanel
+      id="servers"
+      label="Gruplarını göster"
+      icon={
+        <>
+          <EchoMark className="w-10" />
+          {unreadMessages > 0 ? (
+            <UnreadCount count={unreadMessages} />
+          ) : (
+            hasUnread && (
+              <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full border-2 border-ink bg-rose-500" />
+            )
+          )}
+        </>
+      }
+      full={<FullSidebar />}
+    />
+  );
+};
+
+export const Sidebar: React.FC = () =>
+  useIsCompact('servers') ? <CompactSidebar /> : <FullSidebar />;

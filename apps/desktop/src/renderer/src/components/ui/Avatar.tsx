@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Music } from 'lucide-react';
 import { useProfileStore } from '../../stores/useProfileStore';
+import { MovingPicture } from './MovingPicture';
 import { colorFor, textColorOn } from './colors';
 
 interface AvatarProps {
@@ -10,6 +11,7 @@ interface AvatarProps {
   color?: string | null;
   size?: number;
   shape?: 'circle' | 'squircle';
+  /** Set for people in a voice room: plays their GIF while they talk, then pauses it. */
   isSpeaking?: boolean;
   isBot?: boolean;
   className?: string;
@@ -17,7 +19,7 @@ interface AvatarProps {
   image?: string;
   /** Replaces the person's own picture; null shows the letter. */
   imageUrl?: string | null;
-  /** Plays a GIF all the time instead of only under the pointer. */
+  /** Plays a GIF all the time instead of only under the pointer or while talking. */
   isMoving?: boolean;
 }
 
@@ -27,7 +29,7 @@ export const Avatar: React.FC<AvatarProps> = ({
   color,
   size = 32,
   shape = 'circle',
-  isSpeaking = false,
+  isSpeaking,
   isBot = false,
   className = '',
   image,
@@ -37,8 +39,13 @@ export const Avatar: React.FC<AvatarProps> = ({
   const [isHovered, setIsHovered] = useState(false);
   const profile = useProfileStore((s) => (shape === 'circle' ? s.profiles[id] : undefined));
   const still = image ? `data:image/webp;base64,${image}` : profile?.avatarUrl;
-  const moving = isMoving || isHovered ? profile?.movingAvatarUrl : null;
-  const source = imageUrl === undefined ? (moving ?? still) : imageUrl;
+  const source = imageUrl === undefined ? still : imageUrl;
+  const isPlaying = isMoving || isHovered || isSpeaking === true;
+  // Paused pictures only stay in voice rooms; everywhere else the still picture comes back.
+  const gif =
+    imageUrl === undefined && !image && (isPlaying || isSpeaking !== undefined)
+      ? profile?.movingAvatarUrl
+      : null;
   const background = color || colorFor(id);
   return (
     <div
@@ -60,7 +67,10 @@ export const Avatar: React.FC<AvatarProps> = ({
       {isBot ? (
         <Music size={Math.round(size * 0.5)} />
       ) : source ? (
-        <img src={source} alt="" draggable={false} className="h-full w-full object-cover" />
+        <span className="relative h-full w-full">
+          <img src={source} alt="" draggable={false} className="h-full w-full object-cover" />
+          {gif && <MovingPicture url={gif} isPlaying={isPlaying} />}
+        </span>
       ) : (
         name.charAt(0).toUpperCase()
       )}

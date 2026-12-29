@@ -47,6 +47,7 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
     >
       <div className="flex items-center gap-1">
         <button
+          data-pick
           onClick={handleOpen}
           aria-label={isJoined ? undefined : `${channel.name} kanalına katıl`}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-xs font-semibold text-white transition-colors hover:bg-raised"

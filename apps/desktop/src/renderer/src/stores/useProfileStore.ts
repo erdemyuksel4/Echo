@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Profile, ProfileImageKind } from '@echo/shared';
+import { forgetGif } from '../services/gifPlayer';
 import type { StoredProfile } from '../services/profileDb';
 
 export interface ShownProfile {
@@ -23,6 +24,7 @@ export const useProfileStore = create<ProfileState>(() => ({ profiles: {}, isLoa
 const urlOf = (blob: Blob | null): string | null => (blob ? URL.createObjectURL(blob) : null);
 
 function release(shown: ShownProfile | undefined): void {
+  if (shown?.movingAvatarUrl) forgetGif(shown.movingAvatarUrl);
   for (const url of [shown?.avatarUrl, shown?.movingAvatarUrl, shown?.backgroundUrl]) {
     if (url) URL.revokeObjectURL(url);
   }

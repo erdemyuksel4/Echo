@@ -6,7 +6,7 @@ export const SLOT_IDS = ['servers', 'channels', 'main', 'members'] as const;
 export const SlotIdSchema = z.enum(SLOT_IDS);
 export type SlotId = z.infer<typeof SlotIdSchema>;
 
-/** flex: the size chosen by the person. fill: all the space left. minimal: as small as possible. */
+/** flex: the size chosen by the person. fill: all the space left. minimal: the small form. */
 export const PANEL_SIZE_MODES = ['flex', 'fill', 'minimal'] as const;
 export type PanelSizeMode = (typeof PANEL_SIZE_MODES)[number];
 
@@ -14,6 +14,8 @@ export interface SlotSpec {
   title: string;
   width: number;
   minWidth: number;
+  /** Width of the small form; the chat has none and only gets narrow. */
+  compactWidth: number;
   maxWidth: number;
   minHeight: number;
   maxHeight: number;
@@ -24,14 +26,16 @@ export const SLOTS: Record<SlotId, SlotSpec> = {
     title: 'Sunucular',
     width: 76,
     minWidth: 76,
-    maxWidth: 320,
-    minHeight: 200,
+    compactWidth: 76,
+    maxWidth: 480,
+    minHeight: 84,
     maxHeight: 2000,
   },
   channels: {
     title: 'Kanallar',
     width: 256,
     minWidth: 210,
+    compactWidth: 76,
     maxWidth: 480,
     minHeight: 240,
     maxHeight: 2000,
@@ -40,6 +44,7 @@ export const SLOTS: Record<SlotId, SlotSpec> = {
     title: 'Sohbet ve ses',
     width: 892,
     minWidth: 360,
+    compactWidth: 360,
     maxWidth: 2400,
     minHeight: 300,
     maxHeight: 2000,
@@ -48,6 +53,7 @@ export const SLOTS: Record<SlotId, SlotSpec> = {
     title: 'Üyeler',
     width: 240,
     minWidth: 180,
+    compactWidth: 76,
     maxWidth: 440,
     minHeight: 160,
     maxHeight: 2000,
@@ -129,7 +135,40 @@ export function resizeSlot(
   };
 }
 
-/** Puts a panel beside, above or below another one. */
+/** A narrow panel without a small width of its own turns small below this height. */
+const COMPACT_HEIGHT = 140;
+
+/**
+ * Resizes a panel by one of its edges. Squeezed past the middle between its smallest full size
+ * and its small form it turns small, and pulled apart again it gets back to normal.
+ */
+export function resizeSlotByEdge(
+  layout: PanelLayout,
+  id: SlotId,
+  edge: 'width' | 'height',
+  size: number,
+  /** Current width of the panel. */
+  width: number,
+): PanelLayout {
+  const { minWidth, compactWidth } = SLOTS[id];
+  if (edge === 'width') {
+    if (compactWidth < minWidth && size < (compactWidth + minWidth) / 2) {
+      return resizeSlot(layout, id, { mode: 'minimal' });
+    }
+    // The list of groups has the same width in both forms.
+    if (compactWidth === minWidth && layout.sizes[id].mode === 'minimal' && size < minWidth * 1.5) {
+      return layout;
+    }
+    return resizeSlot(layout, id, { mode: 'flex', width: size });
+  }
+  const isNarrow = compactWidth === minWidth && width < minWidth * 2;
+  if (id === 'servers' && isNarrow && size < COMPACT_HEIGHT) {
+    return resizeSlot(layout, id, { mode: 'minimal', height: null });
+  }
+  return resizeSlot(layout, id, { mode: 'flex', height: size });
+}
+
+/** Puts a panel beside, above or below another one. Its height was meant for the old place. */
 export function moveSlot(layout: PanelLayout, id: SlotId, target: DropTarget): PanelLayout {
   if (target.id === id) return layout;
   const columns = layout.columns
@@ -144,7 +183,7 @@ export function moveSlot(layout: PanelLayout, id: SlotId, target: DropTarget): P
     column.splice(column.indexOf(target.id) + (target.side === 'top' ? 0 : 1), 0, id);
     columns[at] = column;
   }
-  return { ...layout, columns };
+  return resizeSlot({ ...layout, columns }, id, { height: null });
 }
 
 /** Reads a stored layout. A panel must never be lost or shown twice, whatever was stored. */
@@ -173,11 +212,13 @@ export interface ColumnWidth {
 /** A column is as wide as its widest panel, and one panel that fills makes it grow. */
 export function columnWidth(layout: PanelLayout, column: SlotId[]): ColumnWidth {
   const sizes = column.map((id) => ({ spec: SLOTS[id], size: layout.sizes[id] }));
-  const min = Math.max(...sizes.map(({ spec }) => spec.minWidth));
+  const min = Math.max(
+    ...sizes.map(({ spec, size }) => (size.mode === 'minimal' ? spec.compactWidth : spec.minWidth)),
+  );
   const filling = sizes.filter(({ size }) => size.mode === 'fill');
   const width = Math.max(
     min,
-    ...sizes.map(({ spec, size }) => (size.mode === 'minimal' ? spec.minWidth : size.width)),
+    ...sizes.map(({ spec, size }) => (size.mode === 'minimal' ? spec.compactWidth : size.width)),
   );
   return {
     grows: filling.length > 0,

@@ -878,9 +878,60 @@ const scenarios = {
       `${full.width}x${full.height}`,
     );
     await savePage(a, process.env.ECHO_E2E_PAGE2);
+    await mode('main', 'Boyut: Esnek');
     await mode('channels', 'Boyut: Minimal');
+    await mode('members', 'Boyut: Minimal');
     await sleep(200);
-    check('layout: minimal', (await rect('channels')).width < 245);
+    check('layout: minimal is a narrow strip', (await rect('channels')).width === 76);
+    const flyout = (id) => a.eval(`!!document.querySelector('[data-flyout="${id}"]')`);
+    const openSmall = async (id) => {
+      await a.eval(`document.querySelector('[data-compact="${id}"] [aria-haspopup]').click()`);
+      await sleep(250);
+    };
+    await openSmall('channels');
+    check('layout: a click opens the whole panel', await flyout('channels'));
+    await savePage(a, process.env.ECHO_E2E_PAGE3);
+    await a.eval(
+      `[...document.querySelectorAll('[data-flyout] [data-pick]')].find((x) => x.textContent.includes('genel')).click()`,
+    );
+    await sleep(100);
+    check('layout: picking a channel closes it', !(await flyout('channels')));
+
+    const servers = await rect('servers');
+    const long = { x: servers.x + 38, y: servers.bottom + 5 };
+    await drag(long, { x: long.x, y: servers.y + 90 });
+    check(
+      'layout: squeezed groups become the Echo sign',
+      await a.eval(`!!document.querySelector('[data-compact="servers"]')`),
+    );
+    await openSmall('servers');
+    check('layout: the sign opens the groups', await flyout('servers'));
+    await savePage(a, process.env.ECHO_E2E_PAGE4);
+    await mouse('mousePressed', (await rect('main')).x + 200, (await rect('main')).y + 100);
+    await mouse('mouseReleased', (await rect('main')).x + 200, (await rect('main')).y + 100);
+    await sleep(100);
+    check('layout: a click elsewhere closes it', !(await flyout('servers')));
+
+    await mode('servers', 'Boyut: Esnek');
+    const chat = await rect('main');
+    const bar = await rect('servers');
+    await drag({ x: bar.x + 38, y: bar.y + 4 }, { x: chat.x + 300, y: chat.y + 10 });
+    await sleep(200);
+    const tops = await a.eval(
+      `[...document.querySelectorAll('[data-slot="servers"] .grid > button')].map((x) => [x.offsetLeft, x.offsetTop])`,
+    );
+    check(
+      'layout: groups in one row above the chat',
+      tops.length >= 4 &&
+        tops.every(([x, y], i) => y === tops[0][1] && (i === 0 || x > tops[i - 1][0])),
+      JSON.stringify(tops),
+    );
+    await savePage(a, process.env.ECHO_E2E_PAGE5);
+    const row = await rect('servers');
+    await drag({ x: row.x + row.width / 2, y: row.y + 4 }, { x: 2, y: 300 });
+    await mode('channels', 'Boyut: Esnek');
+    await mode('members', 'Boyut: Esnek');
+    await sleep(200);
 
     await sleep(400);
     await a.cdp('Page.reload');
@@ -920,6 +971,25 @@ const scenarios = {
     void choose(a, 'Uygulamayı kapat').catch(() => undefined);
     await sleep(1500);
     check('layout: quit ends the app', a.proc.exitCode !== null || a.proc.signalCode !== null);
+  },
+
+  // Everybody can see who left a reaction.
+  async reactions(a, b) {
+    await inOneGroup(a, b);
+    await say(a, 'tepki ver');
+    await sees(b, 'tepki ver');
+    for (const client of [a, b]) {
+      await client.eval(`__menu('tepki ver')`);
+      await client.until(`!!document.querySelector('[role=menu] [aria-label$="tepkisi"]')`, 'menu');
+      await client.eval(`document.querySelector('[role=menu] [aria-label$="tepkisi"]').click()`);
+    }
+    const button = `document.querySelector('[data-reaction]')`;
+    await a.until(`${button}?.textContent.includes('2')`, 'both reactions');
+    await a.eval(`${button}.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+    await a.until(`!!document.querySelector('[role=tooltip]')`, 'names');
+    const names = await a.eval(`document.querySelector('[role=tooltip]').innerText`);
+    check('reactions: both names', /Test A \(Sen\)/.test(names) && names.includes('Test B'), names);
+    await savePage(a);
   },
 
   // Everybody sees the chosen state, but nobody sees that somebody is hiding.

@@ -1391,3 +1391,12 @@ Bu dosya her faz ve görev sonunda güncellenir.
 - [x] Gruptan çıkarılınca nedeni bazen yazmıyordu; olay sırası düzeltildi.
 
 Bilinen sınırlar: Mobil uygulama şifreli mesaj okuyamaz ve yazamaz. Eski uygulamaların özel mesaj listesinde önizleme yerine şifreli metin görünebilir. Grubu silmek ve fotoğrafını değiştirmek yalnızca kurucuya açıktır.
+
+## v0.1.86 için hazır (yayınlanmadı)
+
+- [x] Tepkinin üstüne gelince bırakanların adları görünür (`ReactionButton`).
+- [x] GIF profil resmi seste konuşunca oynar, susunca durur, kaldığı yerden sürer (`gifPlayer`).
+- [x] Grup paneli genişliğine göre soldan sağa dizilir.
+- [x] Minimal: gruplar, kanallar ve üyeler simgelere küçülür, tıklayınca tamamı yanda açılır (`CompactPanel`). Kenardan sıkıştırınca da küçülür.
+
+Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Steam bağlama. Sohbetin küçük biçimi yok, minimalde yalnızca daralır.

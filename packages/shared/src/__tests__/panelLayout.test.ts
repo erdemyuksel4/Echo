@@ -6,6 +6,7 @@ import {
   moveSlot,
   parsePanelLayout,
   resizeSlot,
+  resizeSlotByEdge,
   SLOT_IDS,
   SLOTS,
 } from '../panelLayout';
@@ -19,6 +20,8 @@ describe('panel layout', () => {
     const above = moveSlot(below, 'servers', { id: 'members', side: 'top' });
     expect(above.columns).toEqual([['channels', 'servers', 'members'], ['main']]);
     expect(moveSlot(below, 'members', { id: 'members', side: 'left' })).toBe(below);
+    const tall = resizeSlot(START, 'servers', { height: 500 });
+    expect(moveSlot(tall, 'servers', { id: 'main', side: 'top' }).sizes.servers.height).toBeNull();
   });
 
   it('keeps every panel within its own limits', () => {
@@ -33,9 +36,29 @@ describe('panel layout', () => {
   it('turns the modes into widths', () => {
     expect(columnWidth(START, ['channels'])).toMatchObject({ grows: false, width: 256 });
     const minimal = resizeSlot(START, 'channels', { mode: 'minimal' });
-    expect(columnWidth(minimal, ['channels'])).toMatchObject({ width: 210, shrinks: false });
+    expect(columnWidth(minimal, ['channels'])).toMatchObject({ width: 76, shrinks: false });
     const fill = resizeSlot(START, 'members', { mode: 'fill' });
     expect(columnWidth(fill, ['channels', 'members'])).toMatchObject({ grows: true, max: 440 });
+  });
+
+  it('turns a squeezed panel small and a pulled one back to normal', () => {
+    const small = resizeSlotByEdge(START, 'members', 'width', 100, 240);
+    expect(small.sizes.members).toMatchObject({ mode: 'minimal', width: 240 });
+    expect(resizeSlotByEdge(small, 'members', 'width', 110, 76).sizes.members.mode).toBe('minimal');
+    const back = resizeSlotByEdge(small, 'members', 'width', 140, 76);
+    expect(back.sizes.members).toMatchObject({ mode: 'flex', width: 180 });
+    expect(resizeSlotByEdge(START, 'main', 'width', 10, 892).sizes.main.mode).toBe('flex');
+  });
+
+  it('squeezes the list of groups from below, but not while it is a wide bar', () => {
+    const small = resizeSlotByEdge(START, 'servers', 'height', 100, 76);
+    expect(small.sizes.servers.mode).toBe('minimal');
+    expect(resizeSlotByEdge(small, 'servers', 'width', 80, 76)).toBe(small);
+    expect(resizeSlotByEdge(small, 'servers', 'height', 300, 76).sizes.servers).toMatchObject({
+      mode: 'flex',
+      height: 300,
+    });
+    expect(resizeSlotByEdge(START, 'servers', 'height', 100, 600).sizes.servers.mode).toBe('flex');
   });
 
   it('repairs what was stored', () => {

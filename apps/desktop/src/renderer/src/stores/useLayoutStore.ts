@@ -4,6 +4,7 @@ import {
   moveSlot,
   parsePanelLayout,
   resizeSlot,
+  resizeSlotByEdge,
   type DropTarget,
   type PanelLayout,
   type SlotId,
@@ -27,6 +28,7 @@ interface LayoutState {
   setDrag: (drag: LayoutState['drag']) => void;
   move: (id: SlotId, target: DropTarget) => void;
   resize: (id: SlotId, change: Partial<SlotSize>) => void;
+  resizeByEdge: (id: SlotId, edge: 'width' | 'height', size: number, width: number) => void;
   reset: () => void;
 }
 
@@ -36,6 +38,8 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   setDrag: (drag) => set({ drag }),
   move: (id, target) => set((state) => ({ layout: moveSlot(state.layout, id, target) })),
   resize: (id, change) => set((state) => ({ layout: resizeSlot(state.layout, id, change) })),
+  resizeByEdge: (id, edge, size, width) =>
+    set((state) => ({ layout: resizeSlotByEdge(state.layout, id, edge, size, width) })),
   reset: () => set({ layout: DEFAULT_PANEL_LAYOUT }),
 }));
 

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { deriveUserId, generateKeyPair, signMessage } from '@echo/shared';
+import { version } from '../package.json';
 
 // Runs only while a server is listening, because it needs the real objects and their storage.
 const serverUrl = process.env.TEST_SERVER_URL || 'http://127.0.0.1:8787';
@@ -85,6 +86,8 @@ class Person {
       pubkey: this.keys.publicKeyHex,
       ts,
       sig: this.sign(`echo-auth|${groupId}|${ts}`),
+      // Older apps are not allowed to write.
+      appVersion: version,
     });
     await wait(400);
     return connection;
@@ -99,6 +102,7 @@ class Person {
       sig: this.sign(`echo-auth|user|${ts}`),
       displayName: this.name,
       color: '#112233',
+      appVersion: version,
     });
     return Connection.open(`/ws/user?${query}`);
   }

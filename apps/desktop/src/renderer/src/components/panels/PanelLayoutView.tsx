@@ -17,7 +17,7 @@ function hasFreeSpace(row: HTMLElement): boolean {
 
 /** Changes the size of a panel by its right or bottom edge. */
 const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height' }> = ({ id, edge }) => {
-  const resize = useLayoutStore((s) => s.resize);
+  const { resize, resizeByEdge } = useLayoutStore.getState();
   const isHeld = useRef(false);
   const isWidth = edge === 'width';
 
@@ -29,9 +29,9 @@ const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height' }> = ({ id, 
     // Measured against the real edge every time, so the panel stays under the pointer.
     if (isWidth) {
       const distance = (event.clientX - right) * (hasFreeSpace(row) ? 2 : 1);
-      resize(id, { mode: 'flex', width: width + distance });
+      resizeByEdge(id, 'width', width + distance, width);
     } else {
-      resize(id, { mode: 'flex', height: height + event.clientY - bottom });
+      resizeByEdge(id, 'height', height + event.clientY - bottom, width);
     }
   };
 
@@ -52,7 +52,9 @@ const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height' }> = ({ id, 
       onPointerMove={follow}
       onPointerUp={() => (isHeld.current = false)}
       onLostPointerCapture={() => (isHeld.current = false)}
-      onDoubleClick={() => resize(id, isWidth ? { width: SLOTS[id].width } : { height: null })}
+      onDoubleClick={() =>
+        resize(id, { mode: 'flex', ...(isWidth ? { width: SLOTS[id].width } : { height: null }) })
+      }
     />
   );
 };

@@ -36,6 +36,7 @@ import { SpoilerCover } from './SpoilerCover';
 import { colorFor } from './ui/colors';
 import { isTooLong, LengthCounter } from './ConversationParts';
 import { MessageText } from './MessageText';
+import { ReactionButton } from './ReactionButton';
 import { RichText } from './RichText';
 import { ImageViewerModal } from './ImageViewerModal';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
@@ -592,23 +593,14 @@ export const ChatMessageItem: React.FC<Props> = ({
         {/* Reactions Section */}
         {reactionsList.length > 0 && (
           <div className="mt-1.5 flex flex-wrap gap-1.5 select-none">
-            {reactionsList.map(([emoji, userIds]) => {
-              const hasReacted = identity?.userId ? userIds.includes(identity.userId) : false;
-
-              return (
-                <button
-                  key={emoji}
-                  onClick={() => handleToggleReaction(emoji)}
-                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors ${
-                    hasReacted ? 'bg-accent text-white' : 'bg-ink text-fg-soft hover:bg-raised-hi'
-                  }`}
-                  title={`${userIds.length} kişi bu tepkiyi verdi`}
-                >
-                  <span>{emoji}</span>
-                  <span className="font-semibold text-[12px]">{userIds.length}</span>
-                </button>
-              );
-            })}
+            {reactionsList.map(([emoji, userIds]) => (
+              <ReactionButton
+                key={emoji}
+                emoji={emoji}
+                userIds={userIds}
+                onToggle={() => handleToggleReaction(emoji)}
+              />
+            ))}
           </div>
         )}
 
