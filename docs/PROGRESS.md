@@ -1426,6 +1426,12 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
 
+## Sonraki sürüm (yayınlanmadı)
+
+- [x] Mesaj silmeden önce onay sorulur (menüden ve mesajın üstündeki düğmeden).
+- [ ] YouTube girişinin varsayılan tarayıcıda açılması istendi. Tarayıcıdaki oturum Echo'nun oynatıcısına geçemez; Google Cloud istemci kimliği ve patronun kararı gerekiyor (`docs/plans/faz-hesap-baglama.md`).
+- **Nasıl denendi:** iki istemciyle `messages`, `quotes` ve yetki senaryosu.
+
 ## v0.1.89
 
 - [x] Sohbetteki Dosyalar düğmesi ve listesi açık olan grubun dosyalarını gösterir, tümü Ayarlar > Dosyalar'da grup adıyla durur. Başka gruptan gelen indirme isteği yine her yerde görünür, çünkü karşıdaki cevap bekler.

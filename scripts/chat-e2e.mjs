@@ -243,6 +243,13 @@ const START = Date.now() - 60_000;
 
 const ESCAPE = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`;
 
+const CONFIRM = `document.querySelector('[role=dialog] .bg-rose-600')`;
+/** Deleting a message asks first. */
+async function confirmDelete(client) {
+  await client.until(`!!${CONFIRM}`, 'question');
+  await client.eval(`${CONFIRM}.click()`);
+}
+
 /** Real mouse clicks, which also reach what listens for a press beside a window. */
 function mouseOf(client) {
   const at = async (x, y) => {
@@ -317,6 +324,20 @@ const scenarios = {
     await openMenu(b, 'yanıtım').catch(() => undefined);
     await openMenu(a, 'yanıtım');
     await choose(a, 'Mesajı sil');
+    await a.until(`!!${CONFIRM}`, 'question');
+    await sleep(500);
+    check(
+      'delete: asks first',
+      !(await b.eval(`document.body.innerText.includes('[Bu mesaj silindi]')`)),
+    );
+    await savePage(a);
+    await a.eval(`__button('Vazgeç').click()`);
+    await a.until(`!${CONFIRM}`, 'closed');
+    await sleep(500);
+    check('delete: kept on second thoughts', await sees(b, 'yanıtım'));
+    await openMenu(a, 'yanıtım');
+    await choose(a, 'Mesajı sil');
+    await confirmDelete(a);
     check('delete: B sees that it is gone', await sees(b, '[Bu mesaj silindi]'));
   },
 
@@ -463,6 +484,7 @@ const scenarios = {
       !(await a.eval(`!!document.querySelector('[data-highlighted]')`)),
     );
     await a.eval(`${picture}.closest('[data-message-id]').querySelector('[title="Sil"]').click()`);
+    await confirmDelete(a);
     check('quotes: says when it is deleted', await sees(b, 'Asıl mesaj silindi'));
   },
 
@@ -1356,6 +1378,7 @@ const scenarios = {
     await openMenu(b, 'silinecek');
     await b.until(`!!__button('Mesajı sil')`, 'delete');
     await b.eval(`__button('Mesajı sil').click()`);
+    await confirmDelete(b);
     check(
       'roles: B may delete now',
       await a.until(`!document.body.innerText.includes('silinecek')`, 'deleted').then(

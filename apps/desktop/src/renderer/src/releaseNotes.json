@@ -1,5 +1,11 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Mesaj silmeden önce emin misin diye soruyor."
+    ]
+  },
+  {
     "version": "0.1.89",
     "notes": [
       "Sohbetteki Dosyalar listesi artık yalnızca o grubun dosyalarını gösteriyor. Hepsi Ayarlar > Dosyalar'da, grup adıyla.",

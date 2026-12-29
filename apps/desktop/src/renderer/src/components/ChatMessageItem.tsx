@@ -24,6 +24,7 @@ import { RichText } from './RichText';
 import { ImageViewerModal } from './ImageViewerModal';
 import { messageItems, QUICK_EMOJIS } from '../services/menus/conversationMenus';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
+import { openDialog } from '../stores/useDialogStore';
 import { openMenu } from '../stores/useMenuStore';
 import type { MessageJoins } from '../services/messageGroups';
 import { formatClock, formatFullDate, formatMessageTime } from '../services/messageDates';
@@ -186,6 +187,23 @@ const ChatMessage: React.FC<Props> = ({
     );
   }
 
+  const askToDelete = (): void => {
+    // A covered text stays covered.
+    const excerpt = text.includes('||') ? '' : text.trim().replace(/\s+/g, ' ');
+    const quoted = excerpt.length > 120 ? `${excerpt.slice(0, 120)}…` : excerpt;
+    openDialog({
+      type: 'confirm',
+      title: 'Mesaj silinsin mi?',
+      text: `${quoted ? `“${quoted}” ` : 'Bu mesaj '}herkesten silinir ve geri getirilemez.`,
+      action: 'Mesajı sil',
+      onConfirm: async () => {
+        if (useChatStore.getState().connectionStatus !== 'connected') return false;
+        wsService.deleteMessage(channelId, message.id);
+        return true;
+      },
+    });
+  };
+
   const isAddressed = isMentioned(text, identity?.displayName);
   const editedTag = (
     <span className="text-[11px] text-fg-faint italic select-none" title="Düzenlendi">
@@ -210,7 +228,7 @@ const ChatMessage: React.FC<Props> = ({
             onOpenThread:
               !isInThreadPanel && onOpenThread ? () => onOpenThread(message) : undefined,
             onEdit: canEdit ? startEditing : undefined,
-            onDelete: canDelete ? () => wsService.deleteMessage(channelId, message.id) : undefined,
+            onDelete: canDelete ? askToDelete : undefined,
           }),
         );
       }}
@@ -292,7 +310,7 @@ const ChatMessage: React.FC<Props> = ({
         {/* Delete Button */}
         {canDelete && (
           <button
-            onClick={() => wsService.deleteMessage(channelId, message.id)}
+            onClick={askToDelete}
             className="rounded-full p-1.5 hover:bg-rose-950/60 hover:text-rose-400 transition"
             title="Sil"
           >
