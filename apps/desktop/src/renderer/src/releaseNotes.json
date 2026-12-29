@@ -1,6 +1,6 @@
 [
   {
-    "version": "next",
+    "version": "0.1.88",
     "notes": [
       "Dosyalar düğmesi sohbetin sağ üst köşesine taşındı. Yalnızca dosya gelip giderken ve son bir günde bir şey indirdiysen görünür. Hepsi Ayarlar > Dosyalar'da durur.",
       "Echo artık bilgisayar açılınca sessizce başlar. İstemezsen Ayarlar'dan \"Windows ile Birlikte Başlat\"ı kapat.",
