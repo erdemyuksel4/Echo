@@ -33,6 +33,8 @@ export interface VoiceState {
 
   // channelId -> VoiceParticipant[]
   channelParticipants: Record<string, VoiceParticipant[]>;
+  /** channelId -> when the running call began, in server time */
+  callStarts: Record<string, number | undefined>;
 
   // peerId -> PeerDiagnosticsStats
   diagnostics: Record<string, PeerDiagnosticsStats>;
@@ -166,6 +168,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   isPttActive: false,
 
   channelParticipants: {},
+  callStarts: {},
   diagnostics: {},
   isDiagnosticsOpen: false,
 

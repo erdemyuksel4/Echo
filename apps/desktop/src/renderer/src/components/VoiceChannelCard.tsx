@@ -12,6 +12,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { CallTime } from './CallTime';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
@@ -63,7 +64,8 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
           />
           <span className="truncate">{channel.name}</span>
           {participants.length > 0 && (
-            <span className="ml-auto text-[12px] font-medium text-fg-mute">
+            <span className="ml-auto flex shrink-0 items-center gap-2 text-[12px] font-medium text-fg-mute">
+              <CallTime channelId={channel.id} />
               {participants.length}/10
             </span>
           )}

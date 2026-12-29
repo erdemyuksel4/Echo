@@ -150,6 +150,8 @@ export type ServerVoiceStatePayload = z.infer<typeof ServerVoiceStatePayloadSche
 export const ServerVoiceParticipantsPayloadSchema = z.object({
   channelId: z.string(),
   participants: z.array(VoiceParticipantSchema),
+  /** When the running call began, in server time. */
+  startedAt: z.number().optional(),
 });
 
 export type ServerVoiceParticipantsPayload = z.infer<typeof ServerVoiceParticipantsPayloadSchema>;

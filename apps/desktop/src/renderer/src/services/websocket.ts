@@ -847,6 +847,7 @@ class EchoWebSocketService {
         const data = envelope.d as {
           channelId: string;
           participants: VoiceParticipant[];
+          startedAt?: number;
         };
         // Until our leave sound has ended, the server still counts us in the channel.
         const myUserId = useAuthStore.getState().identity?.userId;
@@ -854,6 +855,9 @@ class EchoWebSocketService {
           ? data.participants.filter((p) => p.userId !== myUserId)
           : data.participants;
         useVoiceStore.getState().setChannelParticipants(data.channelId, participants);
+        useVoiceStore.setState(({ callStarts }) => ({
+          callStarts: { ...callStarts, [data.channelId]: data.startedAt },
+        }));
         break;
       }
 

@@ -23,6 +23,7 @@ import {
   ClientVoiceLeavePayloadSchema,
   ClientVoiceSignalPayloadSchema,
   ClientVoiceStatePayloadSchema,
+  type ServerVoiceParticipantsPayload,
   ClientFileSignalPayloadSchema,
   ClientMemberRenamePayloadSchema,
   ClientPollEndPayloadSchema,
@@ -92,6 +93,7 @@ import { MessageStore } from './messageStore';
 import { parseEnvelope } from './envelope';
 import { EventRates } from './rateLimits';
 import { firstRow, runOnce } from './sql';
+import { VoiceCalls } from './voiceCalls';
 import { findReplaced, isPlaceHeld } from './voicePlaces';
 import {
   addToQueue,
@@ -163,6 +165,7 @@ export class GroupDO extends DurableObject<Env> {
   private readonly keys: KeyStore;
   private readonly roles: RoleStore;
   private readonly settings: GroupSettingsStore;
+  private readonly voiceCalls: VoiceCalls;
   /** An object starts for any address somebody makes up; only real groups may store anything. */
   private exists = false;
 
@@ -173,6 +176,7 @@ export class GroupDO extends DurableObject<Env> {
     this.keys = new KeyStore(this.sql);
     this.roles = new RoleStore(this.sql);
     this.settings = new GroupSettingsStore(this.sql);
+    this.voiceCalls = new VoiceCalls(this.sql);
     this.exists = this.hasGroup();
     if (this.exists) {
       this.initDatabase();
@@ -458,6 +462,7 @@ export class GroupDO extends DurableObject<Env> {
     this.keys.prepare();
     this.roles.prepare();
     this.settings.prepare();
+    this.voiceCalls.prepare();
 
     try {
       this.ctx.storage.transactionSync(() => {
@@ -1398,17 +1403,19 @@ export class GroupDO extends DurableObject<Env> {
     }
   }
 
+  private participantsOf(channelId: string): ServerVoiceParticipantsPayload {
+    const participants = [...(this.voiceRooms.get(channelId)?.values() ?? [])];
+    const hasPeople = participants.some((p) => !p.isBot && !p.userId.startsWith('bot-'));
+    return { channelId, participants, startedAt: this.voiceCalls.update(channelId, hasPeople) };
+  }
+
   private sendAllVoiceParticipants(ws: WebSocket): void {
     this.ensureVoiceRoomsLoaded();
     const voiceChanRows = [...this.sql.exec(`SELECT id FROM channels WHERE type = 'voice'`)] as {
       id: string;
     }[];
     for (const chan of voiceChanRows) {
-      const room = this.voiceRooms.get(chan.id);
-      this.send(ws, WsServerEvents.VOICE_PARTICIPANTS, {
-        channelId: chan.id,
-        participants: room ? Array.from(room.values()) : [],
-      });
+      this.send(ws, WsServerEvents.VOICE_PARTICIPANTS, this.participantsOf(chan.id));
     }
   }
 
@@ -1916,6 +1923,7 @@ export class GroupDO extends DurableObject<Env> {
     for (const userId of [...(this.voiceRooms.get(parse.data.channelId)?.keys() ?? [])]) {
       this.leaveVoiceRoom(userId, parse.data.channelId);
     }
+    this.voiceCalls.forget(parse.data.channelId);
     this.sql.exec(`DELETE FROM channels WHERE id = ?`, parse.data.channelId);
     this.broadcast(
       WsServerEvents.CHANNEL_DELETED,
@@ -2009,10 +2017,7 @@ export class GroupDO extends DurableObject<Env> {
     );
 
     // Broadcast full participants snapshot for authoritative sync across all clients
-    this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, {
-      channelId,
-      participants: Array.from(room.values()),
-    });
+    this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, this.participantsOf(channelId));
 
     // Send currently active screen shares in this channel to the newly joined user
     const channelShares = this.sharesIn(channelId);
@@ -2111,11 +2116,7 @@ export class GroupDO extends DurableObject<Env> {
     );
 
     // Broadcast authoritative participants update so all clients have consistent list
-    const currentRoom = this.voiceRooms.get(channelId);
-    this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, {
-      channelId,
-      participants: currentRoom ? Array.from(currentRoom.values()) : [],
-    });
+    this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, this.participantsOf(channelId));
   }
 
   private isInVoice(userId: string, channelId: string): boolean {
@@ -2661,10 +2662,7 @@ export class GroupDO extends DurableObject<Env> {
             displayName: 'Echo Müzik',
             currentParticipants: existingParticipants,
           });
-          this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, {
-            channelId,
-            participants: Array.from(room.values()),
-          });
+          this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, this.participantsOf(channelId));
         } else {
           const bp = room.get(botId)!;
           bp.speaking = true;
@@ -2705,11 +2703,7 @@ export class GroupDO extends DurableObject<Env> {
           if (room.size === 0) {
             this.voiceRooms.delete(channelId);
           }
-          const currentRoom = this.voiceRooms.get(channelId);
-          this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, {
-            channelId,
-            participants: currentRoom ? Array.from(currentRoom.values()) : [],
-          });
+          this.broadcast(WsServerEvents.VOICE_PARTICIPANTS, this.participantsOf(channelId));
         }
       }
     }

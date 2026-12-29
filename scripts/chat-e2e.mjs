@@ -2047,6 +2047,36 @@ const scenarios = {
     check('typing: a letter appears at once', median < 16, `${median.toFixed(1)} ms`);
   },
 
+  // Everybody sees the same time, counted from the first person in the channel.
+  async calltime(a, b) {
+    await inOneGroup(a, b);
+    const seconds = (c) =>
+      c.eval(`(() => { const t = document.querySelector('[data-call-time]')?.textContent;
+        return t ? t.split(':').reduce((sum, part) => sum * 60 + Number(part), 0) : null; })()`);
+    await Promise.all([a, b].map((c) => c.eval('window.echoApi.overlay.open()')));
+    check('calltime: nothing while the channel is empty', (await seconds(a)) === null);
+    await a.joinVoice();
+    await sleep(4000);
+    const watching = await seconds(b);
+    check('calltime: visible without joining', watching >= 3, `${watching}`);
+    await b.joinVoice();
+    await sleep(1500);
+    const both = await Promise.all([a, b].map(seconds));
+    check(
+      'calltime: the same for a late comer',
+      both[1] > watching && Math.abs(both[0] - both[1]) <= 1,
+      `${both}`,
+    );
+    await savePage(a);
+    await a.eval(`document.querySelector('[title="Bağlantıyı Kes"]').click()`);
+    await sleep(2500);
+    const after = await seconds(b);
+    check('calltime: goes on when the first one leaves', after > both[1], `${after}`);
+    await b.eval(`document.querySelector('[title="Bağlantıyı Kes"]').click()`);
+    await sleep(2500);
+    check('calltime: gone when nobody is left', (await seconds(a)) === null);
+  },
+
   // A link to a playlist opens all of its songs. Reads a real page of YouTube.
   async playlist(a, b) {
     await inOneGroup(a, b);

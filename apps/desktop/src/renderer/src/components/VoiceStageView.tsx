@@ -26,6 +26,7 @@ import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { webrtcService } from '../services/webrtc';
+import { CallTime } from './CallTime';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
@@ -284,6 +285,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
             <div className="flex items-center gap-1.5 text-xs text-fg-mute font-medium">
               <Users className="h-3.5 w-3.5" />
               <span>{participants.length} Katılımcı</span>
+              {participants.length > 0 && <CallTime channelId={channel.id} />}
             </div>
           </div>
         </div>
