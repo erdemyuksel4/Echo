@@ -204,6 +204,8 @@ export const OverlaySettingsSchema = z.object({
   introSeen: z.boolean().catch(false),
   /** Clicks on empty places of the open overlay reach the application behind it. */
   clickThrough: z.boolean().catch(true),
+  /** A button in the taskbar while Echo lies over other programs. */
+  showInTaskbar: z.boolean().catch(true),
   /** An ordinary window with a taskbar button instead of panels over everything. */
   isAppWindow: z.boolean().catch(false),
   appWindowPlace: AppWindowPlaceSchema.nullable().catch(null),
@@ -237,6 +239,7 @@ export interface OverlayState {
   placement: OverlayPlacement;
   introSeen: boolean;
   clickThrough: boolean;
+  showInTaskbar: boolean;
   /** Then the panels are always shown, and `open` means that the window has the focus. */
   isAppWindow: boolean;
 }

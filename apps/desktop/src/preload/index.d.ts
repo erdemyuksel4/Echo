@@ -111,6 +111,7 @@ export interface EchoApi {
     open: () => Promise<void>;
     close: () => Promise<void>;
     setClickThrough: (isOn: boolean) => Promise<void>;
+    setShowInTaskbar: (isOn: boolean) => Promise<void>;
     /** Starts Echo again as an ordinary window, or as an overlay. */
     setAppWindow: (isOn: boolean) => Promise<void>;
     setPointerOverEmpty: (isEmpty: boolean) => void;

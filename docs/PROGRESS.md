@@ -1429,8 +1429,10 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 ## Sonraki sürüm (yayınlanmadı)
 
 - [x] Mesaj silmeden önce onay sorulur (menüden ve mesajın üstündeki düğmeden).
+- [x] Görev çubuğunda göster ayarı (varsayılan açık). Düğme ayrı, hep simge durumunda boş bir pencere (`main/taskbarButton.ts`). Yalnızca oyun üstü modda; normal pencere zaten görev çubuğunda. Linux'ta denenmedi.
+- [x] Saatin yanındaki simgeye tek tıklama Echo'yu açar, açıksa kapatır (normal pencere modunda simge durumuna alır).
 - [ ] Ertelendi: YouTube girişinin varsayılan tarayıcıda açılması. YouTube hesabı bağlama işiyle birlikte yapılacak, notlar `docs/plans/faz-hesap-baglama.md` içinde.
-- **Nasıl denendi:** iki istemciyle `messages`, `quotes` ve yetki senaryosu.
+- **Nasıl denendi:** iki istemciyle `messages`, `quotes`, `roles`, `window`, `closing`. Görev çubuğu düğmesi gerçek Windows'ta ayrı bir deneme programıyla ölçüldü.
 
 ## v0.1.89
 

@@ -1828,6 +1828,17 @@ const scenarios = {
     await sees(a, 'Pencereye geç');
     await savePage(a, process.env.ECHO_E2E_SETTINGS);
 
+    const taskbar = `[...document.querySelectorAll('label')].find((l) => l.innerText.includes('Görev çubuğunda göster')).querySelector('input')`;
+    check('window: in the taskbar at first', await a.eval(`${taskbar}.checked`));
+    await a.eval(`${taskbar}.click()`);
+    await a.until(`!${taskbar}.checked`, 'taskbar switch');
+    const stored = () =>
+      JSON.parse(
+        readFileSync(join(process.env.APPDATA, `Echo_${a.profile}`, 'overlay.json'), 'utf8'),
+      );
+    check('window: the choice is kept', stored().showInTaskbar === false);
+    await a.eval(`${taskbar}.click()`);
+
     const toggle = `[...document.querySelectorAll('label')].find((l) => l.innerText.includes("Widget'ı göster")).querySelector('input').click()`;
     const badge = `(document.querySelector('.w-max')?.offsetHeight ?? -1)`;
     await a.eval(toggle);
@@ -1847,6 +1858,19 @@ const scenarios = {
         () => false,
       ),
     );
+
+    const mode = async () => (await state(a)).mode;
+    const clickTray = () => a.eval(`console.log('__E2E_TRAY_CLICK__')`);
+    await clickTray();
+    await clickTray();
+    await sleep(900);
+    check(
+      'window: the icon beside the clock opens Echo, a double-click too',
+      (await mode()) === 'open',
+    );
+    await clickTray();
+    await sleep(900);
+    check('window: and closes it again', (await mode()) === 'passive');
 
     // The same app started as an ordinary window.
     const c = new Client('C', 9790);

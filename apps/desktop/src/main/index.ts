@@ -15,7 +15,7 @@ import {
   dialog,
 } from 'electron';
 import { electronApp, optimizer, is } from '@electron-toolkit/utils';
-import { APP_NAME, PROTOCOL_VERSION } from '@echo/shared';
+import { APP_NAME, createPressFilter, PROTOCOL_VERSION } from '@echo/shared';
 import { appIpc, isAppPage, trustPage } from './appIpc';
 import { registerIdentityIpc } from './identityIpc';
 import { initAutoUpdater, wasUpdatedQuietly } from './updater';
@@ -26,6 +26,7 @@ import { registerEditIpc } from './editing';
 import { registerFileIpc } from './fileIpc';
 import { HIDDEN_ARG, initAutoStart } from './autoStart';
 import { appWindowOptions, restartApp } from './appWindow';
+import { TaskbarButton } from './taskbarButton';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -55,6 +56,7 @@ let mainWindow: BrowserWindow | null = null;
 let overlay: OverlayController | null = null;
 let panelWindows: PanelWindows | null = null;
 let tray: Tray | null = null;
+let taskbarButton: TaskbarButton | null = null;
 let isQuitting = false;
 
 function getPreloadPath(): string {
@@ -154,9 +156,23 @@ function createTray(): void {
   ]);
 
   tray.setContextMenu(contextMenu);
-  tray.on('double-click', () => {
-    void overlay?.open();
+  // A double-click counts once, or Echo would open and close again.
+  const isNewClick = createPressFilter();
+  tray.on('click', () => {
+    if (isNewClick(performance.now())) void overlay?.toggleFromTray();
   });
+}
+
+/** An ordinary window has a button of its own. */
+function createTaskbarButton(controller: OverlayController): void {
+  if (controller.isAppWindow) return;
+  taskbarButton = new TaskbarButton({
+    title: profileName ? `${APP_NAME} (${profileName})` : APP_NAME,
+    icon: getAppIcon(),
+    onClick: () => controller.toggle(),
+    onClose: () => void controller.close(),
+  });
+  taskbarButton.setShown(controller.showInTaskbar);
 }
 
 const CRASH_WINDOW_MS = 60_000;
@@ -281,6 +297,7 @@ if (!gotTheLock) {
 
   app.on('before-quit', () => {
     isQuitting = true;
+    taskbarButton?.setShown(false);
     musicPlayerManager.stop();
   });
 
@@ -375,6 +392,12 @@ if (!gotTheLock) {
       if (typeof isOn !== 'boolean' || !overlay || isOn === overlay.isAppWindow) return;
       overlay.saveAppWindow(isOn);
       restartApp(HIDDEN_ARG, quitApp);
+    });
+
+    appIpc.handle('overlay:setShowInTaskbar', (_, isOn: unknown) => {
+      if (typeof isOn !== 'boolean') return;
+      overlay?.saveShowInTaskbar(isOn);
+      taskbarButton?.setShown(isOn);
     });
 
     appIpc.handle('app:get-info', () => {
@@ -489,6 +512,7 @@ if (!gotTheLock) {
     registerFileIpc();
     createTray();
     createWindow();
+    createTaskbarButton(overlay);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

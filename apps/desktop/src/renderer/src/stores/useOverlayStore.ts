@@ -38,6 +38,7 @@ export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   placement: DEFAULT_OVERLAY_PLACEMENT,
   introSeen: true,
   clickThrough: true,
+  showInTaskbar: true,
   isAppWindow: false,
 
   settingsTab: null,

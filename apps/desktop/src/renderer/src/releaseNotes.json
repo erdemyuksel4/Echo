@@ -2,7 +2,9 @@
   {
     "version": "next",
     "notes": [
-      "Mesaj silmeden önce emin misin diye soruyor."
+      "Mesaj silmeden önce emin misin diye soruyor.",
+      "Echo artık görev çubuğunda da duruyor, tıklayınca açılıp kapanıyor. İstemezsen Ayarlar > Pencere'den kapat.",
+      "Saatin yanındaki Echo simgesine tek tıklayınca Echo açılıyor, açıksa kapanıyor."
     ]
   },
   {

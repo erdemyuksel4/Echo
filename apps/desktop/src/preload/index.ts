@@ -113,6 +113,7 @@ export interface EchoApi {
     open: () => Promise<void>;
     close: () => Promise<void>;
     setClickThrough: (isOn: boolean) => Promise<void>;
+    setShowInTaskbar: (isOn: boolean) => Promise<void>;
     /** Starts Echo again as an ordinary window, or as an overlay. */
     setAppWindow: (isOn: boolean) => Promise<void>;
     setPointerOverEmpty: (isEmpty: boolean) => void;
@@ -342,6 +343,7 @@ const echoApi: EchoApi = {
     open: () => ipcRenderer.invoke('overlay:open'),
     close: () => ipcRenderer.invoke('overlay:close'),
     setAppWindow: (isOn) => ipcRenderer.invoke('overlay:setAppWindow', isOn),
+    setShowInTaskbar: (isOn) => ipcRenderer.invoke('overlay:setShowInTaskbar', isOn),
     setClickThrough: (isOn) => ipcRenderer.invoke('overlay:setClickThrough', isOn),
     onPointer: (callback) => {
       const listener = (_: Electron.IpcRendererEvent, point: { x: number; y: number }): void =>

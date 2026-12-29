@@ -4,6 +4,7 @@ import {
   MessageSquare,
   MousePointerClick,
   Move,
+  PanelBottom,
   PictureInPicture2,
   type LucideIcon,
 } from 'lucide-react';
@@ -57,7 +58,7 @@ const ButtonRow: React.FC<{
 );
 
 export const OverlaySettings: React.FC = () => {
-  const { setPlacingWidget, clickThrough, isAppWindow } = useOverlayStore();
+  const { setPlacingWidget, clickThrough, showInTaskbar, isAppWindow } = useOverlayStore();
   const { popup, widget } = useAlertSettingsStore();
   const restart = 'Echo yeniden başlar, sesteysen bağlantın kopar.';
 
@@ -81,6 +82,13 @@ export const OverlaySettings: React.FC = () => {
         text={`Arka plan şeffaf olmaz, Echo görev çubuğunda durur. Oyunun üstünde paneller ve widget görünmez. ${restart}`}
         button="Pencereye geç"
         onClick={() => void window.echoApi.overlay.setAppWindow(true)}
+      />
+      <SwitchRow
+        icon={PanelBottom}
+        title="Görev çubuğunda göster"
+        text="Echo'nun simgesi görev çubuğunda durur, tıklayınca Echo açılır veya kapanır"
+        isOn={showInTaskbar}
+        onChange={(isOn) => void window.echoApi.overlay.setShowInTaskbar(isOn)}
       />
       <SwitchRow
         icon={PictureInPicture2}

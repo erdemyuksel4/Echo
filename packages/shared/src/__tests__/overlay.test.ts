@@ -82,6 +82,7 @@ describe('overlay settings', () => {
       displayId: null,
       introSeen: true,
       clickThrough: true,
+      showInTaskbar: true,
       isAppWindow: false,
       appWindowPlace: null,
       panelWindows: noPlaces,

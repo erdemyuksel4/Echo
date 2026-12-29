@@ -162,6 +162,14 @@ export class OverlayController {
     this.saveQuietly({ isAppWindow: isOn });
   }
 
+  get showInTaskbar(): boolean {
+    return this.settings.showInTaskbar;
+  }
+
+  saveShowInTaskbar(isOn: boolean): void {
+    this.updateSettings({ showInTaskbar: isOn });
+  }
+
   get hotkey(): string {
     return this.settings.hotkey;
   }
@@ -174,9 +182,18 @@ export class OverlayController {
     this.updateSettings({ panelWindows: { ...this.settings.panelWindows, [id]: bounds } });
   }
 
-  toggle(): void {
-    if (this.mode === 'open') void this.close();
-    else void this.open();
+  toggle(): Promise<void> {
+    return this.mode === 'open' ? this.close() : this.open();
+  }
+
+  /**
+   * For the icon beside the clock. Clicking it takes the focus from an ordinary window, so what
+   * counts there is whether the window is on the screen.
+   */
+  toggleFromTray(): Promise<void> {
+    if (!this.isAppWindow) return this.toggle();
+    const isShown = this.window?.isVisible() === true && !this.window.isMinimized();
+    return isShown ? this.close() : this.open();
   }
 
   async open(): Promise<void> {
@@ -291,7 +308,7 @@ export class OverlayController {
   private registerHotkeys(): void {
     globalShortcut.unregisterAll();
     this.hotkeyRegistered =
-      this.activeOpenKey !== null || this.register(this.settings.hotkey, () => this.toggle());
+      this.activeOpenKey !== null || this.register(this.settings.hotkey, () => void this.toggle());
     this.watchKeys();
     // Without the helper, Windows can still give Echo some combinations for itself.
     this.unavailableShortcuts = SHORTCUT_ACTIONS.filter((action) => {
@@ -403,6 +420,7 @@ export class OverlayController {
       placement: this.settings.placement,
       introSeen: this.settings.introSeen,
       clickThrough: this.settings.clickThrough && !this.isAppWindow,
+      showInTaskbar: this.settings.showInTaskbar,
       isAppWindow: this.isAppWindow,
     };
   }
