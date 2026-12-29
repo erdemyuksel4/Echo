@@ -26,6 +26,12 @@ import {
   HISTORY_PAGE_SIZE,
   SEALED_PREFIX,
   ServerRolesUpdatedPayloadSchema,
+  ServerGroupUpdatedPayloadSchema,
+  ServerSilencesPayloadSchema,
+  ServerBansPayloadSchema,
+  ServerVoiceRemovedPayloadSchema,
+  ChannelOrderPayloadSchema,
+  DEFAULT_GROUP_SETTINGS,
   type ClientMemberRolePayload,
   type ClientRoleSavePayload,
 } from '@echo/shared';
@@ -38,6 +44,7 @@ import type { OutgoingMessage } from '../stores/useOutboxStore';
 import { appVersion } from './appVersion';
 import { sealForGroupChat, type GroupDraft } from './sealing';
 import { setRoles } from '../stores/useRoleStore';
+import { setGroupState } from '../stores/useGroupSettingsStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { useMusicStore } from '../stores/useMusicStore';
 import { soundService } from './sound';
@@ -441,7 +448,9 @@ class EchoWebSocketService {
           snapshot.members,
           snapshot.inviteCode,
         );
-        setRoles(groupId, snapshot.roles ?? []);
+        setRoles(groupId, snapshot.roles ?? [], snapshot.everyone);
+        setGroupState('settings', groupId, snapshot.settings ?? DEFAULT_GROUP_SETTINGS);
+        setGroupState('silences', groupId, snapshot.silences ?? {});
 
         syncRunningPolls(
           snapshot.channels.map((c) => c.id),
@@ -626,8 +635,44 @@ class EchoWebSocketService {
       case WsServerEvents.ROLES_UPDATED: {
         const update = ServerRolesUpdatedPayloadSchema.safeParse(envelope.d);
         if (!update.success) break;
-        setRoles(groupId, update.data.roles);
+        setRoles(groupId, update.data.roles, update.data.everyone);
         chatStore.setMemberRoles(groupId, update.data.memberRoles);
+        break;
+      }
+
+      case WsServerEvents.GROUP_UPDATED: {
+        const update = ServerGroupUpdatedPayloadSchema.safeParse(envelope.d);
+        if (!update.success) break;
+        chatStore.renameGroup(groupId, update.data.name);
+        setGroupState('settings', groupId, update.data.settings);
+        break;
+      }
+
+      case WsServerEvents.CHANNEL_ORDER: {
+        const order = ChannelOrderPayloadSchema.safeParse(envelope.d);
+        if (order.success) chatStore.orderChannels(groupId, order.data.channelIds);
+        break;
+      }
+
+      case WsServerEvents.SILENCES: {
+        const update = ServerSilencesPayloadSchema.safeParse(envelope.d);
+        if (update.success) setGroupState('silences', groupId, update.data.silences);
+        break;
+      }
+
+      case WsServerEvents.BANS: {
+        const update = ServerBansPayloadSchema.safeParse(envelope.d);
+        if (update.success) setGroupState('bans', groupId, update.data.bans);
+        break;
+      }
+
+      case WsServerEvents.VOICE_REMOVED: {
+        const removal = ServerVoiceRemovedPayloadSchema.safeParse(envelope.d);
+        if (!removal.success) break;
+        if (useVoiceStore.getState().currentChannelId === removal.data.channelId) {
+          webrtcService.leave();
+          showToast('Bir yetkili seni ses kanalından çıkardı.');
+        }
         break;
       }
 
@@ -880,7 +925,9 @@ class EchoWebSocketService {
   private handleError(groupId: string, code: string, message: string, id?: string): void {
     console.warn(`Server error (${groupId}):`, code, message);
     if (this.outbox.refuse(id, message) || SILENT_ERRORS.has(code)) return;
-    const isJoinRefused = code === 'VOICE_CHANNEL_FULL' || code === 'CHANNEL_NOT_FOUND';
+    const isJoinRefused = ['VOICE_CHANNEL_FULL', 'CHANNEL_NOT_FOUND', 'VOICE_FORBIDDEN'].includes(
+      code,
+    );
     if (isJoinRefused && useVoiceStore.getState().currentGroupId === groupId) {
       webrtcService.joinRefused();
     }
@@ -999,12 +1046,16 @@ class EchoWebSocketService {
     });
   }
 
-  createChannel(name: string, type: 'text' | 'voice'): void {
-    const groupId = this.activeGroupId;
+  createChannel(name: string, type: 'text' | 'voice', groupId = this.activeGroupId): void {
     const channel = { name: toChannelName(name), type };
     if (!groupId || !this.sendToGroup(groupId, WsClientEvents.CHANNEL_CREATE, channel)) {
       showToast(NOT_CONNECTED);
     }
+  }
+
+  /** Settings and members of a group; the answer comes back to everybody as an event. */
+  changeGroup(groupId: string, type: string, change: unknown): void {
+    if (!this.sendToGroup(groupId, type, change)) showToast(NOT_CONNECTED);
   }
 
   saveRole(groupId: string, role: ClientRoleSavePayload): void {

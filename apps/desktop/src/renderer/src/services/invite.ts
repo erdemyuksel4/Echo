@@ -35,6 +35,12 @@ export async function renewInviteCode(groupId: string): Promise<string | null> {
   return code;
 }
 
+/** Takes somebody out of the group and does not let them come back. */
+export async function banMember(groupId: string, userId: string): Promise<boolean> {
+  const target = `member-ban:${groupId.toLowerCase()}:${userId}`;
+  return (await callGroup(`${groupId}/bans/${userId}`, target, 'DELETE')) !== null;
+}
+
 /** Takes somebody out of the group. Only the owner may do this. */
 export async function removeMember(groupId: string, userId: string): Promise<boolean> {
   const target = `member-remove:${groupId.toLowerCase()}:${userId}`;

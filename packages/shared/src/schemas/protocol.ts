@@ -75,6 +75,13 @@ export const WsClientEvents = {
   ROLE_SAVE: 'role.save',
   ROLE_DELETE: 'role.delete',
   MEMBER_ROLE: 'member.role',
+  ROLE_EVERYONE: 'role.everyone',
+  GROUP_SETTINGS: 'group.settings',
+  CHANNEL_ORDER: 'channel.order',
+  MEMBER_SILENCE: 'member.silence',
+  MEMBER_DISCONNECT: 'member.disconnect',
+  BANS_FETCH: 'bans.fetch',
+  BAN_REMOVE: 'ban.remove',
 } as const;
 
 // Server to Client Events
@@ -131,6 +138,11 @@ export const WsServerEvents = {
   KEYS_STATE: 'keys.state',
   KEYS_CHANGED: 'keys.changed',
   ROLES_UPDATED: 'roles.updated',
+  GROUP_UPDATED: 'group.updated',
+  CHANNEL_ORDER: 'channel.order',
+  SILENCES: 'group.silences',
+  BANS: 'group.bans',
+  VOICE_REMOVED: 'voice.removed',
 } as const;
 
 export const ServerAppUpdateAvailablePayloadSchema = z.object({

@@ -1404,6 +1404,12 @@ Bilinen sınırlar: Mobil uygulama şifreli mesaj okuyamaz ve yazamaz. Eski uygu
 - [x] Odadan çıkınca izlenen yayın, kendi giriş sesimiz ve çalan efekt durur. Çıkış sesimiz, izlenen yayının sesinden bize geri geliyordu.
 - [x] Üyelerin yanındaki rol noktaları kaldırıldı, roller profil kartında durur.
 
+- [x] Grup ayarları, uygulama ayarlarıyla aynı pencerede (`SettingsFrame`): Genel, Kanallar, Davetler, Roller, Üyeler, Yasaklılar (`components/groupSettings/`).
+- [x] 18 yetki: 9 yönetim, 9 günlük. Günlük yetkiler "Herkes"ten kaldırılıp yalnızca bir role verilebilir. Sunucuda `RoleStore` ve `GroupSettingsStore` denetler.
+- **Sunucu değişti:** Yayından önce deploy gerekir. Yeni tablolar: `group_settings`, `silences`, `bans`.
+
+Yetki sınırları: Dosya aktarımı (P2P) ve kamera görüntüsü sunucudan geçmez, bu iki yetkiyi değiştirilmiş bir uygulama aşabilir. Yasak hesaba konur, yeni hesap yeni kodla girebilir. Grup adı ve açıklaması şifresizdir.
+
 Dosya sınırları: yalnızca grup kanallarında. 500 MB üstü yalnızca doğrudan bağlantıyla gider. 0.1.85 ile dosya alıp verilemez. Aktarımın gerçek internette ses kalitesine etkisi ölçülmedi.
 
 Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Steam bağlama. Sohbetin küçük biçimi yok, minimalde yalnızca daralır.

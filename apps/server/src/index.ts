@@ -636,19 +636,20 @@ app.post('/api/groups/:id/invite/renew', async (c) => {
   return c.json((await res.json()) as object, res.status as 200 | 403 | 404);
 });
 
-// Remove a member (owner only); the invite code changes too, because they know it
-app.delete('/api/groups/:id/members/:userId', async (c) => {
+// Remove or ban a member; the invite code changes too, because they know it
+app.on('DELETE', ['/api/groups/:id/members/:userId', '/api/groups/:id/bans/:userId'], async (c) => {
   const { id: groupId, userId: targetUserId } = c.req.param();
+  const isBan = c.req.path.includes('/bans/');
   const auth = verifySignedHttpRequest(
     c.req,
-    `member-remove:${groupId.toLowerCase()}:${targetUserId}`,
+    `${isBan ? 'member-ban' : 'member-remove'}:${groupId.toLowerCase()}:${targetUserId}`,
   );
   if (!auth.ok) {
     return c.json({ error: auth.error }, auth.status);
   }
   const res = await groupStubOf(c.env, groupId).fetch('http://do/internal/members/remove', {
     method: 'POST',
-    body: JSON.stringify({ userId: auth.userId, targetUserId }),
+    body: JSON.stringify({ userId: auth.userId, targetUserId, isBan }),
   });
   if (res.ok) await removeMembership(c.env, targetUserId, groupId);
   return c.json((await res.json()) as object, res.status as 200 | 403 | 404);

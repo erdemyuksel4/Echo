@@ -104,6 +104,9 @@ interface ChatState {
   addChannel: (groupId: string, channel: Channel) => void;
   removeChannel: (groupId: string, channelId: string) => void;
   updateChannel: (groupId: string, channelId: string, name: string) => void;
+  /** Channels in this order; ones that are not named come last. */
+  orderChannels: (groupId: string, channelIds: string[]) => void;
+  renameGroup: (groupId: string, name: string) => void;
   removeGroup: (groupId: string) => void;
   addMember: (groupId: string, member: GroupMember) => void;
   renameMember: (groupId: string, userId: string, displayName: string) => void;
@@ -601,6 +604,33 @@ export const useChatStore = create<ChatState>((set) => ({
         channels: channels.map((c) => (c.id === channelId ? { ...c, name } : c)),
       })),
     ),
+
+  orderChannels: (groupId, channelIds) =>
+    set((state) =>
+      patchGroupLists(state, groupId, ({ channels }) => {
+        const placeOf = ({ id }: Channel): number =>
+          channelIds.includes(id) ? channelIds.indexOf(id) : channelIds.length;
+        return { channels: [...channels].sort((a, b) => placeOf(a) - placeOf(b)) };
+      }),
+    ),
+
+  renameGroup: (groupId, name) => {
+    const { groups, setGroups } = useChatStore.getState();
+    setGroups(groups.map((g) => (g.id === groupId ? { ...g, name } : g)));
+    set((state) => {
+      const cached = state.groupSnapshots[groupId];
+      const meta = state.activeGroupMeta;
+      return {
+        activeGroupMeta: meta?.id === groupId ? { ...meta, name } : meta,
+        ...(cached && {
+          groupSnapshots: {
+            ...state.groupSnapshots,
+            [groupId]: { ...cached, group: { ...cached.group, name } },
+          },
+        }),
+      };
+    });
+  },
 
   setMemberPresence: (groupId, userId, { status, presence }) =>
     set((state) =>

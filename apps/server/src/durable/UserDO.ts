@@ -184,6 +184,19 @@ export class UserDO extends DurableObject<Env> {
       return Response.json({ success: true });
     }
 
+    if (url.pathname === '/internal/rename-membership' && request.method === 'POST') {
+      const { groupId, groupName } = (await request.json()) as {
+        groupId: string;
+        groupName: string;
+      };
+      this.sql.exec(
+        `UPDATE memberships SET group_name = ? WHERE group_id = ? COLLATE NOCASE`,
+        groupName,
+        groupId,
+      );
+      return Response.json({ success: true });
+    }
+
     if (url.pathname === '/internal/remove-membership' && request.method === 'POST') {
       const { groupId } = (await request.json()) as { groupId: string };
       this.sql.exec(`DELETE FROM memberships WHERE group_id = ?`, groupId);

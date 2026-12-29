@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type { Channel } from '@echo/shared';
+import { checkMay } from '../services/permissions';
 import { useOverlayStore } from './useOverlayStore';
+import { useVoiceStore } from './useVoiceStore';
 
 export interface Confirmation {
   title: string;
@@ -28,6 +30,16 @@ export const useDialogStore = create<{ dialog: Dialog | null }>(() => ({ dialog:
 
 /** Dialogs need room, so they open in the main window even when a detached panel asks. */
 export function openDialog(dialog: Dialog): void {
+  if (
+    dialog.type === 'shareScreen' &&
+    !checkMay(
+      useVoiceStore.getState().currentGroupId,
+      'shareScreen',
+      'Bu grupta yayın açma yetkin yok.',
+    )
+  ) {
+    return;
+  }
   useDialogStore.setState({ dialog });
   if (useOverlayStore.getState().mode !== 'open') void window.echoApi.overlay.open();
 }

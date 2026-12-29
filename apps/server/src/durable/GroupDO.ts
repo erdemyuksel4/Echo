@@ -39,6 +39,13 @@ import {
   isTooOld,
   ClientRoleDeletePayloadSchema,
   ClientMemberRolePayloadSchema,
+  ClientEveryonePayloadSchema,
+  ClientGroupSettingsPayloadSchema,
+  ClientMemberSilencePayloadSchema,
+  ChannelOrderPayloadSchema,
+  MemberTargetPayloadSchema,
+  WELCOME_DEFAULT,
+  type Permission,
   NameStyleSchema,
   isSealed,
   pollText,
@@ -67,6 +74,7 @@ import { purgeDiscordMessages } from './discordPurge';
 import { hideDiscordChannels } from './discordChannels';
 import { isWriting, readableByOldApps, UPDATE_REQUIRED } from './outdatedApps';
 import { RoleStore } from './roleStore';
+import { GroupSettingsStore, neededFor } from './groupSettings';
 import { KeyStore } from './keyStore';
 import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from './groupPhoto';
 import {
@@ -147,6 +155,7 @@ export class GroupDO extends DurableObject<Env> {
   private readonly messages: MessageStore;
   private readonly keys: KeyStore;
   private readonly roles: RoleStore;
+  private readonly settings: GroupSettingsStore;
   /** An object starts for any address somebody makes up; only real groups may store anything. */
   private exists = false;
 
@@ -156,6 +165,7 @@ export class GroupDO extends DurableObject<Env> {
     this.messages = new MessageStore(this.sql);
     this.keys = new KeyStore(this.sql);
     this.roles = new RoleStore(this.sql);
+    this.settings = new GroupSettingsStore(this.sql);
     this.exists = this.hasGroup();
     if (this.exists) {
       this.initDatabase();
@@ -440,6 +450,7 @@ export class GroupDO extends DurableObject<Env> {
     this.messages.prepare();
     this.keys.prepare();
     this.roles.prepare();
+    this.settings.prepare();
 
     try {
       this.ctx.storage.transactionSync(() => {
@@ -589,7 +600,14 @@ export class GroupDO extends DurableObject<Env> {
       }
       // Using the code again, for example on a second device, changes nothing for the others.
       if (this.isMember(body.userId)) {
-        return Response.json({ success: true, snapshot: this.getGroupSnapshot() });
+        return Response.json({ success: true, snapshot: this.snapshotFor(body.userId) });
+      }
+      if (this.settings.isBanned(body.userId)) {
+        return Response.json({ error: 'Bu gruba girişin yasaklandı' }, { status: 403 });
+      }
+      const { isJoinPaused, welcome } = this.settings.read();
+      if (isJoinPaused) {
+        return Response.json({ error: 'Bu grup şu an yeni üye almıyor' }, { status: 403 });
       }
       // Add or update member
       this.sql.exec(
@@ -615,10 +633,12 @@ export class GroupDO extends DurableObject<Env> {
       this.broadcast(WsServerEvents.MEMBER_JOINED, newMember);
 
       // 2. Insert welcome system message in #genel and broadcast msg.new
-      const genelRows = [
-        ...this.sql.exec(`SELECT id FROM channels WHERE name = 'genel' LIMIT 1`),
-      ] as { id: string }[];
-      const genelChanId = genelRows[0]?.id;
+      const greetedIn = firstRow(
+        welcome === WELCOME_DEFAULT
+          ? this.sql.exec(`SELECT id FROM channels WHERE name = 'genel' AND type = 'text' LIMIT 1`)
+          : this.sql.exec(`SELECT id FROM channels WHERE id = ? AND type = 'text'`, welcome),
+      );
+      const genelChanId = greetedIn && String(greetedIn.id);
       if (genelChanId) {
         const welcomeMsg = this.messages.add({
           id: ulid(),
@@ -634,13 +654,15 @@ export class GroupDO extends DurableObject<Env> {
         this.broadcast(WsServerEvents.MSG_NEW, welcomeMsg);
       }
 
-      const snapshot = this.getGroupSnapshot();
-      return Response.json({ success: true, snapshot });
+      return Response.json({ success: true, snapshot: this.snapshotFor(body.userId) });
     }
 
     if (url.pathname === '/internal/invite' && request.method === 'GET') {
       if (!this.isMember(url.searchParams.get('userId'))) {
         return Response.json({ error: 'Bu grubun üyesi değilsiniz' }, { status: 403 });
+      }
+      if (!this.maySeeInvite(url.searchParams.get('userId') ?? '')) {
+        return Response.json({ error: 'Davet etme yetkiniz yok' }, { status: 403 });
       }
       return Response.json({ inviteCode: this.getGroupSnapshot().inviteCode });
     }
@@ -654,18 +676,26 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     if (url.pathname === '/internal/members/remove' && request.method === 'POST') {
-      const { userId, targetUserId } = (await request.json()) as {
+      const { userId, targetUserId, isBan } = (await request.json()) as {
         userId: string;
         targetUserId: string;
+        isBan?: boolean;
       };
-      if (!this.roles.can(userId, 'kickMembers')) {
+      const permission = isBan ? 'banMembers' : 'kickMembers';
+      if (!this.roles.can(userId, permission)) {
         return Response.json({ error: 'Üye çıkarma yetkiniz yok' }, { status: 403 });
       }
       if (!this.isMember(targetUserId)) {
         return Response.json({ error: 'Bu kişi grubun üyesi değil' }, { status: 404 });
       }
-      if (!this.roles.canRemove(userId, targetUserId)) {
+      if (!this.roles.canActOn(userId, targetUserId, permission)) {
         return Response.json({ error: 'Bu kişiyi çıkarma yetkiniz yok' }, { status: 403 });
+      }
+      if (isBan) {
+        const row = firstRow(
+          this.sql.exec(`SELECT display_name FROM members WHERE user_id = ?`, targetUserId),
+        );
+        this.settings.ban(targetUserId, String(row?.display_name ?? ''), userId, Date.now());
       }
       this.dropMember(targetUserId, 'removed');
       // The person knows the old code.
@@ -756,6 +786,9 @@ export class GroupDO extends DurableObject<Env> {
       if (!this.isMember(uploadedBy)) {
         return Response.json({ error: 'Bu grubun üyesi değilsiniz' }, { status: 403 });
       }
+      if (!this.mayWrite(uploadedBy) || !this.roles.can(uploadedBy, 'sendFiles')) {
+        return Response.json({ error: 'Bu grupta görsel gönderme yetkin yok' }, { status: 403 });
+      }
       const sizeBytes = measureUpload(body);
       if (sizeBytes === null) {
         return Response.json({ error: 'Dosya eksik, bozuk veya çok büyük' }, { status: 400 });
@@ -799,7 +832,11 @@ export class GroupDO extends DurableObject<Env> {
     const inviteCode = this.ctx.storage.transactionSync(() =>
       renewInvite(this.sql, this.groupId(), userId, Date.now()),
     );
-    this.broadcast(WsServerEvents.INVITE_CREATED, { inviteCode });
+    for (const { socket, session } of this.otherSessions()) {
+      if (session.authenticated && this.maySeeInvite(session.userId)) {
+        this.send(socket, WsServerEvents.INVITE_CREATED, { inviteCode });
+      }
+    }
     return inviteCode;
   }
 
@@ -825,6 +862,32 @@ export class GroupDO extends DurableObject<Env> {
       }
     }
     this.broadcast(WsServerEvents.MEMBER_LEFT, { groupId, userId });
+  }
+
+  private maySeeInvite(userId: string): boolean {
+    return this.roles.can(userId, 'inviteMembers') || this.roles.can(userId, 'manageGroup');
+  }
+
+  private mayWrite(userId: string): boolean {
+    return this.roles.can(userId, 'sendMessages') && !this.settings.isSilenced(userId, Date.now());
+  }
+
+  /** Answers with an error when the person lacks the permission. */
+  private isAllowed(
+    ws: WebSocket,
+    userId: string,
+    permission: Permission,
+    refusal: string,
+    id?: string,
+  ): boolean {
+    if (this.roles.can(userId, permission)) return true;
+    this.sendError(ws, 'FORBIDDEN', refusal, id);
+    return false;
+  }
+
+  private snapshotFor(userId: string): GroupSnapshot {
+    const snapshot = this.getGroupSnapshot();
+    return this.maySeeInvite(userId) ? snapshot : { ...snapshot, inviteCode: undefined };
   }
 
   private getGroupSnapshot(): GroupSnapshot {
@@ -858,7 +921,7 @@ export class GroupDO extends DurableObject<Env> {
       createdAt: r.created_at,
     }));
 
-    const { roles, memberRoles } = this.roles.state();
+    const { roles, memberRoles, everyone } = this.roles.state();
     const membersCursor = this.sql.exec(`SELECT * FROM members WHERE banned = 0`);
     const connections = this.otherSessions().map((o) => o.session);
 
@@ -886,6 +949,9 @@ export class GroupDO extends DurableObject<Env> {
       inviteCode,
       runningPolls: this.messages.polls.running(now),
       roles,
+      everyone,
+      settings: this.settings.read(),
+      silences: this.settings.silences(now),
     };
   }
 
@@ -1024,8 +1090,25 @@ export class GroupDO extends DurableObject<Env> {
         break;
       case WsClientEvents.ROLE_SAVE:
       case WsClientEvents.ROLE_DELETE:
+      case WsClientEvents.ROLE_EVERYONE:
       case WsClientEvents.MEMBER_ROLE:
         this.handleRoles(ws, session.userId, envelope);
+        break;
+      case WsClientEvents.GROUP_SETTINGS:
+        this.handleGroupSettings(ws, session.userId, envelope.d);
+        break;
+      case WsClientEvents.CHANNEL_ORDER:
+        this.handleChannelOrder(ws, session.userId, envelope.d);
+        break;
+      case WsClientEvents.MEMBER_SILENCE:
+        this.handleMemberSilence(ws, session.userId, envelope.d);
+        break;
+      case WsClientEvents.MEMBER_DISCONNECT:
+        this.handleMemberDisconnect(ws, session.userId, envelope.d);
+        break;
+      case WsClientEvents.BANS_FETCH:
+      case WsClientEvents.BAN_REMOVE:
+        this.handleBans(ws, session.userId, envelope);
         break;
       case WsClientEvents.POLL_VOTE:
         this.handlePollVote(ws, session, envelope);
@@ -1143,7 +1226,7 @@ export class GroupDO extends DurableObject<Env> {
 
     // Send auth.ok and initial snapshot
     this.send(ws, WsServerEvents.AUTH_OK, { userId, role: member.role });
-    const snapshot = this.getGroupSnapshot();
+    const snapshot = this.snapshotFor(userId);
     this.send(ws, WsServerEvents.SNAPSHOT, snapshot);
 
     // Send active voice participants across all voice channels
@@ -1357,6 +1440,20 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
+    const refusal = this.whyNotSend(session.userId, attachments.length > 0, Boolean(poll));
+    if (refusal) {
+      this.sendError(ws, 'FORBIDDEN', refusal, clientId);
+      return;
+    }
+    if (!this.roles.can(session.userId, 'manageMessages')) {
+      const wait = this.settings.slowModeWait(session.userId, now);
+      if (wait > 0) {
+        this.sendRateLimited(ws, wait, clientId);
+        return;
+      }
+    }
+    this.settings.noteSent(session.userId, now);
+
     const message = this.messages.add({
       id: ulid(),
       clientId,
@@ -1383,6 +1480,14 @@ export class GroupDO extends DurableObject<Env> {
     }
   }
 
+  private whyNotSend(userId: string, hasFiles: boolean, isPoll: boolean): string | null {
+    if (this.settings.isSilenced(userId, Date.now())) return 'Bu grupta susturuldun';
+    if (!this.roles.can(userId, 'sendMessages')) return 'Bu grupta yazma yetkin yok';
+    if (hasFiles && !this.roles.can(userId, 'sendFiles')) return 'Görsel gönderme yetkin yok';
+    if (isPoll && !this.roles.can(userId, 'createPolls')) return 'Anket açma yetkin yok';
+    return null;
+  }
+
   private handleMessageEdit(
     ws: WebSocket,
     session: WsSessionAttachment,
@@ -1403,6 +1508,10 @@ export class GroupDO extends DurableObject<Env> {
     }
     if (msg.author_id !== session.userId) {
       this.sendError(ws, 'FORBIDDEN', 'Yalnızca kendi mesajınızı düzenleyebilirsiniz', envelope.id);
+      return;
+    }
+    if (!this.mayWrite(session.userId)) {
+      this.sendError(ws, 'FORBIDDEN', 'Bu grupta yazma yetkin yok', envelope.id);
       return;
     }
     if (this.messages.polls.of([messageId])[messageId]) {
@@ -1471,11 +1580,97 @@ export class GroupDO extends DurableObject<Env> {
     } else if (type === WsClientEvents.ROLE_DELETE) {
       const role = ClientRoleDeletePayloadSchema.safeParse(data);
       if (role.success) return this.roles.remove(userId, role.data.roleId);
+    } else if (type === WsClientEvents.ROLE_EVERYONE) {
+      const everyone = ClientEveryonePayloadSchema.safeParse(data);
+      if (everyone.success) {
+        return this.roles.setEveryone(userId, everyone.data.permissions, Date.now());
+      }
     } else {
       const change = ClientMemberRolePayloadSchema.safeParse(data);
       if (change.success) return this.roles.assign(userId, change.data);
     }
     return 'Rol bilgileri geçersiz';
+  }
+
+  private handleGroupSettings(ws: WebSocket, userId: string, data: unknown): void {
+    const parsed = ClientGroupSettingsPayloadSchema.safeParse(data);
+    if (!parsed.success) {
+      this.sendError(ws, 'INVALID_PAYLOAD', 'Grup ayarları geçersiz');
+      return;
+    }
+    const needed = neededFor(parsed.data);
+    if (needed.length === 0) return;
+    for (const permission of needed) {
+      if (!this.isAllowed(ws, userId, permission, 'Bu ayarı değiştirme yetkin yok')) return;
+    }
+    const before = this.groupName();
+    this.settings.change(parsed.data);
+    const name = this.groupName();
+    this.broadcast(WsServerEvents.GROUP_UPDATED, { name, settings: this.settings.read() });
+    if (name !== before) this.ctx.waitUntil(this.tellMembersName(name));
+  }
+
+  private groupName(): string {
+    return String(firstRow(this.sql.exec(`SELECT name FROM group_meta LIMIT 1`))?.name ?? '');
+  }
+
+  /** People's own group lists keep the name too, for devices that see the group first there. */
+  private async tellMembersName(groupName: string): Promise<void> {
+    const body = JSON.stringify({ groupId: this.groupId(), groupName });
+    const members = [...this.sql.exec(`SELECT user_id FROM members WHERE banned = 0`)];
+    await Promise.allSettled(
+      members.map(({ user_id }) =>
+        this.env.USER_DO.get(this.env.USER_DO.idFromName(String(user_id))).fetch(
+          'http://do/internal/rename-membership',
+          { method: 'POST', body },
+        ),
+      ),
+    );
+  }
+
+  private handleChannelOrder(ws: WebSocket, userId: string, data: unknown): void {
+    const parsed = ChannelOrderPayloadSchema.safeParse(data);
+    if (!parsed.success) return;
+    if (!this.isAllowed(ws, userId, 'manageChannels', 'Kanal düzenleme yetkiniz yok')) return;
+    this.ctx.storage.transactionSync(() => this.settings.orderChannels(parsed.data.channelIds));
+    this.broadcast(WsServerEvents.CHANNEL_ORDER, parsed.data);
+  }
+
+  private handleMemberSilence(ws: WebSocket, userId: string, data: unknown): void {
+    const parsed = ClientMemberSilencePayloadSchema.safeParse(data);
+    if (!parsed.success) return;
+    const { userId: targetId, minutes } = parsed.data;
+    if (!this.roles.canActOn(userId, targetId, 'silenceMembers')) {
+      this.sendError(ws, 'FORBIDDEN', 'Bu kişiyi susturma yetkin yok');
+      return;
+    }
+    const now = Date.now();
+    this.settings.silence(targetId, minutes, now);
+    this.broadcast(WsServerEvents.SILENCES, { silences: this.settings.silences(now) });
+  }
+
+  private handleMemberDisconnect(ws: WebSocket, userId: string, data: unknown): void {
+    const parsed = MemberTargetPayloadSchema.safeParse(data);
+    if (!parsed.success) return;
+    const targetId = parsed.data.userId;
+    if (!this.roles.canActOn(userId, targetId, 'disconnectMembers')) {
+      this.sendError(ws, 'FORBIDDEN', 'Bu kişiyi sesten çıkarma yetkin yok');
+      return;
+    }
+    this.ensureVoiceRoomsLoaded();
+    const channelId = this.userVoiceChannel.get(targetId);
+    if (!channelId) return;
+    this.sendToUser(targetId, WsServerEvents.VOICE_REMOVED, { channelId });
+    this.leaveVoiceRoom(targetId, channelId);
+  }
+
+  private handleBans(ws: WebSocket, userId: string, { t, d }: WsEnvelope): void {
+    if (!this.isAllowed(ws, userId, 'banMembers', 'Yasakları görme yetkin yok')) return;
+    if (t === WsClientEvents.BAN_REMOVE) {
+      const parsed = MemberTargetPayloadSchema.safeParse(d);
+      if (parsed.success) this.settings.unban(parsed.data.userId);
+    }
+    this.send(ws, WsServerEvents.BANS, { bans: this.settings.bans() });
   }
 
   private handlePollVote(ws: WebSocket, session: WsSessionAttachment, envelope: WsEnvelope): void {
@@ -1521,6 +1716,7 @@ export class GroupDO extends DurableObject<Env> {
       this.sendError(ws, 'INVALID_PAYLOAD', 'Tepki parametreleri geçersiz');
       return;
     }
+    if (!this.isAllowed(ws, session.userId, 'addReactions', 'Tepki verme yetkin yok')) return;
 
     const { channelId, messageId, emoji } = parse.data;
 
@@ -1611,6 +1807,7 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientTypingPayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
+    if (!this.mayWrite(session.userId)) return;
     const now = Date.now();
     const last = this.typingMap.get(session.userId) ?? 0;
     if (now - last < 3000) return; // 3 sec throttle
@@ -1724,6 +1921,11 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceJoinPayloadSchema.safeParse(envelope.d);
     if (!parse.success) {
       this.sendError(ws, 'INVALID_PAYLOAD', 'Ses kanalına katılım parametreleri geçersiz');
+      return;
+    }
+
+    if (!this.roles.can(session.userId, 'joinVoice')) {
+      this.sendError(ws, 'VOICE_FORBIDDEN', 'Bu grupta sese katılma yetkin yok');
       return;
     }
 
@@ -1931,8 +2133,8 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceStatePayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { channelId, muted, deafened, speaking, camera, playingSound, playingEffect } =
-      parse.data;
+    const { channelId, muted, deafened, speaking, playingSound, playingEffect } = parse.data;
+    const camera = parse.data.camera && this.roles.can(session.userId, 'useCamera');
     const room = this.voiceRooms.get(channelId);
     const participant = room?.get(session.userId);
     if (!participant) return;
@@ -2067,6 +2269,7 @@ export class GroupDO extends DurableObject<Env> {
     }
 
     const { channelId, quality, mode, hasAudio } = parse.data;
+    if (!this.isAllowed(ws, session.userId, 'shareScreen', 'Yayın açma yetkin yok')) return;
 
     if (!this.isInVoice(session.userId, channelId)) {
       this.sendError(ws, 'FORBIDDEN', 'Ekran paylaşmak için önce ses kanalına katılmalısınız');
@@ -2250,6 +2453,12 @@ export class GroupDO extends DurableObject<Env> {
 
     const action = parse.data;
     const { channelId } = action;
+    // The computer that plays the music reports the end of each song this way.
+    const isPlayer =
+      action.action === 'skip' && this.musicStates.get(channelId)?.hostUserId === _session.userId;
+    if (!isPlayer && !this.isAllowed(ws, _session.userId, 'playMusic', 'Müzik çalma yetkin yok')) {
+      return;
+    }
     if (!this.isInVoice(_session.userId, channelId)) {
       this.sendError(ws, 'FORBIDDEN', 'Müziği yönetmek için ses kanalında olmalısın');
       return;

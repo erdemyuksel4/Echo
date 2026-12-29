@@ -56,3 +56,10 @@ export const LengthCounter: React.FC<{ text: string }> = ({ text }) => {
 };
 
 export const isTooLong = (text: string): boolean => text.trim().length > MAX_MESSAGE_LENGTH;
+
+/** Stands where the text box would be when we may not write. */
+export const WriteBlock: React.FC<{ text: string }> = ({ text }) => (
+  <p data-write-block className="rounded-full bg-ink px-5 py-3 text-sm text-fg-mute">
+    {text}
+  </p>
+);

@@ -6,7 +6,8 @@ import { wsService } from '../services/websocket';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
-import { isTooLong, LengthCounter } from './ConversationParts';
+import { isTooLong, LengthCounter, WriteBlock } from './ConversationParts';
+import { useWriteBlock } from '../hooks/useWriteBlock';
 import { MessageTools } from './MessageTools';
 import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
@@ -50,10 +51,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
     inputRef.current?.focus();
   }, [rootMessage.id]);
 
+  const writeBlock = useWriteBlock(useChatStore((s) => s.activeGroupId));
+
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const trimmed = content.trim();
-    if (!trimmed || isTooLong(trimmed)) return;
+    if (!trimmed || writeBlock || isTooLong(trimmed)) return;
 
     wsService.sendMessage(channelId, trimmed, undefined, undefined, rootMessage.id);
     setContent('');
@@ -140,7 +143,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       {/* Thread Input Area */}
       <div className="relative p-3">
         <LengthCounter text={content} />
-        <form onSubmit={handleSend} className="relative flex items-center gap-2">
+        {writeBlock && <WriteBlock text={writeBlock} />}
+        <form
+          onSubmit={handleSend}
+          hidden={writeBlock !== null}
+          className="relative [&:not([hidden])]:flex items-center gap-2"
+        >
           <MessageTools inputRef={inputRef} onChange={setContent} />
           <div className="relative flex-1 flex items-center">
             <input

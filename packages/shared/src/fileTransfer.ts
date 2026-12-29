@@ -118,8 +118,3 @@ export function safeFileName(name: string): string {
   const ending = dot > 0 && usable.length - dot <= 16 ? usable.slice(dot) : '';
   return usable.slice(0, MAX_NAME - ending.length) + ending;
 }
-
-/** A copy of a record without one of its entries. */
-export function without<T>(record: Record<string, T>, key: string): Record<string, T> {
-  return Object.fromEntries(Object.entries(record).filter(([other]) => other !== key));
-}

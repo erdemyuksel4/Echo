@@ -32,5 +32,6 @@ export * from './nameStyle';
 export * from './poll';
 export * from './presence';
 export * from './roles';
+export * from './groupSettings';
 export * from './version';
 export * from './fileTransfer';

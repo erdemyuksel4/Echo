@@ -8,6 +8,7 @@ import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { wsService } from './websocket';
+import { checkMay } from './permissions';
 import { soundService } from './sound';
 import { iceServersService } from './iceServers';
 import { VoiceClip } from './voiceClip';
@@ -233,6 +234,7 @@ class WebRTCVoiceService {
     channelName: string,
   ): Promise<void> {
     const voiceStore = useVoiceStore.getState();
+    if (!checkMay(groupId, 'joinVoice', 'Bu grupta sese katılma yetkin yok.')) return;
 
     // If already in a channel, leave first
     if (this.currentChannelId) {
@@ -2275,6 +2277,13 @@ class WebRTCVoiceService {
   async toggleCamera(enable?: boolean): Promise<boolean> {
     const shouldEnable = enable === undefined ? !this.localCameraStream : enable;
     const voiceStore = useVoiceStore.getState();
+    const { currentGroupId } = voiceStore;
+    if (
+      shouldEnable &&
+      !checkMay(currentGroupId, 'useCamera', 'Bu grupta kamera açma yetkin yok.')
+    ) {
+      return false;
+    }
 
     if (shouldEnable) {
       try {

@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { RunningPollSchema } from '../poll';
 import { PublicPresenceSchema } from '../presence';
 import { NameStyleSchema } from '../nameStyle';
-import { RoleSchema } from '../roles';
+import { EveryonePermissionsSchema, RoleSchema } from '../roles';
+import { GroupSettingsSchema, SilencesSchema } from '../groupSettings';
 
 export const UserRoleSchema = z.enum(['owner', 'admin', 'member']);
 export type UserRole = z.infer<typeof UserRoleSchema>;
@@ -53,6 +54,9 @@ export const GroupSnapshotSchema = z.object({
   inviteCode: z.string().optional(),
   runningPolls: z.array(RunningPollSchema).optional(),
   roles: z.array(RoleSchema).optional(),
+  everyone: EveryonePermissionsSchema.optional(),
+  settings: GroupSettingsSchema.optional(),
+  silences: SilencesSchema.optional(),
 });
 
 export type GroupSnapshot = z.infer<typeof GroupSnapshotSchema>;

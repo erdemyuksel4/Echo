@@ -15,6 +15,9 @@ import { MessageTools } from './MessageTools';
 import { useChatStore } from '../stores/useChatStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { showToast } from '../stores/useMenuStore';
+import { useGroupSettings } from '../stores/useGroupSettingsStore';
+import { checkMay, useOwnPermissions } from '../services/permissions';
+import { useWriteBlock } from '../hooks/useWriteBlock';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useHostWindow } from '../hooks/useHostWindow';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
@@ -30,6 +33,7 @@ import {
   LengthCounter,
   NewMessagesLine,
   OlderMessages,
+  WriteBlock,
 } from './ConversationParts';
 import { startsNewDay } from '../services/messageDates';
 import { PendingMessages } from './PendingMessages';
@@ -72,6 +76,10 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     setActiveThreadMessage,
   } = useChatStore();
 
+  const own = useOwnPermissions(activeGroupId);
+  const canSendFiles = own.has('sendFiles');
+  const writeBlock = useWriteBlock(activeGroupId);
+  const { slowModeSeconds } = useGroupSettings(activeGroupId);
   const { drafts, setDraft } = useChatWindowStore();
   const inputContent = activeChannelId ? (drafts[activeChannelId] ?? '') : '';
   const setInputContent = (text: string): void => {
@@ -145,6 +153,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
 
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
+      if (!checkMay(activeGroupId, 'sendFiles', 'Bu grupta dosya gönderme yetkin yok.')) return;
       const fileArray = Array.from(files);
       for (const file of fileArray) {
         if (file.type.startsWith('image/')) {
@@ -154,7 +163,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
         }
       }
     },
-    [handleUploadImage, handleUploadFile],
+    [activeGroupId, handleUploadImage, handleUploadFile],
   );
 
   // Drag and drop handlers
@@ -193,7 +202,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
       for (const item of imageItems) {
         const file = item.getAsFile();
         if (file) {
-          await handleUploadImage(file);
+          await handleFiles([file]);
         }
       }
     };
@@ -201,11 +210,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     const { document: hostDocument } = hostWindow;
     hostDocument.addEventListener('paste', handlePaste);
     return () => hostDocument.removeEventListener('paste', handlePaste);
-  }, [activeChannelId, handleUploadImage, hostWindow]);
+  }, [activeChannelId, handleFiles, hostWindow]);
 
   const handleSendMessage = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!activeChannelId) return;
+    if (!activeChannelId || writeBlock) return;
     if (!inputContent.trim() && stagedAttachments.length === 0) return;
     if (isTooLong(inputContent)) return;
 
@@ -655,10 +664,18 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
 
           <LengthCounter text={inputContent} />
 
+          {slowModeSeconds > 0 && !own.has('manageMessages') && !writeBlock && (
+            <p className="mb-1.5 px-3 text-xs text-fg-mute">
+              Yavaş mod açık: iki mesaj arasında {slowModeSeconds} saniye beklenir.
+            </p>
+          )}
+          {writeBlock && <WriteBlock text={writeBlock} />}
+
           {/* Input Row */}
           <form
             onSubmit={handleSendMessage}
-            className="relative flex items-center gap-1 rounded-full bg-ink p-1.5"
+            hidden={writeBlock !== null}
+            className="relative [&:not([hidden])]:flex items-center gap-1 rounded-full bg-ink p-1.5"
           >
             {/* Hidden file input */}
             <input
@@ -674,38 +691,39 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
               }}
             />
 
-            {/* Image button */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading || connectionStatus !== 'connected'}
-              className="icon-button !bg-transparent hover:!bg-raised disabled:opacity-40"
-              title="Görsel Yükle"
-            >
-              {isUploading ? (
-                <svg
-                  className="h-4 w-4 animate-spin text-accent-soft"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  />
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-                  />
-                </svg>
-              ) : (
-                <Image className="h-4 w-4" />
-              )}
-            </button>
+            {canSendFiles && (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading || connectionStatus !== 'connected'}
+                className="icon-button !bg-transparent hover:!bg-raised disabled:opacity-40"
+                title="Görsel Yükle"
+              >
+                {isUploading ? (
+                  <svg
+                    className="h-4 w-4 animate-spin text-accent-soft"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                  >
+                    <circle
+                      className="opacity-25"
+                      cx="12"
+                      cy="12"
+                      r="10"
+                      stroke="currentColor"
+                      strokeWidth="4"
+                    />
+                    <path
+                      className="opacity-75"
+                      fill="currentColor"
+                      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
+                    />
+                  </svg>
+                ) : (
+                  <Image className="h-4 w-4" />
+                )}
+              </button>
+            )}
 
             {/* GIF button */}
             <button
@@ -726,7 +744,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
               inputRef={inputRef}
               onChange={setInputContent}
               onToggle={setShowEmojis}
-              pollChannelId={connectionStatus === 'connected' ? activeChannel.id : undefined}
+              pollChannelId={
+                connectionStatus === 'connected' && own.has('createPolls')
+                  ? activeChannel.id
+                  : undefined
+              }
             />
 
             {/* Text Input */}

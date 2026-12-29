@@ -1,12 +1,12 @@
 import {
   pieceCount,
   PieceRequestSchema,
-  without,
   type Attachment,
   type FileSignal,
   type FileAnswer,
   type SharedFile,
 } from '@echo/shared';
+import { without } from '../records';
 import { isSamePeer, useFileStore, type PeerRequest } from '../../stores/useFileStore';
 import { memberNameIn } from '../../stores/useChatStore';
 import { alertMessage } from '../alert';

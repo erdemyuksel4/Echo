@@ -1,5 +1,13 @@
 import type React from 'react';
-import { AtSign, Copy, MessageSquare, UserMinus } from 'lucide-react';
+import {
+  AtSign,
+  Ban,
+  Copy,
+  MessageSquare,
+  MessageSquareOff,
+  MicOff,
+  UserMinus,
+} from 'lucide-react';
 import type { MenuItems } from '../../components/ui/ContextMenu';
 import { colorFor } from '../../components/ui/colors';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -12,7 +20,10 @@ import { openProfileCard } from '../../stores/useProfileCardStore';
 import { isPanelDetached } from '../../stores/usePanelWindowStore';
 import { coversAll } from '@echo/shared';
 import { rolesOf } from '../../stores/useRoleStore';
-import { removeMember } from '../invite';
+import { useGroupSettingsStore } from '../../stores/useGroupSettingsStore';
+import { useVoiceStore } from '../../stores/useVoiceStore';
+import { banMember, removeMember } from '../invite';
+import { disconnectMember, silenceMember } from '../moderation';
 import { can, canActOn, ownPermissions } from '../permissions';
 import { wsService } from '../websocket';
 import { revealChat } from '../panelWindows';
@@ -69,13 +80,29 @@ function roleItems(userId: string): MenuItems {
   ];
 }
 
-/** People with the permission may take members out of the open group. */
-function removalItems({ userId, displayName }: MenuUser): MenuItems {
+/** What our permissions allow against a member of the open group. */
+function moderationItems({ userId, displayName }: MenuUser): MenuItems {
   const group = useChatStore.getState().activeGroupMeta;
-  if (!group || !can(group.id, 'kickMembers') || !canActOn(group.id, userId)) return [];
+  if (!group || !canActOn(group.id, userId)) return [];
+  const until = useGroupSettingsStore.getState().silences[group.id]?.[userId] ?? 0;
+  const isSilenced = until > Date.now();
+  const isInVoice = Object.values(useVoiceStore.getState().channelParticipants).some((list) =>
+    list.some((p) => p.userId === userId),
+  );
   return [
     { type: 'separator' },
-    {
+    can(group.id, 'silenceMembers') && {
+      label: isSilenced ? 'Susturmayı kaldır' : '1 saat sustur',
+      icon: MessageSquareOff,
+      onSelect: () => silenceMember(group.id, userId, isSilenced ? 0 : 60),
+    },
+    isInVoice &&
+      can(group.id, 'disconnectMembers') && {
+        label: 'Sesten çıkar',
+        icon: MicOff,
+        onSelect: () => disconnectMember(group.id, userId),
+      },
+    can(group.id, 'kickMembers') && {
       label: 'Gruptan çıkar',
       icon: UserMinus,
       isDanger: true,
@@ -83,9 +110,22 @@ function removalItems({ userId, displayName }: MenuUser): MenuItems {
         openDialog({
           type: 'confirm',
           title: `${displayName} gruptan çıkarılsın mı?`,
-          text: `${group.name} grubunu artık göremez. Yazdığı mesajlar kalır. Geri dönmemesi için davet kodunu da yenile.`,
+          text: `${group.name} grubunu artık göremez. Yazdığı mesajlar kalır. Davet kodu da yenilenir.`,
           action: 'Gruptan çıkar',
           onConfirm: () => removeMember(group.id, userId),
+        }),
+    },
+    can(group.id, 'banMembers') && {
+      label: 'Yasakla',
+      icon: Ban,
+      isDanger: true,
+      onSelect: () =>
+        openDialog({
+          type: 'confirm',
+          title: `${displayName} yasaklansın mı?`,
+          text: `${group.name} grubundan çıkarılır, davet kodu yenilenir. Yasağı kaldırana kadar bu hesapla geri gelemez.`,
+          action: 'Yasakla',
+          onConfirm: () => banMember(group.id, userId),
         }),
     },
   ];
@@ -120,7 +160,7 @@ export function userMenuItems(user: MenuUser, host: Window): MenuItems {
     { type: 'separator' },
     copyItem,
     ...roleItems(userId),
-    ...removalItems(user),
+    ...moderationItems(user),
   ];
 }
 

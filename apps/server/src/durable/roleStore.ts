@@ -1,4 +1,6 @@
 import {
+  EVERYDAY_PERMISSIONS,
+  EveryonePermissionsSchema,
   MAX_ROLES,
   RoleSchema,
   coversAll,
@@ -7,6 +9,7 @@ import {
   type ClientMemberRolePayload,
   type ClientRoleSavePayload,
   type Permission,
+  type Permissions,
   type Role,
   type RoleHolder,
   type ServerRolesUpdatedPayload,
@@ -14,6 +17,9 @@ import {
 import { firstRow, type Sql } from './sql';
 
 type Holder = RoleHolder & { userId: string };
+
+/** Kept as a role that is never listed, so it cannot be given, renamed or deleted. */
+const EVERYONE = 'everyone';
 
 const NOT_ALLOWED = 'Bunun için yetkin yok';
 
@@ -36,9 +42,33 @@ export class RoleStore {
   }
 
   list(): Role[] {
-    return [...this.sql.exec(`SELECT * FROM roles ORDER BY created_at, id`)].map((row) =>
-      RoleSchema.parse({ ...row, permissions: String(row.permissions).split(',') }),
+    return [
+      ...this.sql.exec(`SELECT * FROM roles WHERE id != ? ORDER BY created_at, id`, EVERYONE),
+    ].map((row) => RoleSchema.parse({ ...row, permissions: String(row.permissions).split(',') }));
+  }
+
+  everyone(): Permission[] {
+    const row = firstRow(this.sql.exec(`SELECT permissions FROM roles WHERE id = ?`, EVERYONE));
+    return row
+      ? EveryonePermissionsSchema.parse(String(row.permissions).split(','))
+      : EVERYDAY_PERMISSIONS;
+  }
+
+  setEveryone(actorId: string, permissions: Permission[], now: number): string | null {
+    const own = this.permissions(actorId);
+    const before = this.everyone();
+    const changed = EVERYDAY_PERMISSIONS.filter(
+      (p) => before.includes(p) !== permissions.includes(p),
     );
+    if (!own.has('manageRoles') || !coversAll(own, changed)) return NOT_ALLOWED;
+    this.sql.exec(
+      `INSERT INTO roles (id, name, color, permissions, created_at) VALUES (?, '', '', ?, ?)
+       ON CONFLICT(id) DO UPDATE SET permissions = excluded.permissions`,
+      EVERYONE,
+      permissions.join(','),
+      now,
+    );
+    return null;
   }
 
   state(): ServerRolesUpdatedPayload {
@@ -46,26 +76,31 @@ export class RoleStore {
     for (const row of this.sql.exec(`SELECT user_id, role_id FROM member_roles`)) {
       (memberRoles[String(row.user_id)] ??= []).push(String(row.role_id));
     }
-    return { roles: this.list(), memberRoles };
+    return { roles: this.list(), memberRoles, everyone: this.everyone() };
   }
 
   can(userId: string, permission: Permission): boolean {
-    return permissionsOf(this.holder(userId) ?? undefined, this.list()).has(permission);
+    return this.permissions(userId).has(permission);
   }
 
-  canRemove(actorId: string, targetId: string): boolean {
+  private permissions(userId: string): Permissions {
+    return permissionsOf(this.holder(userId) ?? undefined, this.list(), this.everyone());
+  }
+
+  /** Whether somebody may use this permission against another member. */
+  canActOn(actorId: string, targetId: string, permission: Permission): boolean {
     const target = this.holder(targetId);
     return (
       actorId !== targetId &&
       target !== null &&
-      this.can(actorId, 'kickMembers') &&
+      this.can(actorId, permission) &&
       outranks(this.holder(actorId) ?? undefined, target, this.list())
     );
   }
 
   save(actorId: string, role: ClientRoleSavePayload, newId: string, now: number): string | null {
     const roles = this.list();
-    const own = permissionsOf(this.holder(actorId) ?? undefined, roles);
+    const own = this.permissions(actorId);
     const existing = roles.find(({ id }) => id === role.roleId);
     if (role.roleId && !existing) return 'Bu rol silinmiş';
     if (
@@ -117,9 +152,8 @@ export class RoleStore {
 
   /** A role can only be handled by somebody who has everything that it allows. */
   private mayHandle(actorId: string, roleId: string): boolean {
-    const roles = this.list();
-    const role = roles.find(({ id }) => id === roleId);
-    const own = permissionsOf(this.holder(actorId) ?? undefined, roles);
+    const role = this.list().find(({ id }) => id === roleId);
+    const own = this.permissions(actorId);
     return role !== undefined && own.has('manageRoles') && coversAll(own, role.permissions);
   }
 

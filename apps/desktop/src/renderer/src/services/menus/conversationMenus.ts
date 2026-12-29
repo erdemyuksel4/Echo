@@ -13,7 +13,7 @@ import {
   Trash2,
   UserPlus,
 } from 'lucide-react';
-import type { Channel, Message } from '@echo/shared';
+import { MANAGEMENT_PERMISSIONS, type Channel, type Message } from '@echo/shared';
 import type { MenuItems } from '../../components/ui/ContextMenu';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useChatStore, type GroupItem } from '../../stores/useChatStore';
@@ -23,7 +23,7 @@ import { showToast } from '../../stores/useMenuStore';
 import { isMuted, useMuteStore } from '../../stores/useMuteStore';
 import { dmWebSocketService } from '../dmWebsocket';
 import { getInviteCode, renewInviteCode } from '../invite';
-import { can } from '../permissions';
+import { ownPermissions } from '../permissions';
 import { copyText, targetMenuItems } from './editMenus';
 import { channelManagementItems } from './voiceMenus';
 
@@ -95,13 +95,14 @@ export function groupItems(
   const { groupSnapshots, unreadCounts, markChannelRead } = useChatStore.getState();
   const unread = (groupSnapshots[group.id]?.channels ?? []).filter((c) => unreadCounts[c.id]);
   const isOwner = isGroupOwner(group);
+  const own = ownPermissions(group.id);
   return [
-    {
+    (own.has('inviteMembers') || own.has('manageGroup')) && {
       label: 'Davet kodunu kopyala',
       icon: UserPlus,
       onSelect: () => void copyInviteCode(group.id, host),
     },
-    can(group.id, 'manageGroup') && {
+    own.has('manageGroup') && {
       label: 'Davet kodunu yenile',
       icon: RefreshCw,
       onSelect: () =>
@@ -127,7 +128,7 @@ export function groupItems(
     },
     ...muteItem(group.id),
     { type: 'separator' },
-    can(group.id, 'manageRoles') && {
+    MANAGEMENT_PERMISSIONS.some((p) => own.has(p)) && {
       label: 'Grup ayarları',
       icon: Settings,
       onSelect: () =>

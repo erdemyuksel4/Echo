@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BellOff, ChevronDown, Hash, Plus } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useCan } from '../services/permissions';
+import { useGroupSettings } from '../stores/useGroupSettingsStore';
 import { useMuteStore } from '../stores/useMuteStore';
 import { openMenu } from '../stores/useMenuStore';
 import { useHostWindow } from '../hooks/useHostWindow';
@@ -34,6 +35,8 @@ const FullChannelList: React.FC = () => {
   const [newChannelType, setNewChannelType] = useState<'text' | 'voice'>('text');
 
   const canManage = useCan(activeGroupId, 'manageChannels');
+  const addChannel = canManage ? () => setShowAddChannel(true) : undefined;
+  const { description } = useGroupSettings(activeGroupId);
 
   if (!activeGroupId) {
     return (
@@ -90,11 +93,7 @@ const FullChannelList: React.FC = () => {
         <PanelDockStrip id="channels" />
         <div
           onContextMenu={(e) =>
-            openMenu(
-              e,
-              activeGroupMeta.name,
-              groupItems(activeGroupMeta, hostWindow, () => setShowAddChannel(true)),
-            )
+            openMenu(e, activeGroupMeta.name, groupItems(activeGroupMeta, hostWindow, addChannel))
           }
         >
           <div className="panel-header !px-3">
@@ -106,7 +105,7 @@ const FullChannelList: React.FC = () => {
                 openMenu(
                   e,
                   activeGroupMeta.name,
-                  groupItems(activeGroupMeta, hostWindow, () => setShowAddChannel(true)),
+                  groupItems(activeGroupMeta, hostWindow, addChannel),
                 )
               }
               className="flex items-center gap-1.5 min-w-0 flex-1 px-1.5 py-1.5 rounded-md hover:bg-raised transition text-left"
@@ -119,6 +118,11 @@ const FullChannelList: React.FC = () => {
 
             <MemberListToggle />
           </div>
+          {description && (
+            <p className="line-clamp-2 px-4 pb-3 text-xs text-fg-mute" title={description}>
+              {description}
+            </p>
+          )}
         </div>
 
         {/* Channels List */}

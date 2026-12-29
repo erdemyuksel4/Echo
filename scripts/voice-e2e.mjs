@@ -427,6 +427,39 @@ const scenarios = {
   },
 
   // Turning effects down must not touch the voice of the person who plays them.
+  /** Somebody who may do so takes another person out of the voice channel. */
+  async voicekick(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+    await a.eval('window.echoApi.overlay.open()');
+    const pickItem = (client, name, item) =>
+      client.eval(`(async () => {
+        const row = [...document.querySelectorAll('span, div, button')]
+          .filter((el) => el.textContent.trim() === ${JSON.stringify(name)}).at(-1);
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }));
+        await new Promise((r) => setTimeout(r, 250));
+        const found = [...document.querySelectorAll('[role=menu] button, [role=menuitem]')]
+          .find((el) => el.textContent.trim() === ${JSON.stringify(item)});
+        found?.click();
+        return Boolean(found);
+      })()`);
+    await b.eval('window.echoApi.overlay.open()');
+    await sleep(500);
+    check('voice kick: not offered to B', !(await pickItem(b, 'Test A', 'Sesten çıkar')));
+    check('voice kick: offered to A', await pickItem(a, 'Test B', 'Sesten çıkar'));
+    await sleep(1500);
+    check('voice kick: A has no connection left', (await a.livePeers()).length === 0);
+    check('voice kick: B neither', (await b.livePeers()).length === 0);
+    check(
+      'voice kick: B is told why',
+      await b.eval(`document.body.innerText.includes('seni ses kanalından çıkardı')`),
+    );
+    await b.joinVoice();
+    await checkBothHear(a, b, 'rejoin');
+  },
+
   async effectlevel(a, b) {
     await a.joinVoice();
     await sleep(1500);

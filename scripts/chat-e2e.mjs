@@ -1074,6 +1074,126 @@ const scenarios = {
   },
 
   // Roles are made and given by the owner, and allow what they say.
+  /** Settings, everyday permissions, silencing and bans, seen from both sides. */
+  async groupsettings(a, b) {
+    await inOneGroup(a, b);
+    for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
+    const dialog = `document.querySelector('[aria-label="Grup ayarları"]')`;
+    const tab = async (name) => {
+      await a.eval(
+        `[...${dialog}.querySelectorAll('[role=tab]')].find((t) => t.innerText.trim() === ${q(name)}).click()`,
+      );
+      await sleep(250);
+    };
+    const save = async (name) => {
+      if (!process.env.ECHO_E2E_SETTINGS) return;
+      await savePage(a, `${process.env.ECHO_E2E_SETTINGS}-${name}.html`);
+    };
+    const pick = (label, value) =>
+      a.eval(`(() => {
+        const select = ${dialog}.querySelector('select[aria-label=${q(label)}]');
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${q(value)});
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    const toggle = (label) =>
+      a.eval(`${dialog}.querySelector('[role=switch][aria-label=${q(label)}]').click()`);
+    const until = (client, expression) =>
+      client.until(expression, 'state', 5000).then(
+        () => true,
+        () => false,
+      );
+    const text = (value) => `document.body.innerText.includes(${q(value)})`;
+
+    await openMenu(a, 'E2E');
+    await choose(a, 'Grup ayarları');
+    await a.until(`!!${dialog}`, 'dialog');
+    await save('general');
+    await a.eval(`__fill(${dialog}.querySelector('input'), 'Yeni Ad')`);
+    await a.eval(`__fill(${dialog}.querySelector('textarea'), 'Cuma akşamı oyun')`);
+    await sleep(100);
+    await choose(a, 'Kaydet');
+    check('settings: B sees the new name', await until(b, text('Yeni Ad')));
+    check('settings: B sees the description', await until(b, text('Cuma akşamı oyun')));
+    await pick('Yavaş mod', '5');
+    check('settings: B is told about slow mode', await until(b, text('Yavaş mod açık')));
+    await say(b, 'ilk yavaş');
+    await sees(a, 'ilk yavaş');
+    const start = Date.now();
+    await say(b, 'ikinci yavaş');
+    check('slow mode: the second message is late', await sees(a, 'ikinci yavaş', 9000));
+    const waited = Date.now() - start;
+    check('slow mode: by about five seconds', waited > 3000, `${waited} ms`);
+    await pick('Yavaş mod', '0');
+
+    await tab('Kanallar');
+    await a.eval(`__fill(${dialog}.querySelector('[aria-label="Yeni kanalın adı"]'), 'duyuru')`);
+    await sleep(100);
+    await choose(a, 'Ekle');
+    await a.until(`!!${dialog}.querySelector('[data-channel-row="duyuru"]')`, 'channel');
+    await a.eval(
+      `${dialog}.querySelector('[data-channel-row="duyuru"] [title="Yukarı taşı"]').click()`,
+    );
+    await save('channels');
+    check(
+      'channels: B sees the new order',
+      await until(
+        b,
+        `document.body.innerText.indexOf('duyuru') > 0 && document.body.innerText.indexOf('duyuru') < document.body.innerText.indexOf('genel')`,
+      ),
+    );
+
+    await tab('Davetler');
+    await save('invites');
+    await tab('Roller');
+    await save('roles');
+    await toggle('Görsel ve dosya gönder');
+    check(
+      'everyone: B loses the picture button',
+      await until(b, `!document.querySelector('[title="Görsel Yükle"]')`),
+    );
+    await toggle('Davet et');
+    await sleep(300);
+    await openMenu(b, 'Yeni Ad');
+    await sleep(200);
+    check('everyone: B cannot copy the code', !(await b.eval(text('Davet kodunu kopyala'))));
+    await b.eval(
+      `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`,
+    );
+    await toggle('Sese katıl');
+    await sleep(300);
+    await sendRaw(b, 'voice.join', { channelId: 'x' });
+    check('server: B may not join voice', await until(b, text('sese katılma yetkin yok')));
+    await sendRaw(b, 'group.settings', { name: 'Ele geçirildi' });
+    await sendRaw(b, 'role.everyone', { permissions: ['joinVoice'] });
+    await sendRaw(b, 'bans.fetch', {});
+    await sleep(500);
+    check('server: B changes nothing', !(await a.eval(text('Ele geçirildi'))));
+
+    await tab('Üyeler');
+    await a.eval(`${dialog}.querySelector('[data-member="Test B"] button').click()`);
+    await sleep(200);
+    await save('members');
+    await pick('Test B için susturma', '10');
+    check(
+      'silence: B has no text box',
+      await until(b, `!!document.querySelector('[data-write-block]')`),
+    );
+    await savePage(b, process.env.ECHO_E2E_PAGE);
+    await pick('Test B için susturma', '0');
+    check('silence: lifted again', await until(b, `!document.querySelector('[data-write-block]')`));
+    await choose(a, 'Yasakla');
+    await sleep(200);
+    await a.eval(
+      `[...document.querySelectorAll('[role=dialog]')].at(-1).querySelector('button.bg-rose-600').click()`,
+    );
+    check('ban: B is out', await until(b, `!${text('Yeni Ad')} || ${text('çıkarıldın')}`));
+    await tab('Yasaklılar');
+    check('ban: listed for A', await until(a, `!!${dialog}.querySelector('[data-ban="Test B"]')`));
+    await save('bans');
+    await a.eval(`${dialog}.querySelector('[data-ban="Test B"] button').click()`);
+    check('ban: can be lifted', await until(a, `!${dialog}.querySelector('[data-ban="Test B"]')`));
+  },
+
   async roles(a, b) {
     await inOneGroup(a, b);
     for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
@@ -1099,20 +1219,23 @@ const scenarios = {
 
     await openMenu(a, 'E2E');
     await choose(a, 'Grup ayarları');
+    await choose(a, 'Roller');
     await choose(a, 'Rol oluştur');
     await a.until(`!!document.querySelector('[aria-label="Grup ayarları"] input')`, 'editor');
     await a.eval(
       `__fill(document.querySelector('[aria-label="Grup ayarları"] input'), 'Moderatör')`,
     );
     await a.eval(
-      `[...document.querySelectorAll('[aria-label="Grup ayarları"] label')].find((l) => /mesaj/i.test(l.innerText)).click()`,
+      `document.querySelector('[aria-label="Grup ayarları"] [aria-label="Mesajları yönet"]').click()`,
     );
     await sleep(100);
     await savePage(a);
     await choose(a, 'Kaydet');
     await a.until(`!!document.querySelector('[data-role="Moderatör"]')`, 'role');
     await choose(a, 'Üyeler');
-    const chip = `document.querySelector('[data-member="Test B"] button')`;
+    await a.until(`!!document.querySelector('[data-member="Test B"]')`, 'member');
+    await a.eval(`document.querySelector('[data-member="Test B"] button').click()`);
+    const chip = `document.querySelector('[data-member="Test B"] [data-role-chip]')`;
     await a.until(`!!${chip}`, 'chip');
     await a.eval(`${chip}.click()`);
     await a.until(`${chip}.getAttribute('aria-pressed') === 'true'`, 'given');

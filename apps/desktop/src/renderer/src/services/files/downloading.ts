@@ -3,11 +3,11 @@ import {
   pieceCount,
   PieceHeaderSchema,
   pieceLength,
-  without,
   type Download,
   type FileRequest,
   type FileSignal,
 } from '@echo/shared';
+import { without } from '../records';
 import { useFileStore, type DownloadStatus } from '../../stores/useFileStore';
 import { alertMessage } from '../alert';
 import { wsService } from '../websocket';
