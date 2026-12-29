@@ -14,11 +14,17 @@ namespace EchoKeys
     ///
     /// Echo writes "watch 13 57373 m4" (scan codes, 0xE000 added for extended keys, m3 to m5 for
     /// mouse buttons). The answers are "d 13" and "u 13". The program ends when Echo does.
+    ///
+    /// "reserve 8 41" asks Windows to keep a combination for Echo (Alt 1, Ctrl 2, Shift 4, Windows
+    /// 8, then the scan code); "reserve" alone gives it back. The answer is "reserved 1" or
+    /// "reserved 0", and "o" for each press. Windows then lets Echo take the keyboard.
     /// </summary>
     internal static class Program
     {
         private const uint WmInput = 0x00FF;
         private const uint WmApply = 0x8001;
+        private const uint WmReserve = 0x8002;
+        private const uint WmHotKey = 0x0312;
         private const uint WmClose = 0x0010;
         private const uint WmDestroy = 0x0002;
         private const uint RidInput = 0x10000003;
@@ -26,7 +32,11 @@ namespace EchoKeys
         private const uint RidevInputSink = 0x00000100;
         private const uint RimTypeMouse = 0;
         private const uint RimTypeKeyboard = 1;
+        private const uint MapToVirtualKey = 3;
         private const uint MapToExtendedScanCode = 4;
+        private const uint ModNoRepeat = 0x4000;
+        private const uint AnyProcess = 0xFFFFFFFF;
+        private const int HotKeyId = 1;
         private const int ExtendedKey = 0xE000;
         private const int MouseBase = 0x10000;
         private static readonly IntPtr MessageOnlyParent = new IntPtr(-3);
@@ -71,6 +81,17 @@ namespace EchoKeys
             while ((line = input.ReadLine()) != null)
             {
                 string[] parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 0 && parts[0] == "reserve")
+                {
+                    int modifiers = 0, scanCode = 0;
+                    if (parts.Length == 3)
+                    {
+                        int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out modifiers);
+                        int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out scanCode);
+                    }
+                    PostMessage(window, WmReserve, new IntPtr(modifiers), new IntPtr(scanCode));
+                    continue;
+                }
                 if (parts.Length == 0 || parts[0] != "watch") continue;
                 var keys = new HashSet<int>();
                 for (int i = 1; i < parts.Length; i++)
@@ -110,11 +131,28 @@ namespace EchoKeys
                     Listen(window, 2, hasMouse);
                     output.WriteLine("watching " + watched.Count.ToString(CultureInfo.InvariantCulture));
                     return IntPtr.Zero;
+                case WmReserve:
+                    Reserve(window, (uint)wParam.ToInt64(), (uint)lParam.ToInt64());
+                    return IntPtr.Zero;
+                case WmHotKey:
+                    // Only the program that got the key may take the keyboard, or pass that on.
+                    AllowSetForegroundWindow(AnyProcess);
+                    Write("o");
+                    return IntPtr.Zero;
                 case WmDestroy:
                     PostQuitMessage(0);
                     return IntPtr.Zero;
             }
             return DefWindowProc(window, message, wParam, lParam);
+        }
+
+        private static void Reserve(IntPtr window, uint modifiers, uint scanCode)
+        {
+            UnregisterHotKey(window, HotKeyId);
+            if (modifiers == 0 || scanCode == 0) return;
+            uint key = MapVirtualKey(scanCode, MapToVirtualKey);
+            bool isReserved = key != 0 && RegisterHotKey(window, HotKeyId, modifiers | ModNoRepeat, key);
+            Write(isReserved ? "reserved 1" : "reserved 0");
         }
 
         private static void Listen(IntPtr window, ushort usage, bool isOn)
@@ -169,9 +207,14 @@ namespace EchoKeys
             string name = key >= MouseBase
                 ? "m" + (key - MouseBase).ToString(CultureInfo.InvariantCulture)
                 : key.ToString(CultureInfo.InvariantCulture);
+            Write((isDown ? "d " : "u ") + name);
+        }
+
+        private static void Write(string line)
+        {
             try
             {
-                output.WriteLine((isDown ? "d " : "u ") + name);
+                output.WriteLine(line);
             }
             catch (IOException)
             {
@@ -292,6 +335,15 @@ namespace EchoKeys
         [DllImport("user32.dll", SetLastError = true)]
         private static extern uint GetRawInputData(
             IntPtr handle, uint command, out RawInput data, ref uint size, uint headerSize);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint virtualKey);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr window, int id);
+
+        [DllImport("user32.dll")]
+        private static extern bool AllowSetForegroundWindow(uint processId);
 
         [DllImport("user32.dll")]
         private static extern uint MapVirtualKey(uint code, uint mapType);

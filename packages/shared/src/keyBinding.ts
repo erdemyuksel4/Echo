@@ -110,6 +110,21 @@ export function comboFromKeys(held: Iterable<string>, main: string): string | nu
   return isKeyCombo(combo) ? combo : null;
 }
 
+const RESERVE_FLAGS: Record<Modifier, number> = { Alt: 1, Ctrl: 2, Shift: 4, Super: 8 };
+
+/**
+ * What the key helper needs to have Windows keep a combination for Echo: modifiers and scan code.
+ * Null where that would take a key away from typing, or where Windows cannot do it.
+ */
+export function reservationOf(combo: string): string | null {
+  const parsed = parseCombo(combo);
+  const scan = parsed && SCAN_CODES.get(parsed.main);
+  if (!scan || !parsed.modifiers.some((modifier) => modifier !== 'Shift')) return null;
+  if (Object.values(MODIFIER_KEYS).some((codes) => codes.includes(parsed.main))) return null;
+  const flags = parsed.modifiers.reduce((sum, modifier) => sum + RESERVE_FLAGS[modifier], 0);
+  return `${flags} ${scan}`;
+}
+
 const TYPING_KEY =
   /^(Key.|Digit.|Numpad.+|Minus|Equal|Bracket.+|Semicolon|Quote|Backquote|Backslash|IntlBackslash|Comma|Period|Slash|Space|Enter|Tab|Backspace|Delete)$/;
 

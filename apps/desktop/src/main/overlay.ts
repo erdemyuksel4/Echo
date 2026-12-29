@@ -69,6 +69,8 @@ export class OverlayController {
   private hotkeyRegistered = false;
   private unavailableShortcuts: ShortcutAction[] = [];
   private areHotkeysSuspended = false;
+  /** Windows keeps the key that opens Echo, and lets it take the keyboard. */
+  private isOpenKeyReserved = false;
   /** Set while the microphone only transmits as long as this combination is held. */
   private talkCombo: string | null = null;
   private readonly tracker = new KeyTracker<KeyId>();
@@ -76,6 +78,11 @@ export class OverlayController {
     onKey: (code, isDown) => {
       if (isDown) this.startActions(this.tracker.press(code));
       else this.endActions(this.tracker.release(code));
+    },
+    onReservedKey: () => this.startActions(['open']),
+    onReservedChange: (isReserved) => {
+      this.isOpenKeyReserved = isReserved;
+      if (!this.areHotkeysSuspended) this.watchKeys();
     },
     onInterrupted: () => this.endActions(this.tracker.reset()),
     onUnavailable: () => {
@@ -94,7 +101,7 @@ export class OverlayController {
     // Keys released on the lock screen are never reported.
     powerMonitor.on('lock-screen', () => {
       this.endActions(this.tracker.reset());
-      this.keys.watch([]);
+      this.keys.pause();
       if (!this.areHotkeysSuspended) this.watchKeys();
     });
 
@@ -200,8 +207,7 @@ export class OverlayController {
     const window = this.window;
     if (!window) return;
     if (this.isAppWindow) {
-      // After a key from the helper, Windows only gives the keyboard to a restored window.
-      if (this.activeOpenKey && window.isVisible() && !window.isFocused()) window.minimize();
+      if (this.needsRestore && window.isVisible() && !window.isFocused()) window.minimize();
       if (window.isMinimized()) window.restore();
       window.show();
       window.focus();
@@ -215,10 +221,7 @@ export class OverlayController {
 
     if (!(await this.switchMode('open', this.displayUnderCursor()))) return;
     window.setIgnoreMouseEvents(false);
-    // Windows only lets a program take the keyboard for a hotkey it reserved. After a key from
-    // the helper it would stay with the game, unless the window is restored. Nobody sees this:
-    // the window is still transparent.
-    if (this.activeOpenKey) {
+    if (this.needsRestore) {
       window.minimize();
       window.restore();
     }
@@ -339,6 +342,14 @@ export class OverlayController {
     return this.keys.isAvailable ? this.settings.openKey : null;
   }
 
+  /**
+   * Windows only lets a program take the keyboard for a key it reserved. After any other key it
+   * would stay with the game, unless the window is minimized and restored, which can flash.
+   */
+  private get needsRestore(): boolean {
+    return this.activeOpenKey !== null && !this.isOpenKeyReserved;
+  }
+
   private watchKeys(): void {
     const bindings = SHORTCUT_ACTIONS.flatMap((action) => {
       const binding = this.settings.shortcuts[action];
@@ -346,7 +357,9 @@ export class OverlayController {
     });
     const talk = this.talkCombo ? [{ id: 'talk' as const, combo: this.talkCombo }] : [];
     const openKey = this.activeOpenKey;
-    const open = openKey ? [{ id: 'open' as const, combo: openKey.combo }] : [];
+    this.keys.reserve(openKey?.combo ?? null);
+    const open =
+      openKey && !this.isOpenKeyReserved ? [{ id: 'open' as const, combo: openKey.combo }] : [];
     this.keys.watch(this.tracker.setBindings([...bindings, ...talk, ...open]));
   }
 
@@ -525,7 +538,7 @@ export class OverlayController {
       if (this.areHotkeysSuspended) {
         globalShortcut.unregisterAll();
         this.endActions(this.tracker.reset());
-        this.keys.watch([]);
+        this.keys.pause();
         return;
       }
       this.registerHotkeys();

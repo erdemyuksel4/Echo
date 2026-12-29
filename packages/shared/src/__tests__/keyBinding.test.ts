@@ -9,7 +9,22 @@ import {
   isKeyCombo,
   KeyBindingSchema,
   KeyTracker,
+  reservationOf,
 } from '../keyBinding';
+
+describe('keeping a combination for Echo', () => {
+  it('names the modifiers and the place of the key', () => {
+    expect(reservationOf('Super+Backquote')).toBe('8 41');
+    expect(reservationOf('Ctrl+Alt+Shift+KeyQ')).toBe('7 16');
+  });
+
+  it.each(['Backquote', 'Shift+KeyQ', 'Ctrl+Mouse4', 'Ctrl+AltLeft', 'nonsense'])(
+    'leaves %s to the active program',
+    (combo) => {
+      expect(reservationOf(combo)).toBeNull();
+    },
+  );
+});
 
 describe('key names', () => {
   it.each([
