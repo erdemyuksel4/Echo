@@ -5,12 +5,15 @@ import { ZoomIn, ZoomOut, RotateCcw, Download } from 'lucide-react';
 interface ImageViewerModalProps {
   imageUrl: string;
   imageName?: string;
+  /** Draws a small picture larger than it is, as a CSS width. */
+  width?: string;
   onClose: () => void;
 }
 
 export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
   imageUrl,
   imageName = 'Görsel',
+  width,
   onClose,
 }) => {
   const [scale, setScale] = useState(1);
@@ -92,7 +95,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
         <img
           src={imageUrl}
           alt={imageName}
-          style={{ transform: `scale(${scale})` }}
+          style={{ transform: `scale(${scale})`, width }}
           className="max-w-full max-h-[85vh] object-contain rounded transition-transform duration-100 ease-out select-none shadow-2xl"
         />
       </div>

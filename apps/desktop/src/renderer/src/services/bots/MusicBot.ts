@@ -1,5 +1,7 @@
 import { VoiceBot } from './VoiceBot';
 import type { BotManifest, VoiceSignalData, MusicTrack } from '@echo/shared';
+import { playlistIdOf } from '../playlistLink';
+import { openPlaylist, queuePlaylist } from '../playlists';
 import { wsService } from '../websocket';
 import { iceServersService } from '../iceServers';
 import { getSignedAuthHeaders } from '../signedFetch';
@@ -22,7 +24,7 @@ export class MusicBot extends VoiceBot {
       {
         name: 'play',
         description: 'Şarkı arar ve çalar veya sıraya ekler',
-        usage: '!play <şarkı adı veya YouTube linki>',
+        usage: '!play <şarkı adı, YouTube şarkı veya liste linki>',
         aliases: ['p', 'çal', 'oynat'],
       },
       {
@@ -148,6 +150,16 @@ export class MusicBot extends VoiceBot {
 
         this.postNotice(context.channelId, `🔍 **"${query}"** aranıyor...`);
         try {
+          const listId = playlistIdOf(query);
+          const playlist = listId ? await openPlaylist(listId) : null;
+          if (playlist) {
+            queuePlaylist(currentVoiceChannelId, playlist, false);
+            this.postNotice(
+              context.channelId,
+              `🎶 **${playlist.title}** listesinden ${playlist.tracks.length} şarkı sıraya eklendi.`,
+            );
+            return true;
+          }
           const res = await fetch(
             `${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(query)}`,
             { headers: await getSignedAuthHeaders('search') },

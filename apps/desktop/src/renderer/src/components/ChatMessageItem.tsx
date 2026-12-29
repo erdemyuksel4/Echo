@@ -48,9 +48,23 @@ interface Props {
   joins?: MessageJoins;
   onOpenQuote?: (messageId: string) => void;
   isHighlighted?: boolean;
+  /** The current minute. Renews what is written relative to now. */
+  minute: number;
 }
 
-export const ChatMessageItem: React.FC<Props> = ({
+/** Writing or somebody speaking must not draw all messages anew, only those that changed. */
+const isSameMessage = (a: Props, b: Props): boolean =>
+  a.message === b.message &&
+  a.channelId === b.channelId &&
+  a.onOpenThread === b.onOpenThread &&
+  a.isInThreadPanel === b.isInThreadPanel &&
+  a.joins?.toPrevious === b.joins?.toPrevious &&
+  a.joins?.toNext === b.joins?.toNext &&
+  a.onOpenQuote === b.onOpenQuote &&
+  a.isHighlighted === b.isHighlighted &&
+  a.minute === b.minute;
+
+const ChatMessage: React.FC<Props> = ({
   message,
   channelId,
   onOpenThread,
@@ -59,8 +73,9 @@ export const ChatMessageItem: React.FC<Props> = ({
   onOpenQuote,
   isHighlighted = false,
 }) => {
-  const { identity } = useAuthStore();
-  const { setReplyingTo, activeGroupId } = useChatStore();
+  const identity = useAuthStore((s) => s.identity);
+  const setReplyingTo = useChatStore((s) => s.setReplyingTo);
+  const activeGroupId = useChatStore((s) => s.activeGroupId);
   const canModerate = useCan(activeGroupId, 'manageMessages');
 
   const [isEditing, setIsEditing] = useState(false);
@@ -483,3 +498,5 @@ export const ChatMessageItem: React.FC<Props> = ({
     </div>
   );
 };
+
+export const ChatMessageItem = React.memo(ChatMessage, isSameMessage);

@@ -1791,6 +1791,186 @@ const scenarios = {
     }
   },
 
+  // Neither writing nor a call may keep Echo busy with drawing messages that did not change.
+  async typing(a, b) {
+    await inOneGroup(a, b);
+    await a.cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1600,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await a.eval('window.echoApi.overlay.open()');
+    for (let i = 0; i < 40; i++) {
+      await Promise.all([a, b].map((c) => say(c, `Mesaj ${i} **kalın** ve emoji 😀 metni`)));
+      await sleep(230);
+    }
+    await a.until(`document.querySelectorAll('[data-message-id]').length >= 80`, 'messages');
+    await a.joinVoice();
+    await b.joinVoice();
+    await sleep(3000);
+    await a.eval(
+      `[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'genel').click()`,
+    );
+    await sleep(1000);
+    await a.cdp('Performance.enable');
+    const busy = async () => {
+      const { metrics } = await a.cdp('Performance.getMetrics');
+      return metrics.find((m) => m.name === 'TaskDuration').value;
+    };
+    const before = await busy();
+    await sleep(4000);
+    const share = Math.round(((await busy()) - before) * 25);
+    check('typing: a call leaves Echo time for other things', share < 40, `${share}% busy`);
+    const median = await a.eval(`(async () => {
+      const box = __messageBox();
+      const times = [];
+      for (let i = 1; i <= 25; i++) {
+        const start = performance.now();
+        __fill(box, 'deneme yazısı uzun metin böyle'.slice(0, i));
+        await Promise.resolve();
+        document.body.offsetHeight;
+        times.push(performance.now() - start);
+        await new Promise((done) => setTimeout(done, 40));
+      }
+      __fill(box, '');
+      return times.sort((x, y) => x - y)[12];
+    })()`);
+    check('typing: a letter appears at once', median < 16, `${median.toFixed(1)} ms`);
+  },
+
+  // A link to a playlist opens all of its songs. Reads a real page of YouTube.
+  async playlist(a, b) {
+    await inOneGroup(a, b);
+    await a.joinVoice();
+    await b.joinVoice();
+    await a.eval(`document.querySelector('[data-stage]').dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 300 }))`);
+    await a.until(`/Müzi/.test(document.querySelector('[role=menu]')?.innerText)`, 'menu');
+    await a.eval(
+      `[...document.querySelectorAll('[role=menu] button')].find((x) => /Müzi/.test(x.textContent)).click()`,
+    );
+    const press = (text) =>
+      a.eval(
+        `[...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('${text}') || x.title === '${text}').click()`,
+      );
+    await a.until(`document.body.innerText.includes('Birlikte Dinle')`, 'music window');
+    await press('Şarkı / Video Ara');
+    const field = `document.querySelector('input[placeholder*="liste linki"]')`;
+    await a.until(`!!${field}`, 'search field');
+    await a.eval(
+      `__fill(${field}, 'https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI')`,
+    );
+    await a.eval(`${field}.form.requestSubmit()`);
+    await a.until(`!!document.querySelector('[data-playlist]')`, 'playlist', 20_000);
+    const text = await a.eval(`document.querySelector('[data-playlist]').innerText`);
+    const count = Number(/(\d+) şarkı/.exec(text)?.[1]);
+    check('playlist: its songs are listed', count > 10, text.replaceAll('\n', ' '));
+    await savePage(a);
+    await press('Hepsini sıraya ekle');
+    const queued = `document.body.innerText.includes('Kuyruk (${count - 1})')`;
+    const isQueued = await a.until(queued, 'queue').then(
+      () => true,
+      () => false,
+    );
+    check('playlist: one plays and the others wait', isQueued);
+    await press('Çalan Parça');
+    await sleep(300);
+    await press('Durdur & Sırayı Temizle');
+    await sleep(500);
+  },
+
+  // Everybody in a voice channel gets the same share of the whole stage.
+  async stage(a, b) {
+    await inOneGroup(a, b);
+    await a.cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1600,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await a.eval('window.echoApi.overlay.open()');
+    const measure = `(() => {
+      const stage = document.querySelector('[data-stage]').getBoundingClientRect();
+      const tiles = [...document.querySelectorAll('[data-stage-tile]')].map((t) => t.getBoundingClientRect());
+      const round = (box) => Math.round(box.width) + 'x' + Math.round(box.height);
+      const area = tiles.reduce((sum, t) => sum + t.width * t.height, 0);
+      return { stage: round(stage), tiles: tiles.map(round),
+        filled: area / ((stage.width - 32) * (stage.height - 32)),
+        inside: tiles.every((t) => t.bottom <= stage.bottom + 1 && t.right <= stage.right + 1) };
+    })()`;
+    const checkStage = async (count) => {
+      await a.until(`document.querySelectorAll('[data-stage-tile]').length === ${count}`, 'tiles');
+      await sleep(600);
+      const { stage, tiles, filled, inside } = await a.eval(measure);
+      const detail = `${stage}: ${tiles.join(', ')}`;
+      check(`stage: ${count} fill it`, filled > 0.93 && inside, detail);
+      check(`stage: ${count} are equal`, new Set(tiles).size === 1, detail);
+      check(`stage: ${count}, as high as the screen allows`, Number(stage.split('x')[1]) > 700);
+    };
+    await a.joinVoice();
+    await checkStage(1);
+    await b.joinVoice();
+    await checkStage(2);
+    await savePage(a);
+  },
+
+  // The pictures of somebody else's profile open large; Esc goes back to the card.
+  async profilepictures(a, b) {
+    await inOneGroup(a, b);
+    for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
+    await b.click('Ayarlar');
+    await choose(b, 'Profil');
+    await b.until(`!!document.querySelector('[data-image=avatar]')`, 'profile');
+    for (const [kind, width, height] of [
+      ['avatar', 300, 300],
+      ['background', 600, 240],
+    ])
+      await b.eval(`(async () => {
+        const canvas = new OffscreenCanvas(${width}, ${height});
+        const context = canvas.getContext('2d');
+        context.fillStyle = '#e07040';
+        context.fillRect(0, 0, ${width}, ${height});
+        const files = new DataTransfer();
+        files.items.add(new File([await canvas.convertToBlob()], 'x.png', { type: 'image/png' }));
+        const input = document.querySelector('[data-image=${kind}]');
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((r) => setTimeout(r, 600));
+      })()`);
+    await choose(b, 'Kaydet');
+    const { press } = mouseOf(a);
+    await a.until(
+      `!!document.querySelector('[data-slot=members] img[src^="blob:"]')`,
+      'picture of B',
+      25_000,
+    );
+    await a.eval(`(() => {
+      const row = [...document.querySelectorAll('[data-slot=members] img[src^="blob:"]')].at(-1);
+      row.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 700, clientY: 300 }));
+    })()`);
+    const card = `!!document.querySelector('[aria-label="Test B profili"]')`;
+    await a.until(card, 'card');
+    for (const [label, title, least] of [
+      ['Profil fotoğrafını büyüt', 'Test B profil fotoğrafı', 400],
+      ['Arka planı büyüt', 'Test B arka planı', 700],
+    ]) {
+      const picture = `document.querySelector('img[alt="${title}"]')`;
+      await a.until(`!!document.querySelector('[title="${label}"]')`, label);
+      await press(`[title="${label}"]`);
+      await a.until(`${picture}?.naturalWidth > 0`, title);
+      const width = await a.eval(`Math.round(${picture}.getBoundingClientRect().width)`);
+      check(`profile pictures: ${title} opens large`, width >= least, `${width} px`);
+      await savePage(a);
+      await a.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+      await sleep(200);
+      check(
+        `profile pictures: Esc closes only the picture`,
+        !(await a.eval(`!!${picture}`)) && (await a.eval(card)),
+      );
+    }
+  },
+
   // With a long history the edge of the chat must keep up with the pointer.
   async resizing(a, b) {
     await inOneGroup(a, b);

@@ -14,6 +14,7 @@ import { MessageTools } from './MessageTools';
 import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
 import { PendingMessages } from './PendingMessages';
+import { serverNow } from '../services/serverClock';
 import { messageJoins } from '../services/messageGroups';
 
 interface ThreadPanelProps {
@@ -30,6 +31,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
   onClose,
 }) => {
   const { threadMessages } = useChatStore();
+  const minute = Math.floor(serverNow() / 60_000);
   const [content, setContent] = useState('');
   const isDetached = useHostWindow() !== window;
   useEscapeClose(true, onClose);
@@ -117,7 +119,12 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
           <span>İlk mesaj</span>
         </div>
         <div>
-          <ChatMessageItem message={rootMessage} channelId={channelId} isInThreadPanel={true} />
+          <ChatMessageItem
+            minute={minute}
+            message={rootMessage}
+            channelId={channelId}
+            isInThreadPanel={true}
+          />
         </div>
       </div>
 
@@ -140,6 +147,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
               message={msg}
               channelId={channelId}
               isInThreadPanel={true}
+              minute={minute}
               joins={messageJoins(messages, index)}
             />
           ))

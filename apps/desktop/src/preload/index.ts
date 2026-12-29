@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
+  PlaylistContent,
   UserProfile,
   Download,
   FileGrant,
@@ -170,6 +171,8 @@ export interface EchoApi {
   };
   music: {
     loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
+    /** The songs of a YouTube playlist, or null when it cannot be opened. */
+    openPlaylist: (listId: string) => Promise<PlaylistContent | null>;
     pause: () => Promise<boolean>;
     resume: () => Promise<boolean>;
     seek: (seconds: number) => Promise<boolean>;
@@ -427,6 +430,7 @@ const echoApi: EchoApi = {
     loadTrack: (videoId: string, startSeconds?: number): Promise<boolean> => {
       return ipcRenderer.invoke('music:loadTrack', { videoId, startSeconds });
     },
+    openPlaylist: (listId) => ipcRenderer.invoke('music:openPlaylist', listId),
     pause: (): Promise<boolean> => {
       return ipcRenderer.invoke('music:pause');
     },

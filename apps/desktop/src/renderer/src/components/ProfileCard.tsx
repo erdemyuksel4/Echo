@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MessageSquare, Pencil } from 'lucide-react';
+import { MessageSquare, Pencil, ZoomIn, type LucideIcon } from 'lucide-react';
 import type { ProfileImageKind } from '@echo/shared';
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import { openDirectMessages } from '../services/menus/userMenu';
@@ -14,6 +14,7 @@ import {
   type CardUser,
 } from '../stores/useProfileCardStore';
 import { useProfileStore } from '../stores/useProfileStore';
+import { ImageViewerModal } from './ImageViewerModal';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
 import { colorFor } from './ui/colors';
@@ -29,10 +30,16 @@ interface ViewProps {
   avatarUrl?: string | null;
   /** Makes the pictures buttons that lead to changing them. */
   onEdit?: (kind: ProfileImageKind) => void;
+  /** Makes the pictures there are buttons that show them large. */
+  onView?: (kind: ProfileImageKind) => void;
   children?: React.ReactNode;
 }
 
-const EditOverlay: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
+const PictureButton: React.FC<{ label: string; icon: LucideIcon; onClick: () => void }> = ({
+  label,
+  icon: Icon,
+  onClick,
+}) => (
   <button
     type="button"
     title={label}
@@ -40,7 +47,7 @@ const EditOverlay: React.FC<{ label: string; onClick: () => void }> = ({ label, 
     onClick={onClick}
     className="absolute inset-0 flex items-center justify-center rounded-[inherit] bg-black/55 text-white opacity-0 transition-opacity hover:opacity-100 focus-visible:opacity-100"
   >
-    <Pencil className="h-5 w-5" />
+    <Icon className="h-5 w-5" />
   </button>
 );
 
@@ -51,9 +58,11 @@ export const ProfileCardView: React.FC<ViewProps> = ({
   backgroundUrl,
   avatarUrl,
   onEdit,
+  onView,
   children,
 }) => {
   const color = user.avatarColor ?? colorFor(user.userId);
+  const hasAvatar = useProfileStore((s) => Boolean(s.profiles[user.userId]?.avatarUrl));
   const roles = useMemberRoles(
     useChatStore((s) => s.activeGroupId),
     useChatStore((s) => s.members.find((m) => m.userId === user.userId)?.roleIds),
@@ -69,7 +78,20 @@ export const ProfileCardView: React.FC<ViewProps> = ({
             className="h-full w-full object-cover"
           />
         )}
-        {onEdit && <EditOverlay label="Arka planı değiştir" onClick={() => onEdit('background')} />}
+        {onEdit && (
+          <PictureButton
+            label="Arka planı değiştir"
+            icon={Pencil}
+            onClick={() => onEdit('background')}
+          />
+        )}
+        {onView && backgroundUrl && (
+          <PictureButton
+            label="Arka planı büyüt"
+            icon={ZoomIn}
+            onClick={() => onView('background')}
+          />
+        )}
       </div>
       <div className="px-4 pb-4">
         <div className="relative -mt-10 mb-2 w-fit rounded-full bg-ink p-1.5">
@@ -82,7 +104,18 @@ export const ProfileCardView: React.FC<ViewProps> = ({
             imageUrl={avatarUrl}
           />
           {onEdit && (
-            <EditOverlay label="Profil fotoğrafını değiştir" onClick={() => onEdit('avatar')} />
+            <PictureButton
+              label="Profil fotoğrafını değiştir"
+              icon={Pencil}
+              onClick={() => onEdit('avatar')}
+            />
+          )}
+          {onView && hasAvatar && (
+            <PictureButton
+              label="Profil fotoğrafını büyüt"
+              icon={ZoomIn}
+              onClick={() => onView('avatar')}
+            />
           )}
         </div>
         <h2 className="break-words text-lg font-semibold">
@@ -112,6 +145,12 @@ export const ProfileCardView: React.FC<ViewProps> = ({
   );
 };
 
+/** The stored pictures are small, so they are drawn larger than they are. */
+const LARGE = {
+  avatar: { title: 'profil fotoğrafı', width: 'min(80vw, 70vh, 512px)' },
+  background: { title: 'arka planı', width: 'min(85vw, 960px)' },
+} as const;
+
 function editProfile(): void {
   closeProfileCard();
   useOverlayStore.getState().openSettings('profile');
@@ -127,6 +166,9 @@ const FloatingCard: React.FC<{
   const identity = useAuthStore((s) => s.identity);
   const shown = useProfileStore((s) => s.profiles[user.userId]);
   const isOwn = identity?.userId === user.userId;
+  const [viewed, setViewed] = useState<ProfileImageKind | null>(null);
+  const viewedUrl =
+    viewed === 'avatar' ? (shown?.movingAvatarUrl ?? shown?.avatarUrl) : shown?.backgroundUrl;
   useEscapeClose(true, closeProfileCard);
 
   useLayoutEffect(() => {
@@ -168,6 +210,7 @@ const FloatingCard: React.FC<{
         about={shown?.profile.about ?? ''}
         backgroundUrl={shown?.backgroundUrl ?? null}
         onEdit={isOwn ? editProfile : undefined}
+        onView={isOwn ? undefined : setViewed}
       >
         {isOwn ? (
           <button
@@ -196,6 +239,14 @@ const FloatingCard: React.FC<{
           </button>
         )}
       </ProfileCardView>
+      {viewed && viewedUrl && (
+        <ImageViewerModal
+          imageUrl={viewedUrl}
+          imageName={`${name} ${LARGE[viewed].title}`}
+          width={LARGE[viewed].width}
+          onClose={() => setViewed(null)}
+        />
+      )}
     </div>
   );
 };

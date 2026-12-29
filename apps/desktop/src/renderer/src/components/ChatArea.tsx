@@ -37,6 +37,7 @@ import {
   WriteBlock,
 } from './ConversationParts';
 import { startsNewDay } from '../services/messageDates';
+import { serverNow } from '../services/serverClock';
 import { PendingMessages } from './PendingMessages';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
@@ -49,6 +50,11 @@ import { shareFile, unshareFile } from '../services/files/sharing';
 import { SERVER_HTTP_URL } from '../config';
 
 const NO_MESSAGES: Message[] = [];
+
+function toggleThread(message: Message): void {
+  const { activeThreadMessage, setActiveThreadMessage } = useChatStore.getState();
+  setActiveThreadMessage(message.id === activeThreadMessage?.id ? null : message);
+}
 
 const ReplyQuote: React.FC<{ message: Message }> = ({ message }) => {
   const text = useMessageText(message.channelId, message.content);
@@ -395,6 +401,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     return () => clearTimeout(timer);
   }, [replyingToId]);
 
+  const minute = Math.floor(serverNow() / 60_000);
+
   // Popovers open inside the panel, which would otherwise be too short to show them.
   const needsPopoverRoom = showMentionPopup || showEmojis || emojiSuggestions.matches.length > 0;
 
@@ -507,11 +515,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                       channelId={activeChannel.id}
                       onOpenQuote={timeline.showMessage}
                       isHighlighted={msg.id === timeline.highlightedId}
-                      onOpenThread={(threadMsg) =>
-                        setActiveThreadMessage(
-                          threadMsg.id === activeThreadMessage?.id ? null : threadMsg,
-                        )
-                      }
+                      onOpenThread={toggleThread}
+                      minute={minute}
                       joins={messageJoins(
                         timeline.visibleMessages,
                         index,

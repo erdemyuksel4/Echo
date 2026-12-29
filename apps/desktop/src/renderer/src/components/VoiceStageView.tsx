@@ -37,6 +37,10 @@ import { openMenu } from '../stores/useMenuStore';
 import { useIsPanelDetached } from '../stores/usePanelWindowStore';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { StreamTile } from './stream/StreamTile';
+import { STAGE_GAP, stageTile, type StageTile } from '../services/stageGrid';
+import { useElementSize } from '../hooks/usePanelForm';
+
+const STAGE_PADDING = 16;
 
 interface Props {
   channel: Channel;
@@ -44,6 +48,7 @@ interface Props {
 }
 
 interface ParticipantTileProps {
+  size: StageTile;
   participant: VoiceParticipant;
   isLocal: boolean;
   stream?: MediaStream;
@@ -57,6 +62,7 @@ interface ParticipantTileProps {
 }
 
 const ParticipantTile: React.FC<ParticipantTileProps> = ({
+  size,
   participant,
   isLocal,
   stream,
@@ -97,7 +103,9 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
     <div
       onClick={onClick}
       onContextMenu={onContextMenu}
-      className={`group relative flex flex-col items-center justify-center rounded-2xl bg-card border-[3px] overflow-hidden aspect-video cursor-pointer transition-colors ${
+      data-stage-tile
+      style={size}
+      className={`group relative flex flex-col items-center justify-center rounded-2xl bg-card border-[3px] overflow-hidden cursor-pointer transition-colors ${
         isSpeaking ? 'border-emerald-400' : 'border-transparent'
       }`}
       title={isLocal ? 'Senin kartın' : `${participant.displayName} (sağ tıkla: ses ayarı)`}
@@ -117,7 +125,7 @@ const ParticipantTile: React.FC<ParticipantTileProps> = ({
               id={participant.userId}
               name={participant.displayName}
               color={avatarColor}
-              size={84}
+              size={Math.round(Math.max(40, Math.min(size.height * 0.4, size.width * 0.3, 160)))}
               isBot={participant.isBot}
               isSpeaking={isSpeaking}
             />
@@ -250,20 +258,14 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
     }
   };
 
-  // Determine grid columns based on total tile count (participants + screen shares)
-  const totalCount = Math.max(1, participants.length + effectiveShares.length);
-  // A lone avatar needs far less room than a camera or a shared screen.
-  const hasPicture = effectiveShares.length > 0 || participants.some((p) => p.camera);
-  const gridLayoutClass =
-    totalCount === 1
-      ? `grid-cols-1 ${hasPicture ? 'max-w-3xl' : 'max-w-md'}`
-      : totalCount === 2
-        ? 'grid-cols-1 md:grid-cols-2 max-w-5xl'
-        : totalCount <= 4
-          ? 'grid-cols-2 max-w-5xl'
-          : totalCount <= 6
-            ? 'grid-cols-2 lg:grid-cols-3 max-w-6xl'
-            : 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 max-w-7xl';
+  // Everybody gets the same share of the stage, and so does every stream.
+  const [stage, setStage] = useState<HTMLElement | null>(null);
+  const area = useElementSize(stage);
+  const tile = stageTile(
+    participants.length + effectiveShares.length,
+    area.width - 2 * STAGE_PADDING,
+    area.height - 2 * STAGE_PADDING,
+  );
 
   return (
     <div
@@ -299,9 +301,15 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
       </div>
 
       {/* Main Video Stage Area */}
-      <div className="min-h-0 flex-auto overflow-y-auto p-4 flex flex-col items-center justify-center">
+      {/* Asks for more height than there is and so takes what the layout has. */}
+      <div
+        ref={setStage}
+        data-stage
+        style={{ padding: STAGE_PADDING }}
+        className="flex min-h-0 flex-[1_1_100vh] flex-col items-center overflow-y-auto"
+      >
         {participants.length === 0 && effectiveShares.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-4 text-center max-w-sm p-8 rounded-3xl bg-card">
+          <div className="my-auto flex flex-col items-center justify-center gap-4 text-center max-w-sm p-8 rounded-3xl bg-card">
             <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shadow-lg shadow-emerald-500/10">
               <Radio className="h-8 w-8 animate-pulse" />
             </div>
@@ -322,15 +330,19 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
           </div>
         ) : (
           <>
-            <div className={`grid w-full gap-3.5 my-auto ${gridLayoutClass}`}>
+            <div
+              className="my-auto flex w-full flex-wrap justify-center"
+              style={{ gap: STAGE_GAP }}
+            >
               {/* Screen share tiles in stage center */}
               {effectiveShares.map((s) => (
-                <StreamTile
-                  key={`share-${s.userId}`}
-                  share={s}
-                  isLocal={s.userId === identity?.userId}
-                  channelId={channel.id}
-                />
+                <div key={`share-${s.userId}`} data-stage-tile style={tile}>
+                  <StreamTile
+                    share={s}
+                    isLocal={s.userId === identity?.userId}
+                    channelId={channel.id}
+                  />
+                </div>
               ))}
 
               {/* Participant camera/voice tiles */}
@@ -351,6 +363,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
                 return (
                   <ParticipantTile
                     key={p.userId}
+                    size={tile}
                     participant={p}
                     isLocal={isLocal}
                     stream={stream}

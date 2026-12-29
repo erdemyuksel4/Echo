@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import type { MusicPlaybackState, VoiceParticipant } from '@echo/shared';
 import {
+  MusicPlaybackStateSchema,
+  type MusicPlaybackState,
+  type MusicTrack,
+  type VoiceParticipant,
+} from '@echo/shared';
+import {
+  addToQueue,
   loadMusicStates,
   pickMusicHost,
   routeVoiceSignal,
@@ -36,6 +42,53 @@ describe('routeVoiceSignal', () => {
       toUserId: 'b',
       signal: { ...base, fromUserId: 'a' },
     });
+  });
+});
+
+describe('addToQueue', () => {
+  const songs = (prefix: string, count: number): MusicTrack[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${prefix}${i}`,
+      title: 'Song',
+      author: '',
+      duration: '1:00',
+      durationSeconds: 60,
+      thumbnailUrl: '',
+      addedByUserId: 'u',
+      addedByName: 'U',
+      url: '',
+    }));
+  const who = { userId: 'me', displayName: 'Me' };
+  const idle = (): MusicPlaybackState => MusicPlaybackStateSchema.parse({ channelId: 'v' });
+
+  it('starts a playlist when nothing plays', () => {
+    const state = idle();
+    expect(addToQueue(state, songs('a', 100), who, 5)).toBe(true);
+    expect(state).toMatchObject({ status: 'playing', hostUserId: 'me', lastUpdatedTimestamp: 5 });
+    expect(state.currentTrack?.id).toBe('a0');
+    expect(state.queue).toHaveLength(99);
+  });
+
+  it('adds behind the others, or before them to play at once', () => {
+    const state = idle();
+    addToQueue(state, songs('a', 2), who, 1);
+    addToQueue(state, songs('b', 2), { userId: 'other', displayName: 'O' }, 2);
+    expect(state.queue.map((t) => t.id)).toEqual(['a1', 'b0', 'b1']);
+    expect(state.hostUserId).toBe('me');
+    addToQueue(state, songs('c', 2), who, 3, true);
+    expect(state.currentTrack?.id).toBe('c0');
+    expect(state.queue.map((t) => t.id)).toEqual(['c1', 'a1', 'b0', 'b1']);
+  });
+
+  it('never makes the queue longer than allowed', () => {
+    const state = idle();
+    addToQueue(state, songs('a', 60), who, 1);
+    expect(addToQueue(state, songs('b', 100), who, 2)).toBe(true);
+    expect(state.queue).toHaveLength(100);
+    expect(addToQueue(state, songs('c', 1), who, 3)).toBe(false);
+    expect(addToQueue(state, songs('d', 100), who, 4, true)).toBe(true);
+    expect(state.queue).toHaveLength(100);
+    expect(state.currentTrack?.id).toBe('d0');
   });
 });
 

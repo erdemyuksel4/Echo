@@ -38,7 +38,6 @@ export interface VoiceState {
   diagnostics: Record<string, PeerDiagnosticsStats>;
   isDiagnosticsOpen: boolean;
 
-  localAudioLevel: number;
   isMicUnavailable: boolean;
 
   // Individual peer volume control (0.0 to 2.0 -> 0% to 200%) & local mute
@@ -65,7 +64,6 @@ export interface VoiceState {
   setPeerCameraStream: (peerId: string, stream: MediaStream) => void;
   removePeerCameraStream: (peerId: string) => void;
   setPingMs: (ping: number) => void;
-  setLocalAudioLevel: (level: number) => void;
   setIsMicUnavailable: (unavailable: boolean) => void;
 
   setInputMode: (mode: VoiceInputMode) => void;
@@ -171,7 +169,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   diagnostics: {},
   isDiagnosticsOpen: false,
 
-  localAudioLevel: 0,
   isMicUnavailable: false,
   peerVolumes: getInitialPeerVolumes(),
   peerMuted: getInitialPeerMuted(),
@@ -216,7 +213,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       currentChannelId: channelId,
       currentChannelName: channelName,
       connectionStatus: 'connecting',
-      localAudioLevel: 0,
     }),
 
   setConnected: (channelId) =>
@@ -241,7 +237,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       cameraStreams: {},
       pingMs: 0,
       diagnostics: {},
-      localAudioLevel: 0,
       isMicUnavailable: false,
     }),
 
@@ -339,7 +334,6 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       return { cameraStreams: next };
     }),
   setPingMs: (pingMs) => set({ pingMs }),
-  setLocalAudioLevel: (localAudioLevel) => set({ localAudioLevel }),
   setIsMicUnavailable: (isMicUnavailable) => set({ isMicUnavailable }),
 
   setInputMode: (inputMode) => {

@@ -4,6 +4,7 @@ import {
   type VoiceParticipant,
   UserAudioState,
 } from '@echo/shared';
+import { setMicLevel } from '../stores/useMicLevelStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
@@ -1459,7 +1460,7 @@ class WebRTCVoiceService {
         const rms = Math.sqrt(sum / buffer.length);
 
         // Always update live microphone audio level for the UI meter
-        store.setLocalAudioLevel(canTransmit ? Math.min(1, rms * 12) : 0);
+        setMicLevel(canTransmit ? rms * 12 : 0);
 
         if (!canTransmit) {
           if (this.lastSpeakingState) {

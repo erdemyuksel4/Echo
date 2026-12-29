@@ -14,6 +14,14 @@ export const MusicTrackSchema = z.object({
 
 export type MusicTrack = z.infer<typeof MusicTrackSchema>;
 
+/** A song of a playlist that nobody has added yet. */
+export type PlaylistTrack = Omit<MusicTrack, 'addedByUserId' | 'addedByName'>;
+
+export interface PlaylistContent {
+  title: string;
+  tracks: PlaylistTrack[];
+}
+
 export const MusicStatusSchema = z.enum(['playing', 'paused', 'stopped']);
 export type MusicStatus = z.infer<typeof MusicStatusSchema>;
 
@@ -37,6 +45,9 @@ export const MusicPlaybackStateSchema = z.object({
 });
 
 export type MusicPlaybackState = z.infer<typeof MusicPlaybackStateSchema>;
+
+/** The song that plays is not counted. */
+export const MAX_MUSIC_QUEUE = 100;
 
 export const MusicActionSchema = z.discriminatedUnion('action', [
   z.object({
@@ -65,6 +76,13 @@ export const MusicActionSchema = z.discriminatedUnion('action', [
     action: z.literal('queue_add'),
     channelId: z.string(),
     track: MusicTrackSchema,
+  }),
+  z.object({
+    action: z.literal('queue_add_many'),
+    channelId: z.string(),
+    tracks: z.array(MusicTrackSchema).min(1).max(MAX_MUSIC_QUEUE),
+    /** Starts the first one at once, before everything that waits. */
+    playNow: z.boolean().default(false),
   }),
   z.object({
     action: z.literal('queue_remove'),

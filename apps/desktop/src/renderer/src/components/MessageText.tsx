@@ -8,7 +8,7 @@ const bigSize = (count: number): string => {
 };
 
 /** The text of a message. Emojis without any words are shown as large as a picture. */
-export const MessageText: React.FC<{ text: string }> = ({ text }) => {
+export const MessageText = React.memo<{ text: string }>(function MessageText({ text }) {
   const count = countOnlyEmojis(text);
   if (count === 0) return <RichText text={text} />;
   return (
@@ -16,4 +16,4 @@ export const MessageText: React.FC<{ text: string }> = ({ text }) => {
       {text.trim()}
     </div>
   );
-};
+});

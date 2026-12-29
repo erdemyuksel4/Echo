@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { UserAudioState } from '@echo/shared';
+import { useMicLevelStore } from '../stores/useMicLevelStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { webrtcService } from '../services/webrtc';
@@ -46,6 +47,31 @@ const ControlButton: React.FC<{
   </button>
 );
 
+const MicMeter: React.FC<{ isSpeaking: boolean; isUnavailable: boolean }> = ({
+  isSpeaking,
+  isUnavailable,
+}) => {
+  const level = useMicLevelStore((s) => s.level);
+  return (
+    <div
+      className="mt-1 flex items-center gap-1.5 w-32"
+      title={`Mikrofon Sinyali: %${Math.round(level * 100)}`}
+    >
+      <div className="flex-1 h-1 bg-raised rounded-full overflow-hidden">
+        <div
+          className={`h-full transition-all duration-75 rounded-full ${
+            isSpeaking ? 'bg-emerald-400' : level > 0.05 ? 'bg-accent-hi' : 'bg-transparent'
+          }`}
+          style={{ width: `${Math.min(100, Math.round(level * 100))}%` }}
+        />
+      </div>
+      {isUnavailable && (
+        <span className="text-[11px] text-amber-400 font-medium truncate">Sessiz</span>
+      )}
+    </div>
+  );
+};
+
 export const VoicePanel: React.FC = () => {
   const {
     connectionStatus,
@@ -56,7 +82,6 @@ export const VoicePanel: React.FC = () => {
     isSpeaking,
     isCameraActive,
     pingMs,
-    localAudioLevel,
     isMicUnavailable,
   } = useVoiceStore();
 
@@ -130,27 +155,7 @@ export const VoicePanel: React.FC = () => {
             >
               {currentChannelName} {currentGroupName ? `/ ${currentGroupName}` : '/ Ses Kanalı'}
             </div>
-            {/* Live Mic Activity Bar */}
-            <div
-              className="mt-1 flex items-center gap-1.5 w-32"
-              title={`Mikrofon Sinyali: %${Math.round(localAudioLevel * 100)}`}
-            >
-              <div className="flex-1 h-1 bg-raised rounded-full overflow-hidden">
-                <div
-                  className={`h-full transition-all duration-75 rounded-full ${
-                    isSpeaking
-                      ? 'bg-emerald-400'
-                      : localAudioLevel > 0.05
-                        ? 'bg-accent-hi'
-                        : 'bg-transparent'
-                  }`}
-                  style={{ width: `${Math.min(100, Math.round(localAudioLevel * 100))}%` }}
-                />
-              </div>
-              {isMicUnavailable && (
-                <span className="text-[11px] text-amber-400 font-medium truncate">Sessiz</span>
-              )}
-            </div>
+            <MicMeter isSpeaking={isSpeaking} isUnavailable={isMicUnavailable} />
           </div>
         </div>
 

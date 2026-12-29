@@ -1,5 +1,7 @@
 import { BrowserWindow, session } from 'electron';
+import type { PlaylistContent } from '@echo/shared';
 import { appIpc } from './appIpc';
+import { readPlaylistPage } from './playlistPage';
 import {
   INSTALL_SCRIPT,
   handleSignalScript,
@@ -9,6 +11,7 @@ import {
 } from './musicPlayerScripts';
 
 const MAX_PENDING_SIGNALS = 200;
+const PLAYLIST_TIMEOUT_MS = 15_000;
 const VIDEO_ID = /^[\w-]{1,64}$/;
 
 interface PendingSignal {
@@ -65,6 +68,8 @@ class MusicPlayerManager {
         return true;
       },
     );
+
+    appIpc.handle('music:openPlaylist', (_, listId: unknown) => this.openPlaylist(listId));
 
     appIpc.handle('music:pause', async () => {
       this.isPaused = true;
@@ -136,6 +141,23 @@ class MusicPlayerManager {
     appIpc.handle('music:removeBotPeer', async (_, { userId }: { userId: string }) => {
       return this.removeBotPeer(userId);
     });
+  }
+
+  /** Read here, not on the server, so that somebody signed in can open their own private lists. */
+  private async openPlaylist(listId: unknown): Promise<PlaylistContent | null> {
+    if (typeof listId !== 'string' || !/^[\w-]{2,64}$/.test(listId)) return null;
+    try {
+      const response = await session
+        .fromPartition('persist:youtube')
+        .fetch(`https://www.youtube.com/playlist?list=${listId}`, {
+          headers: { 'Accept-Language': 'tr-TR,tr;q=0.9,en;q=0.7' },
+          signal: AbortSignal.timeout(PLAYLIST_TIMEOUT_MS),
+        });
+      return response.ok ? readPlaylistPage(await response.text()) : null;
+    } catch (error) {
+      console.warn('[MusicPlayer] Playlist could not be opened:', error);
+      return null;
+    }
   }
 
   private async checkYouTubeAuth(): Promise<{ isLoggedIn: boolean }> {

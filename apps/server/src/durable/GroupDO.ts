@@ -66,6 +66,7 @@ import {
   type NameStyle,
   type GroupMember,
   type Attachment,
+  MAX_MUSIC_QUEUE,
   MusicActionSchema,
   type MusicPlaybackState,
   withoutSending,
@@ -92,7 +93,13 @@ import { parseEnvelope } from './envelope';
 import { EventRates } from './rateLimits';
 import { firstRow, runOnce } from './sql';
 import { findReplaced, isPlaceHeld } from './voicePlaces';
-import { loadMusicStates, pickMusicHost, routeVoiceSignal, saveMusicState } from './musicBot';
+import {
+  addToQueue,
+  loadMusicStates,
+  pickMusicHost,
+  routeVoiceSignal,
+  saveMusicState,
+} from './musicBot';
 
 interface WsSessionAttachment {
   userId: string;
@@ -112,7 +119,6 @@ interface WsSessionAttachment {
 }
 
 /** Songs waiting in one channel; the whole list goes to everybody on every change. */
-const MAX_QUEUE_LENGTH = 100;
 
 interface SqlChannelRow {
   id: string;
@@ -2584,19 +2590,13 @@ export class GroupDO extends DurableObject<Env> {
         break;
       }
 
-      case 'queue_add': {
-        if (state.queue.length >= MAX_QUEUE_LENGTH) {
-          this.sendError(ws, 'QUEUE_FULL', `Sırada en fazla ${MAX_QUEUE_LENGTH} şarkı olabilir`);
+      case 'queue_add':
+      case 'queue_add_many': {
+        const isMany = action.action === 'queue_add_many';
+        const tracks = isMany ? action.tracks : [action.track];
+        if (!addToQueue(state, tracks, _session, now, isMany && action.playNow)) {
+          this.sendError(ws, 'QUEUE_FULL', `Sırada en fazla ${MAX_MUSIC_QUEUE} şarkı olabilir`);
           return;
-        }
-        state.queue.push(action.track);
-        if (state.status === 'stopped' || !state.currentTrack) {
-          state.currentTrack = state.queue.shift() || null;
-          state.status = 'playing';
-          state.positionSeconds = 0;
-          state.lastUpdatedTimestamp = now;
-          state.hostUserId = _session.userId;
-          state.hostDisplayName = _session.displayName;
         }
         break;
       }

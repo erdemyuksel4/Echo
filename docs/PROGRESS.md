@@ -1437,5 +1437,9 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - [x] GIF sınırı 5 MB: mesaj, profil resmi ve arka plan. 0.1.87 ve öncesi, eski sınırdan büyük profil resimlerini almaz. Grup fotoğrafı aynı kaldı.
 - [x] Ayarlar penceresinin üst kenarı sabit, sekmeye göre yalnızca boyu değişir.
 - [x] Boyutlandırma: 328 mesajda her adım yaklaşık 30 ms'den 10 ms'ye indi. Boyut değişirken yalnızca ekrandaki mesajlar yeniden dizilir (`services/resizing.ts`).
-- **Sunucu değişti:** `isConnecting` için yayından önce deploy gerekir. Yeni tablo yok.
+- [x] Başkasının profil kartında fotoğrafa veya arka plana tıklayınca büyük hali açılır. Kendi kartında tıklama düzenlemeyi açar.
+- [x] Ses kanalı görünümünde bütün kutular eşit boyda, alanı birlikte doldurur (`stageGrid.ts`).
+- [x] Yazarken kasma: mikrofon seviyesi saniyede 16 kez bütün mesajları yeniden çizdiriyordu. Seviye kendi store'unda (`useMicLevelStore`), mesajlar yalnızca değişince çizilir.
+- [x] Müzikte YouTube çalma listesi linki açılır (ilk 100 şarkı, `playlistPage.ts`). Sayfayı Echo okur, sunucu yalnızca `queue_add_many` ile sıraya alır. Spotify listeleri ve YouTube karışımları (mix) yok.
+- **Sunucu değişti (deploy edildi):** `isConnecting` için yayından önce deploy gerekir. Yeni tablo yok.
 - Denendi: birim testleri, çalışan yerel sunucu testleri, `window`, `freefile`, `filelist`, `file`, `fileconsent`, `closing`, `resizing`, `netloss` ve önceki senaryolar. Pencere moduna geçişteki yeniden başlatma test profilinde denendi. Windows ile başlama kurulu uygulamada denenmedi.

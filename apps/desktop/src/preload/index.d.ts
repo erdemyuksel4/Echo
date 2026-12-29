@@ -1,4 +1,5 @@
 import type {
+  PlaylistContent,
   UserProfile,
   Download,
   FileGrant,
@@ -163,6 +164,8 @@ export interface EchoApi {
   };
   music: {
     loadTrack: (videoId: string, startSeconds?: number) => Promise<boolean>;
+    /** The songs of a YouTube playlist, or null when it cannot be opened. */
+    openPlaylist: (listId: string) => Promise<PlaylistContent | null>;
     pause: () => Promise<boolean>;
     resume: () => Promise<boolean>;
     seek: (seconds: number) => Promise<boolean>;

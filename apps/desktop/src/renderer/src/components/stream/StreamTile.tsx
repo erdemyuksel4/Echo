@@ -54,7 +54,7 @@ export const StreamTile: React.FC<Props> = ({ share, isLocal, channelId }) => {
 const StreamInvitation: React.FC<Omit<Props, 'isLocal'>> = ({ share, channelId }) => {
   const watchStream = useScreenShareStore((s) => s.watchStream);
   return (
-    <div className="relative flex aspect-video flex-col items-center justify-center rounded-2xl bg-ink p-6 text-center">
+    <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-2xl bg-ink p-3 text-center">
       <div className={`${LIVE_BADGE} absolute left-3 top-3`}>
         <Radio className="h-3 w-3" />
         <span>Canlı</span>
@@ -194,8 +194,8 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
         e.stopPropagation();
         setMenuPosition({ x: e.clientX, y: e.clientY });
       }}
-      className={`group relative flex items-center justify-center overflow-hidden bg-black ${
-        isFullscreen || isStreamDetached ? 'h-full w-full' : 'aspect-video rounded-2xl'
+      className={`group relative flex h-full w-full items-center justify-center overflow-hidden bg-black ${
+        isFullscreen || isStreamDetached ? '' : 'rounded-2xl'
       }`}
     >
       {isPreviewHidden ? (

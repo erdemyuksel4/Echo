@@ -63,7 +63,10 @@ export const App: React.FC = () => {
     settingsTab,
     closeSettings,
   } = useOverlayStore();
-  const { inputMode, pttKey, pttReleaseDelay, currentChannelId } = useVoiceStore();
+  const inputMode = useVoiceStore((s) => s.inputMode);
+  const pttKey = useVoiceStore((s) => s.pttKey);
+  const pttReleaseDelay = useVoiceStore((s) => s.pttReleaseDelay);
+  const currentChannelId = useVoiceStore((s) => s.currentChannelId);
 
   const isPushToTalk = inputMode === 'ptt' && currentChannelId !== null;
   useEffect(() => {

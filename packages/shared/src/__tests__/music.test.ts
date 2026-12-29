@@ -38,6 +38,19 @@ describe('Music and Watch Together Schemas', () => {
     expect(parsed.loopMode).toBe('off');
   });
 
+  it('takes a whole playlist, but no more than the queue holds', () => {
+    const track = { id: 'a', title: 'Song', addedByUserId: 'u', addedByName: 'U', url: 'u' };
+    const add = (count: number): boolean =>
+      MusicActionSchema.safeParse({
+        action: 'queue_add_many',
+        channelId: 'c1',
+        tracks: Array.from({ length: count }, () => track),
+      }).success;
+    expect(add(100)).toBe(true);
+    expect(add(101)).toBe(false);
+    expect(add(0)).toBe(false);
+  });
+
   it('validates music actions', () => {
     const playAction = {
       action: 'play' as const,

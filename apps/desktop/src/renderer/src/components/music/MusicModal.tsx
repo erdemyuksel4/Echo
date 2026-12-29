@@ -17,7 +17,7 @@ import {
   LogIn,
   AlertCircle,
 } from 'lucide-react';
-import type { MusicTrack } from '@echo/shared';
+import type { MusicTrack, PlaylistContent } from '@echo/shared';
 import { useMusicStore } from '../../stores/useMusicStore';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -27,6 +27,9 @@ import { serverNow } from '../../services/serverClock';
 import { webrtcService } from '../../services/webrtc';
 import { SERVER_HTTP_URL } from '../../config';
 import { Backdrop } from '../ui/Backdrop';
+import { playlistIdOf } from '../../services/playlistLink';
+import { openPlaylist, queuePlaylist } from '../../services/playlists';
+import { PlaylistHeader } from './PlaylistHeader';
 
 const MUSIC_BOT_ID = 'bot-music';
 
@@ -47,6 +50,8 @@ export const MusicModal: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'player' | 'search' | 'queue'>('player');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<MusicTrack[]>([]);
+  const [playlist, setPlaylist] = useState<PlaylistContent | null>(null);
+  const [problem, setProblem] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [seekTime, setSeekTime] = useState<number | null>(null);
 
@@ -99,7 +104,19 @@ export const MusicModal: React.FC = () => {
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
+    setPlaylist(null);
+    setProblem('');
     try {
+      const listId = playlistIdOf(searchQuery);
+      const opened = listId ? await openPlaylist(listId) : null;
+      if (opened) {
+        setPlaylist(opened);
+        setSearchResults(
+          opened.tracks.map((track) => ({ ...track, addedByUserId: '', addedByName: '' })),
+        );
+        return;
+      }
+      if (listId) setProblem('Bu liste açılamadı. Gizliyse önce "YouTube ile Giriş" yap.');
       const res = await fetch(
         `${SERVER_HTTP_URL}/api/music/search?q=${encodeURIComponent(searchQuery.trim())}`,
         { headers: await getSignedAuthHeaders('search') },
@@ -442,7 +459,7 @@ export const MusicModal: React.FC = () => {
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="YouTube linki yapıştırın veya şarkı adı yazın..."
+                  placeholder="Şarkı adı yaz ya da YouTube şarkı veya liste linki yapıştır..."
                   autoFocus
                   className="w-full rounded-xl bg-ink border border-line px-4 py-2.5 text-xs text-white placeholder-fg-faint focus:border-accent focus:outline-none"
                 />
@@ -459,6 +476,17 @@ export const MusicModal: React.FC = () => {
                   Ara
                 </button>
               </form>
+
+              {problem && !isSearching && <p className="text-xs text-amber-300">{problem}</p>}
+              {playlist && !isSearching && (
+                <PlaylistHeader
+                  playlist={playlist}
+                  onAdd={(playNow) => {
+                    if (currentChannelId) queuePlaylist(currentChannelId, playlist, playNow);
+                    setActiveTab(playNow ? 'player' : 'queue');
+                  }}
+                />
+              )}
 
               {/* Search Results List */}
               <div className="flex-1 overflow-y-auto max-h-64 space-y-2 pr-1">

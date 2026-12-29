@@ -1,7 +1,9 @@
 import {
+  MAX_MUSIC_QUEUE,
   MusicPlaybackStateSchema,
   type ClientVoiceSignalPayload,
   type MusicPlaybackState,
+  type MusicTrack,
   type ServerVoiceSignalPayload,
   type VoiceParticipant,
 } from '@echo/shared';
@@ -45,6 +47,32 @@ export function pickMusicHost(
   room: Map<string, VoiceParticipant> | undefined,
 ): string {
   return current && room?.has(current) ? current : requesterId;
+}
+
+/** Puts songs in the queue as far as they fit, and says whether any did. */
+export function addToQueue(
+  state: MusicPlaybackState,
+  tracks: readonly MusicTrack[],
+  who: { userId: string; displayName: string },
+  now: number,
+  playNow = false,
+): boolean {
+  const isIdle = state.status === 'stopped' || !state.currentTrack;
+  const startsPlaying = playNow || isIdle;
+  // The one that starts leaves the queue again.
+  const room = MAX_MUSIC_QUEUE - state.queue.length + (startsPlaying ? 1 : 0);
+  const added = tracks.slice(0, Math.max(0, room));
+  if (added.length === 0) return false;
+  state.queue = playNow ? [...added, ...state.queue] : [...state.queue, ...added];
+  if (startsPlaying) {
+    state.currentTrack = state.queue.shift() ?? null;
+    state.status = 'playing';
+    state.positionSeconds = 0;
+    state.lastUpdatedTimestamp = now;
+    state.hostUserId = who.userId;
+    state.hostDisplayName = who.displayName;
+  }
+  return true;
 }
 
 /** Playback survives hibernation: the in-memory copy is lost whenever the object goes to sleep. */
