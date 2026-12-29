@@ -1,6 +1,6 @@
 [
   {
-    "version": "next",
+    "version": "0.1.90",
     "notes": [
       "Mesaj silmeden önce emin misin diye soruyor.",
       "Echo artık görev çubuğunda da duruyor, tıklayınca açılıp kapanıyor. İstemezsen Ayarlar > Pencere'den kapat.",
