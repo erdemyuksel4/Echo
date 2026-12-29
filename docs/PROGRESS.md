@@ -1426,13 +1426,13 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
 
-## Sonraki sürüm (yayınlanmadı)
+## v0.1.90 (29.12.2026, yayınlandı)
 
 - [x] Mesaj silmeden önce onay sorulur (menüden ve mesajın üstündeki düğmeden).
 - [x] Görev çubuğunda göster ayarı (varsayılan açık). Düğme ayrı, hep simge durumunda boş bir pencere (`main/taskbarButton.ts`). Yalnızca oyun üstü modda; normal pencere zaten görev çubuğunda. Linux'ta denenmedi.
 - [x] Saatin yanındaki simgeye tek tıklama Echo'yu açar, açıksa kapatır (normal pencere modunda simge durumuna alır).
 - [x] Açılınca doğrudan yazma: ilk harf mesaj kutusuna gider (`services/typeToChat.ts`). 1/2/3 ve harfe atanmış kısayollar kutu boştayken eski işini yapar. Ayarlar açıkken 1/2/3 artık arkadaki görünümü değiştirmiyor.
-- [x] Konuşma süresi: başlangıcı sunucu tutar (`durable/voiceCalls.ts`), konuşma başına 2 satır yazar. Kanal 30 saniyeden kısa boş kalırsa sayaç sürer. **Yayından önce sunucu deploy edilmeli**, eski sunucuda sayaç görünmez.
+- [x] Konuşma süresi: başlangıcı sunucu tutar (`durable/voiceCalls.ts`), konuşma başına 2 satır yazar. Kanal 30 saniyeden kısa boş kalırsa sayaç sürer. Sunucu v0.1.90 ile deploy edildi.
 - [ ] Şeffaf modda kısayolla açarken parlama (patron bildirdi, açma tuşu `Ctrl+"`). Küçük bir deneme penceresinde eski widget görüntüsünün büyüyen pencereye gerildiği görüldü (8 açılışta 3), bu yüzden widget artık pencere büyümeden önce siliniyor. Asıl uygulamada ise parlama ne eski ne yeni sürümde ölçülebildi (41 ve 30 açılış), yani neden kanıtlanmadı. Klavyeyi pencere büyümeden önce almak denendi ve mesajları geç çizdiği için bırakıldı.
 - [ ] Ertelendi: YouTube girişinin varsayılan tarayıcıda açılması. YouTube hesabı bağlama işiyle birlikte yapılacak, notlar `docs/plans/faz-hesap-baglama.md` içinde.
 - **Nasıl denendi:** iki istemciyle `messages`, `quotes`, `roles`, `window`, `closing`. Görev çubuğu düğmesi gerçek Windows'ta ayrı bir deneme programıyla ölçüldü.
