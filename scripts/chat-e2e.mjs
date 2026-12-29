@@ -2371,6 +2371,11 @@ const scenarios = {
     await b.click('Bağlantıyı Kes');
     await sleep(1500);
     check('stream: nothing goes on after B has left', (await b.eval(live)) === 0);
+    const live2 = `[...document.querySelectorAll('button')].find((x) => x.textContent === 'CANLI')`;
+    await b.until(`!!${live2}`, 'live sign');
+    check('stream: B sees that A streams, but cannot open it', await b.eval(`${live2}.disabled`));
+    const inviting = `[...document.querySelectorAll('button')].some((x) => x.textContent.trim() === 'İzle')`;
+    check('stream: nor from the view of the channel', !(await b.eval(inviting)));
   },
   // Encrypted messages: keys reach everybody, and the server never sees what was written.
   async encrypted(a, b) {

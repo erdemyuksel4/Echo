@@ -3,6 +3,7 @@ import type { ScreenShareState, ScreenQualityPreset } from '@echo/shared';
 import { screenShareTransport, WatchCancelled } from '../services/screenShare/transport';
 import { wsService } from '../services/websocket';
 import { showToast } from './useMenuStore';
+import { useVoiceStore } from './useVoiceStore';
 
 export interface ViewingShareState {
   userId: string;
@@ -147,6 +148,10 @@ export const useScreenShareStore = create<ScreenShareStoreState>((set, get) => (
   },
 
   watchStream: async (targetUserId, displayName, channelId) => {
+    if (useVoiceStore.getState().currentChannelId !== channelId) {
+      showToast('Yayını izlemek için önce ses kanalına katıl.');
+      return;
+    }
     const previous = get().viewingShare;
     if (previous && previous.userId !== targetUserId) {
       screenShareTransport.stopWatching(previous.userId);

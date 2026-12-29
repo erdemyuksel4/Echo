@@ -2356,7 +2356,10 @@ export class GroupDO extends DurableObject<Env> {
     if (!parse.success) return;
 
     const { channelId, targetUserId, signal } = parse.data;
-    // Everybody in the group may watch, but one of the two must really be sharing.
+    // Only people in the voice channel may watch, and one of the two must really be sharing.
+    if (!this.isInVoice(session.userId, channelId) || !this.isInVoice(targetUserId, channelId)) {
+      return;
+    }
     if (!this.isSharing(session.userId, channelId) && !this.isSharing(targetUserId, channelId)) {
       return;
     }

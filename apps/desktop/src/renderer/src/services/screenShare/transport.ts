@@ -8,6 +8,7 @@ export interface ScreenShareTransport {
   stopSharing(): Promise<void>;
   watchStream(targetUserId: string, channelId: string): Promise<MediaStream>;
   stopWatching(targetUserId: string): void;
+  dropViewer(userId: string): void;
   handleSignal(fromUserId: string, channelId: string, signal: unknown): Promise<void>;
   getActiveViewerCount(): number;
   /** Called when a stream that was playing has been lost for good. */
@@ -90,6 +91,12 @@ export class MeshScreenShareTransport implements ScreenShareTransport {
       }
       this.localStream = null;
     }
+  }
+
+  /** Whoever leaves the voice channel does not go on watching. */
+  dropViewer(userId: string): void {
+    this.viewerPcs.get(userId)?.close();
+    this.viewerPcs.delete(userId);
   }
 
   getActiveViewerCount(): number {

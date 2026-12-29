@@ -214,7 +214,7 @@ describe.runIf(isServerUp)('a running server', () => {
     await wait(300);
   });
 
-  it('lets the group watch a screen, but only one that is shared', async () => {
+  it('lets only people in the voice channel watch a screen, and only a shared one', async () => {
     const [a, b] = [await owner.openGroup(groupId), await member.openGroup(groupId)];
     const channelId = a.channel('voice');
     const watch = { channelId, targetUserId: owner.userId, signal: { type: 'watch-request' } };
@@ -225,6 +225,16 @@ describe.runIf(isServerUp)('a running server', () => {
 
     a.send('share.start', { channelId });
     await wait(300);
+    b.send('share.signal', watch);
+    await wait(300);
+    expect(a.of('share.signal')).toHaveLength(0);
+
+    b.send('voice.join', { channelId });
+    b.send('share.signal', watch);
+    await wait(300);
+    expect(a.of('share.signal')).toHaveLength(1);
+
+    b.send('voice.leave', { channelId });
     b.send('share.signal', watch);
     await wait(300);
     expect(a.of('share.signal')).toHaveLength(1);

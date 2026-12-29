@@ -778,6 +778,9 @@ class EchoWebSocketService {
         }
         voiceStore.removeChannelParticipant(data.channelId, data.userId);
         webrtcService.handleUserLeft(data.channelId, data.userId);
+        if (data.channelId === voiceStore.currentChannelId) {
+          screenShareTransport.dropViewer(data.userId);
+        }
         botManager.handleUserLeft(data.userId);
         break;
       }

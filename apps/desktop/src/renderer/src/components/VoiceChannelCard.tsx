@@ -107,6 +107,7 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
 
                 {activeShares.some((s) => s.channelId === channel.id && s.userId === p.userId) && (
                   <button
+                    disabled={!isJoined}
                     onClick={(e) => {
                       e.stopPropagation();
                       openVoiceChannel(channel.id);
@@ -115,11 +116,17 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
                       }
                     }}
                     className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold transition shadow-sm ${
-                      isLocal
+                      isLocal || !isJoined
                         ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30 cursor-default'
                         : 'bg-rose-600 text-white hover:bg-rose-500 animate-pulse cursor-pointer'
                     }`}
-                    title={isLocal ? 'Ekranını paylaşıyorsun' : 'Yayını İzle'}
+                    title={
+                      isLocal
+                        ? 'Ekranını paylaşıyorsun'
+                        : isJoined
+                          ? 'Yayını İzle'
+                          : 'İzlemek için kanala katıl'
+                    }
                   >
                     <Radio className="h-2.5 w-2.5" />
                     <span>CANLI</span>

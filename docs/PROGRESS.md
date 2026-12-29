@@ -1430,6 +1430,7 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 
 - [x] Sohbetteki Dosyalar düğmesi ve listesi açık olan grubun dosyalarını gösterir, tümü Ayarlar > Dosyalar'da grup adıyla durur. Başka gruptan gelen indirme isteği yine her yerde görünür, çünkü karşıdaki cevap bekler.
 - [x] Üzerine gelinen mesaj renk değiştirir (kanal, alt başlık ve özel mesaj).
+- [x] Yayını yalnızca aynı ses kanalında olan izler; kanaldan çıkanın bağlantısını yayıncı da kapatır. **Sunucu değişti, deploy edilmedi.** "CANLI" işareti dışarıdan görünür.
 - [ ] "İlk mesaja geri dön" isteğinin ne olduğu soruldu.
 - **Nasıl denendi:** birim testleri, iki istemciyle `filelist`, `hover`, `dmunread`.
 

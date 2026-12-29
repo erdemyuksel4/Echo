@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { ScreenShareState } from '@echo/shared';
 import { useScreenShareStore } from '../../stores/useScreenShareStore';
+import { useVoiceStore } from '../../stores/useVoiceStore';
 import { formatRecordingDuration, useRecordingStore } from '../../stores/useRecordingStore';
 import { screenRecorderService } from '../../services/screenRecorder';
 import { showsWholeScreen } from '../../services/screenShare/screenCaptureService';
@@ -53,6 +54,7 @@ export const StreamTile: React.FC<Props> = ({ share, isLocal, channelId }) => {
 
 const StreamInvitation: React.FC<Omit<Props, 'isLocal'>> = ({ share, channelId }) => {
   const watchStream = useScreenShareStore((s) => s.watchStream);
+  const isInChannel = useVoiceStore((s) => s.currentChannelId === channelId);
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-2xl bg-ink p-3 text-center">
       <div className={`${LIVE_BADGE} absolute left-3 top-3`}>
@@ -62,14 +64,18 @@ const StreamInvitation: React.FC<Omit<Props, 'isLocal'>> = ({ share, channelId }
       <Avatar id={share.userId} name={share.displayName} size={64} className="mb-3" />
       <h3 className="text-sm font-semibold text-white">{share.displayName}</h3>
       <p className="mt-0.5 text-xs text-fg-mute">ekranını paylaşıyor</p>
-      <button
-        type="button"
-        onClick={() => void watchStream(share.userId, share.displayName, channelId)}
-        className="pill-primary mt-4"
-      >
-        <Eye className="h-4 w-4" />
-        <span>İzle</span>
-      </button>
+      {isInChannel ? (
+        <button
+          type="button"
+          onClick={() => void watchStream(share.userId, share.displayName, channelId)}
+          className="pill-primary mt-4"
+        >
+          <Eye className="h-4 w-4" />
+          <span>İzle</span>
+        </button>
+      ) : (
+        <p className="mt-4 text-xs text-fg-soft">İzlemek için bu ses kanalına katıl</p>
+      )}
     </div>
   );
 };
