@@ -755,6 +755,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
             <div className="flex-1 relative">
               <input
                 ref={inputRef}
+                data-message-box
                 type="text"
                 value={inputContent}
                 onChange={handleInputChange}

@@ -1627,6 +1627,52 @@ const scenarios = {
     );
   },
 
+  // Echo opens and the first letter already lands in the message box.
+  async firstletter(a, b) {
+    await inOneGroup(a, b);
+    const press = async (key, code, modifiers = 0) => {
+      const text = modifiers ? {} : { text: key };
+      await a.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key, code, modifiers, ...text });
+      await a.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key, code, modifiers });
+      await sleep(60);
+    };
+    const box = () => a.eval('__messageBox()?.value ?? null');
+    const reopen = async () => {
+      await a.eval('window.echoApi.overlay.close()');
+      await sleep(500);
+      await a.eval('window.echoApi.overlay.open()');
+      await sleep(500);
+    };
+    await reopen();
+    await press('s', 'KeyS');
+    await press('e', 'KeyE');
+    await press('1', 'Digit1');
+    check('firstletter: writing right after opening', (await box()) === 'se1', await box());
+    await reopen();
+    await press('a', 'KeyA');
+    check('firstletter: a draft goes on at its end', (await box()) === 'se1a', await box());
+    await a.eval('__messageBox().form.requestSubmit()');
+    check('firstletter: it arrives', await sees(b, 'se1a'));
+
+    await reopen();
+    await press('c', 'KeyC', 2);
+    check(
+      'firstletter: Ctrl+C stays what it is',
+      await a.eval('document.activeElement !== __messageBox()'),
+    );
+    await press('3', 'Digit3');
+    check('firstletter: 3 still opens the inbox', (await box()) === null, String(await box()));
+    await press('1', 'Digit1');
+    await a.until('!!__messageBox()', 'chat');
+    check('firstletter: and 1 the chat', (await box()) === '');
+
+    await a.click('Ayarlar');
+    await a.until(`!!document.querySelector('[role=dialog][aria-label="Ayarlar"]')`, 'settings');
+    await press('x', 'KeyX');
+    await press('3', 'Digit3');
+    check('firstletter: nothing happens behind the settings', (await box()) === '', await box());
+  },
+
   // Many files at once: nothing piles up over the panels, and one place has them all.
   async filelist(a, b) {
     await inOneGroup(a, b);

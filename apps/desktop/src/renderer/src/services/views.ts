@@ -2,6 +2,7 @@ import { useChatStore } from '../stores/useChatStore';
 import { isPanelDetached, usePanelWindowStore } from '../stores/usePanelWindowStore';
 import { useDmStore } from '../stores/useDmStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
+import { isCovered } from './typeToChat';
 import { wsService } from './websocket';
 
 let lastGroupId: string | null = null;
@@ -85,7 +86,7 @@ export function handleViewKey(event: KeyboardEvent): boolean {
   if (!view || event.repeat || event.ctrlKey || event.metaKey || event.shiftKey) return false;
   if (!event.altKey && isTyping(event.target)) return false;
   // Dialogs cover the panels, so changing what is behind them would go unnoticed.
-  if (document.querySelector('.fixed.inset-0.z-50, [role=menu]')) return false;
+  if (isCovered()) return false;
   event.preventDefault();
   view();
   return true;

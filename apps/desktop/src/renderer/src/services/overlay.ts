@@ -10,6 +10,7 @@ import { attachPanel, openPanelMenu } from './panelWindows';
 import { trackVoiceChannel } from './lastVoiceChannel';
 import { trackNavigation } from './navigation';
 import { runOpenKey, runPushToMute, runShortcut } from './shortcuts';
+import { typeToChat } from './typeToChat';
 import { handleViewKey, trackSelection } from './views';
 
 const PAINT_TIMEOUT_MS = 80;
@@ -70,6 +71,7 @@ function handleKeyDown(event: KeyboardEvent): void {
   const { mode, isPlacingWidget } = useOverlayStore.getState();
   if (mode !== 'open') return;
   if (!isPlacingWidget && handleViewKey(event)) return;
+  if (!isPlacingWidget) typeToChat(event);
   if (event.key !== 'Escape') return;
   // Runs after every other listener, so a field that used Esc itself can prevent the close.
   setTimeout(() => {

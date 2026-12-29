@@ -7,6 +7,10 @@ function isEditable(element: Element | null): boolean {
   return !/^(range|checkbox|radio|button|color|file)$/.test((element as HTMLInputElement).type);
 }
 
+/** A field that uses letters itself. */
+export const isWritableField = (element: Element | null): boolean =>
+  isEditable(element) || element?.tagName === 'SELECT';
+
 /** True while somebody is writing in one of Echo's own windows. */
 export function isTypingInEcho(): boolean {
   const windows = [window, ...Object.values(usePanelWindowStore.getState().hosts)];

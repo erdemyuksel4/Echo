@@ -266,6 +266,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
           <MessageTools inputRef={inputRef} onChange={setContent} />
           <input
             ref={inputRef}
+            data-message-box
             type="text"
             value={content}
             onChange={(e) => {
