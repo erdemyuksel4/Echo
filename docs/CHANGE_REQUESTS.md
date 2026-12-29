@@ -23,3 +23,10 @@ Patron onaylamadan uygulanmaz.
 
 - Hazır modüllerle kod yazmadan arayüz tasarlama, belirli sınıflar için sınırlı CSS, dosyayla paylaşım. JS eklentisi yok.
 - Plan: `docs/plans/ileride/tasarim-atolyesi.md`. Patron yeniden açmadan başlanmaz.
+
+---
+
+## Bot ve eklenti yazma (ertelendi, kesin değil — 29.12.2026)
+
+- Kişisel eklenti, tek kişinin bilgisayarında çalışan grup botu ve kendi sunucusunda çalışan bot.
+- Plan: `docs/plans/ileride/bot-ve-eklentiler.md`. Patron yeniden açmadan başlanmaz.
