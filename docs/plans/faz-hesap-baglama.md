@@ -1,6 +1,6 @@
 # Spotify ve YouTube hesabı bağlama planı
 
-Durum: patronun kararını ve hesaplarını bekliyor (AGENTS.md §3: yeni hesap ve dış servis).
+Durum: **ertelendi** (patron, 29.12.2026: "ileride YouTube'u bağlayınca bu cloud işine gireriz"). Başlamak için patronun hesapları gerekiyor (AGENTS.md §3).
 
 ## Hedef
 
@@ -23,3 +23,13 @@ Bağlayınca ne olsun: (a) profilde "şu an dinliyor", (b) kendi listelerini mü
 ## Patronun yapacağı
 
 Spotify Developer ve Google Cloud'da birer uygulama açıp istemci kimliğini vermek. İstemci kimliği gizli değildir; gizli anahtar gerekiyorsa sohbete yazılmaz.
+
+## YouTube girişi hakkında notlar (29.12.2026)
+
+- İstek: "YouTube ile Giriş" Echo'nun penceresinde değil, kişinin varsayılan tarayıcısında açılsın.
+- Bugün giriş `main/musicPlayer.ts` içindeki `openGoogleLoginWindow` ile `persist:youtube` oturumunda yapılıyor. Şarkıları çalan gizli pencere ve `openPlaylist` aynı oturumu kullanıyor. Tarayıcıdaki oturum buraya geçmez, bu yüzden yalnızca bağlantıyı tarayıcıda açmak işe yaramaz.
+- Google masaüstü uygulamaları için sistem tarayıcısı, `127.0.0.1` dönüş adresi ve PKCE istiyor, gömülü pencerede OAuth'a izin vermiyor (developers.google.com/identity/protocols/oauth2/native-app).
+- Onaylanmamış uygulama 100 kişiyle sınırlı ve uyarı ekranı gösteriyor. "Testing" durumunda izin ve yenileme jetonu 7 günde düşüyor (support.google.com/cloud/answer/7454865 ve 15549945).
+- Doğrulanacak: `youtube.readonly` hassas izin sayılıyor mu (Cloud Console gösterir). Jetonun youtube.com sayfasında oturum açtığına dair bir bilgi bulunamadı, bu yüzden Premium ile reklamsız çalma büyük ihtimalle bu yolla olmaz.
+- Karar bekleyen: Premium için içerideki giriş de kalsın mı, yoksa yalnızca tarayıcıdan bağlama mı olsun.
+- İlk adım: patron Google Cloud'da proje ve "Desktop app" türünde OAuth istemcisi açar, YouTube Data API v3'ü etkinleştirir.

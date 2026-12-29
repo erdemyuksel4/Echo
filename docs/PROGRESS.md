@@ -1429,7 +1429,7 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 ## Sonraki sürüm (yayınlanmadı)
 
 - [x] Mesaj silmeden önce onay sorulur (menüden ve mesajın üstündeki düğmeden).
-- [ ] YouTube girişinin varsayılan tarayıcıda açılması istendi. Tarayıcıdaki oturum Echo'nun oynatıcısına geçemez; Google Cloud istemci kimliği ve patronun kararı gerekiyor (`docs/plans/faz-hesap-baglama.md`).
+- [ ] Ertelendi: YouTube girişinin varsayılan tarayıcıda açılması. YouTube hesabı bağlama işiyle birlikte yapılacak, notlar `docs/plans/faz-hesap-baglama.md` içinde.
 - **Nasıl denendi:** iki istemciyle `messages`, `quotes` ve yetki senaryosu.
 
 ## v0.1.89
