@@ -87,6 +87,7 @@ export interface VoiceState {
       camera?: boolean;
       playingSound?: boolean;
       playingEffect?: boolean;
+      isConnecting?: boolean;
     },
   ) => void;
 
@@ -390,6 +391,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
           deafened: state.isDeafened,
           speaking: state.isSpeaking,
           camera: state.isCameraActive,
+          isConnecting: state.connectionStatus === 'connecting',
         });
       }
 
@@ -455,6 +457,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
               camera: update.camera !== undefined ? update.camera : p.camera,
               playingSound: Boolean(update.playingSound),
               playingEffect: Boolean(update.playingEffect),
+              isConnecting: Boolean(update.isConnecting),
             };
           }),
         },

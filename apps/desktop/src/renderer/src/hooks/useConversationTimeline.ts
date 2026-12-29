@@ -7,8 +7,9 @@ import {
   type TimelineMessage,
 } from '@echo/shared';
 import { getLastSeen, markSeen } from '../services/lastSeen';
+import { markResizing } from '../services/resizing';
 import { serverNow } from '../services/serverClock';
-import { useOverlayStore } from '../stores/useOverlayStore';
+import { useArePanelsShown } from '../stores/useOverlayStore';
 import { useHostWindow } from './useHostWindow';
 
 const BOTTOM_TOLERANCE_PX = 60;
@@ -55,12 +56,13 @@ export function useConversationTimeline<T extends TimelineMessage>({
   onNotFound,
 }: Options<T>): Timeline<T> {
   const hostWindow = useHostWindow();
-  const isOverlayOpen = useOverlayStore((s) => s.mode === 'open');
-  const isOnScreen = hostWindow !== window || isOverlayOpen;
+  const arePanelsShown = useArePanelsShown();
+  const isOnScreen = hostWindow !== window || arePanelsShown;
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const isAtBottomRef = useRef(true);
+  const heightsRef = useRef('');
   const distanceFromEndRef = useRef<number | null>(null);
 
   // A visit starts when the conversation is chosen or the panels open on it
@@ -139,10 +141,16 @@ export function useConversationTimeline<T extends TimelineMessage>({
     const { ResizeObserver: HostResizeObserver } = hostWindow as Window & typeof globalThis;
     const observer = new HostResizeObserver(() => {
       if (isAtBottomRef.current) list.scrollTop = list.scrollHeight;
+      heightsRef.current = `${list.scrollHeight}/${list.clientHeight}`;
     });
     observer.observe(list);
     observer.observe(content);
-    return () => observer.disconnect();
+    const handleResize = (): void => markResizing(hostWindow);
+    hostWindow.addEventListener('resize', handleResize);
+    return () => {
+      observer.disconnect();
+      hostWindow.removeEventListener('resize', handleResize);
+    };
   }, [hostWindow, conversationId]);
 
   const lastCreatedAt = last?.createdAt;
@@ -179,6 +187,12 @@ export function useConversationTimeline<T extends TimelineMessage>({
   const handleScroll = useCallback(() => {
     const list = listRef.current;
     if (!list) return;
+    // The browser also scrolls when the text wraps anew. That is nobody leaving the end, and the
+    // observer above goes back to it.
+    const heights = `${list.scrollHeight}/${list.clientHeight}`;
+    const hasChanged = heights !== heightsRef.current;
+    heightsRef.current = heights;
+    if (hasChanged && isAtBottomRef.current) return;
     const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
     isAtBottomRef.current = fromBottom < BOTTOM_TOLERANCE_PX;
     const canScroll = list.scrollHeight > list.clientHeight;

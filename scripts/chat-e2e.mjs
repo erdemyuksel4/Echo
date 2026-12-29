@@ -11,6 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   closeSync,
   createReadStream,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -117,6 +118,13 @@ const sendRaw = (client, t, d) =>
   client.eval(
     `__sockets.filter((s) => s.url.includes('/ws/group/')).at(-1).send(${q(JSON.stringify({ v: 1, t, d }))})`,
   );
+/** Files are free for five minutes. The owner's clock goes on, but only until the next start. */
+const skipFreeMinutes = (client) =>
+  client.eval(`(() => {
+    const now = Date.now;
+    Date.now = () => now() + 6 * 60_000;
+    window.__resetClock = () => (Date.now = now);
+  })()`);
 const openMenu = (client, text) => client.eval(`__menu(${q(text)})`);
 
 async function prepare(...clients) {
@@ -234,6 +242,22 @@ function isStored(text) {
 const START = Date.now() - 60_000;
 
 const ESCAPE = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`;
+
+/** Real mouse clicks, which also reach what listens for a press beside a window. */
+function mouseOf(client) {
+  const at = async (x, y) => {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await client.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+    }
+    await sleep(250);
+  };
+  const press = async (selector) => {
+    const [x, y] = await client.eval(`(() => { const r = document.querySelector('${selector}')
+      .getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    await at(x, y);
+  };
+  return { at, press };
+}
 
 const scenarios = {
   async messages(a, b) {
@@ -1440,19 +1464,9 @@ const scenarios = {
   async closing(a, b) {
     await inOneGroup(a, b);
     await a.eval('window.echoApi.overlay.open()');
-    const at = async (x, y) => {
-      for (const type of ['mousePressed', 'mouseReleased']) {
-        await a.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
-      }
-      await sleep(250);
-    };
-    const press = async (selector) => {
-      const [x, y] = await a.eval(`(() => { const r = document.querySelector('${selector}')
-        .getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
-      await at(x, y);
-    };
+    const { at, press } = mouseOf(a);
     const settings = `!!document.querySelector('[data-backdrop]')`;
-    const files = `!!document.querySelector('aside[aria-label="Dosyalar"]')`;
+    const filesButton = `!!document.querySelector('[data-opens-files]')`;
     const through = (on) => a.eval(`window.echoApi.overlay.setClickThrough(${on})`);
     for (const isThrough of [false, true]) {
       const mode = isThrough ? 'with clicks going behind' : 'normally';
@@ -1473,13 +1487,7 @@ const scenarios = {
       check('closing: and a click elsewhere', !(await a.eval(settings)));
     }
     await through(false);
-    await press('[data-opens-files]');
-    check('closing: files open', await a.eval(files));
-    await press('[data-opens-files]');
-    check('closing: their button closes them', !(await a.eval(files)));
-    await press('[data-opens-files]');
-    await press('.chat-column');
-    check('closing: a click in the chat too', !(await a.eval(files)));
+    check('closing: no files button without files', !(await a.eval(filesButton)));
     const form = `!!document.querySelector('[placeholder="kanal-adı"]')`;
     await press('[title="Metin Kanalı Ekle"]');
     check('closing: channel form opens', await a.eval(form));
@@ -1621,11 +1629,13 @@ const scenarios = {
     await b.eval('__messageBox().form.requestSubmit()');
     const get = `[...document.querySelectorAll('[title="Dosyayı iste ve indir"]')]`;
     await a.until(`${get}.length === 6`, 'six files');
+    await skipFreeMinutes(b);
     const chatTop = `Math.round(document.querySelector('.chat-column').getBoundingClientRect().top)`;
     const top = await b.eval(chatTop);
     await a.eval(`${get}.forEach((el) => el.click())`);
     const asked = `document.querySelectorAll('[aria-label="Dosya isteği"]').length`;
     await b.until(`${asked} === 6`, 'six requests');
+    await b.eval('__resetClock()');
     check('filelist: the panels stay in place', (await b.eval(chatTop)) === top, `${top}`);
     await savePage(b);
     await choose(b, 'Hepsini kabul et');
@@ -1639,7 +1649,29 @@ const scenarios = {
     const arrived = () => readdirSync(downloads).filter((n) => n.endsWith('.bin')).length;
     for (let i = 0; i < 60 && arrived() < 6; i++) await sleep(500);
     check('filelist: all arrive', arrived() === 6, `${arrived()}`);
-    await a.click('Dosyalar');
+    await a.eval('window.echoApi.overlay.open()');
+    const { press } = mouseOf(a);
+    const isShown = `!!document.querySelector('aside[aria-label="Dosyalar"]')`;
+    await press('[data-opens-files]');
+    check('filelist: the button in the corner opens them', await a.eval(isShown));
+    const place = await a.eval(`(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const [button, list, chat] =
+        [box('[data-opens-files]'), box('aside[aria-label="Dosyalar"]'), box('.chat-column')];
+      return { below: list.top - button.bottom, right: list.right - button.right,
+        corner: chat.right - button.right };
+    })()`);
+    check(
+      'filelist: they hang from it, in the corner of the chat',
+      Math.round(place.below) === 8 && Math.abs(place.right) <= 1 && place.corner < 40,
+      JSON.stringify(place),
+    );
+    await press('[data-opens-files]');
+    check('filelist: the button closes them', !(await a.eval(isShown)));
+    await press('[data-opens-files]');
+    await press('.chat-column');
+    check('filelist: a click in the chat too', !(await a.eval(isShown)));
+    await press('[data-opens-files]');
     const rows = `[...document.querySelectorAll('[data-transfer]')].length`;
     await a.until(`${rows} === 6`, 'list');
     check('filelist: A sees them under today', await sees(a, 'Bugün'));
@@ -1652,6 +1684,177 @@ const scenarios = {
     check('filelist: off the list but still on the disk', arrived() === 6);
     await choose(a, 'Paylaştıkların');
     check('filelist: A shared none', (await a.eval(rows)) === 0);
+  },
+
+  // Right after sharing nobody has to ask.
+  async freefile(a, b) {
+    await inOneGroup(a, b);
+    const source = join(downloads, 'kaynak');
+    mkdirSync(source, { recursive: true });
+    const path = join(source, 'serbest.bin');
+    writeFileSync(path, randomBytes(12 * 1024 * 1024));
+    const { result } = await b.cdp('Runtime.evaluate', {
+      expression: `__messageBox().form.querySelector('input[type=file]')`,
+    });
+    await b.cdp('DOM.setFileInputFiles', { objectId: result.objectId, files: [path] });
+    await sees(b, 'serbest.bin');
+    await sleep(500);
+    await b.eval('__messageBox().form.requestSubmit()');
+    await a.until(`!!document.querySelector('[title="Dosyayı iste ve indir"]')`, 'file card');
+    await a.click('Dosyayı iste ve indir');
+    const copy = join(downloads, 'serbest.bin');
+    const isWhole = () => existsSync(copy) && readFileSync(copy).equals(readFileSync(path));
+    for (let i = 0; i < 60 && !isWhole(); i++) await sleep(500);
+    check('freefile: arrives without a question', isWhole());
+    const asked = `document.querySelectorAll('[aria-label="Dosya isteği"]').length`;
+    check('freefile: the owner was not asked', (await b.eval(asked)) === 0);
+  },
+
+  // Echo as an ordinary window, the edge of the settings and a widget that is switched off.
+  async window(a, b) {
+    await inOneGroup(a, b);
+    const state = (c) => c.eval('window.echoApi.overlay.getState()');
+    check('window: the overlay is the default', !(await state(a)).isAppWindow);
+    await a.eval('window.echoApi.overlay.open()');
+    await a.click('Ayarlar');
+    const dialog = `document.querySelector('[role=dialog][aria-label="Ayarlar"]')`;
+    await a.until(`!!${dialog}`, 'settings');
+    const boxes = [];
+    for (const i of [0, 1, 2, 3, 4, 5, 6]) {
+      const box = await a.eval(`(async () => {
+        const tab = ${dialog}.querySelectorAll('[role=tab]')[${i}];
+        if (!tab) return null;
+        tab.click();
+        await new Promise((r) => setTimeout(r, 150));
+        const { top, height } = ${dialog}.getBoundingClientRect();
+        return { tab: tab.textContent, top: Math.round(top), height: Math.round(height) };
+      })()`);
+      if (box) boxes.push(box);
+    }
+    check(
+      'window: the top of the settings stays in place',
+      new Set(boxes.map((x) => x.top)).size === 1 && new Set(boxes.map((x) => x.height)).size > 1,
+      JSON.stringify(boxes),
+    );
+    await choose(a, 'Pencere');
+    await sees(a, 'Pencereye geç');
+    await savePage(a, process.env.ECHO_E2E_SETTINGS);
+
+    const toggle = `[...document.querySelectorAll('label')].find((l) => l.innerText.includes("Widget'ı göster")).querySelector('input').click()`;
+    const badge = `(document.querySelector('.w-max')?.offsetHeight ?? -1)`;
+    await a.eval(toggle);
+    await a.eval('window.echoApi.overlay.close()');
+    await a.until(`${badge} >= 0`, 'passive');
+    await a.eval('__voiceButton().click()');
+    await sleep(2000);
+    check('window: a switched off widget shows nothing', (await a.eval(badge)) === 0);
+    await a.eval('window.echoApi.overlay.open()');
+    await sleep(500);
+    await a.eval(toggle);
+    await a.eval('window.echoApi.overlay.close()');
+    check(
+      'window: and is back when switched on',
+      await a.until(`${badge} > 20`, 'widget').then(
+        () => true,
+        () => false,
+      ),
+    );
+
+    // The same app started as an ordinary window.
+    const c = new Client('C', 9790);
+    const folder = join(process.env.APPDATA, `Echo_${c.profile}`);
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'overlay.json'), JSON.stringify({ isAppWindow: true }));
+    try {
+      await c.start();
+      await prepare(c);
+      await c.createGroup();
+      check('window: starts as an ordinary window', (await state(c)).isAppWindow);
+      const size = await c.eval('({ w: innerWidth, h: innerHeight, outer: outerHeight })');
+      check(
+        'window: has a frame and its own size',
+        size.w > 900 && size.outer > size.h + 20,
+        JSON.stringify(size),
+      );
+      const root = `document.querySelector('[data-empty]')`;
+      check('window: opaque', await c.eval(`${root}.className.includes('bg-ink')`));
+      await c.eval('window.echoApi.overlay.close()');
+      await sleep(500);
+      check(
+        'window: the panels stay when it loses the focus',
+        await c.eval('!!__voiceButton()?.offsetHeight'),
+      );
+      check('window: no widget', !(await c.eval(`!!document.querySelector('.w-max > *')`)));
+      await savePage(c, process.env.ECHO_E2E_PAGE);
+    } finally {
+      c.stop();
+    }
+  },
+
+  // With a long history the edge of the chat must keep up with the pointer.
+  async resizing(a, b) {
+    await inOneGroup(a, b);
+    await a.cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1920,
+      height: 1080,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await a.eval('window.echoApi.overlay.open()');
+    for (let i = 0; i < 8; i++) {
+      await say(a, `Satır ${i} ${'uzun bir mesaj ve sarılması gereken metin '.repeat(5)}`);
+      await sleep(260);
+    }
+    await a.until(`!!__row('Satır 7')`, 'messages');
+    // Copies stand in for a history that would take minutes to write.
+    await a.eval(`(() => {
+      const rows = [...document.querySelectorAll('[data-message-id]')];
+      const box = rows.at(-1).parentElement;
+      for (let i = 0; i < 40; i++) for (const row of rows) box.append(row.cloneNode(true));
+    })()`);
+    await sleep(500);
+    const result = await a.eval(`(async () => {
+      const handle = document.querySelector('[data-resize="main-width"]');
+      handle.setPointerCapture = () => {};
+      const chat = document.querySelector('[data-slot=main]');
+      const last = [...document.querySelectorAll('[data-message-id]')].at(-1);
+      const list = last.closest('.overflow-y-auto');
+      const fromEnd = () => Math.round(list.scrollHeight - list.scrollTop - list.clientHeight);
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      // A hidden window draws only a few frames a second, and the list follows with them.
+      const settle = async () => {
+        for (let i = 0; i < 30 && fromEnd() > 1; i++) await wait(100);
+      };
+      await settle();
+      const box = handle.getBoundingClientRect();
+      const y = box.y + 3;
+      let x = box.x + 3;
+      const fire = (type) => handle.dispatchEvent(new PointerEvent(type,
+        { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: y }));
+      const before = chat.offsetWidth;
+      fire('pointerdown');
+      const times = [];
+      for (let i = 0; i < 40; i++) {
+        x -= 5;
+        const start = performance.now();
+        fire('pointermove');
+        await Promise.resolve();
+        document.body.offsetHeight;
+        times.push(performance.now() - start);
+        await wait(16);
+      }
+      fire('pointerup');
+      await wait(600);
+      await settle();
+      times.sort((p, q) => p - q);
+      return { median: Math.round(times[20] * 10) / 10, before, after: chat.offsetWidth,
+        fromEnd: fromEnd(), isOver: !('resizing' in document.documentElement.dataset) };
+    })()`);
+    console.log(`      ${JSON.stringify(result)}`);
+    check('resizing: the chat follows', result.after < result.before - 100);
+    check('resizing: without lag', result.median < 18, `${result.median} ms per step`);
+    check('resizing: the last message stays in view', result.fromEnd <= 1, result.fromEnd);
+    check('resizing: everything is laid out again afterwards', result.isOver);
   },
 
   // A large file goes straight to the disk of the other side, survives every interruption, and
@@ -1691,11 +1894,13 @@ const scenarios = {
 
     const get = `document.querySelector('[title="Dosyayı iste ve indir"]')`;
     await a.until(`!!${get}`, 'file card');
+    await skipFreeMinutes(b);
     await a.eval(`(() => { const el = ${get}; for (let i = 0; i < 50; i++) el.click(); })()`);
     const status = `document.querySelector('[data-download]')?.dataset.download`;
     const percent = `Number(/%(\\d+)/.exec(document.querySelector('[data-download]')?.innerText)?.[1] ?? 0)`;
     const isAsked = `document.querySelectorAll('[aria-label="Dosya isteği"]').length`;
     await a.until(`${status} === 'pending'`, 'waiting for the owner');
+    await b.eval('__resetClock()');
     check('file: B is asked once', (await b.eval(isAsked)) === 1);
     check(
       'file: nothing arrives without consent',
@@ -1776,8 +1981,10 @@ const scenarios = {
     await sees(b, 'kaynak.bin');
     await b.eval('__messageBox().form.requestSubmit()');
     await a.until(`!!document.querySelector('[title="Dosyayı iste ve indir"]')`, 'file card');
+    await skipFreeMinutes(b);
     await a.click('Dosyayı iste ve indir');
     await b.until(`!!document.querySelector('[aria-label="Dosya isteği"]')`, 'request');
+    await b.eval('__resetClock()');
     await choose(b, 'Reddet');
     check('consent: A learns about the no', await sees(a, 'Gönderen kabul etmedi'));
     const status = `document.querySelector('[data-download]')?.dataset.download`;

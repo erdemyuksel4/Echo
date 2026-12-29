@@ -156,6 +156,26 @@ const ShortcutKeysSchema = z.object({
 });
 export const NO_SHORTCUTS: ShortcutKeys = ShortcutKeysSchema.parse({});
 
+/** Where the window was, for people who use Echo as an ordinary window. */
+export const AppWindowPlaceSchema = z.object({ bounds: RectSchema, isMaximized: z.boolean() });
+export type AppWindowPlace = z.infer<typeof AppWindowPlaceSchema>;
+
+const APP_WINDOW_SIZE = { width: 1360, height: 820 };
+
+/** The last place, moved back onto the screen if that has become smaller. */
+export function computeAppWindowBounds(saved: Rect | null, area: Rect): Rect {
+  const width = Math.min(saved?.width ?? APP_WINDOW_SIZE.width, area.width);
+  const height = Math.min(saved?.height ?? APP_WINDOW_SIZE.height, area.height);
+  const x = saved?.x ?? area.x + Math.round((area.width - width) / 2);
+  const y = saved?.y ?? area.y + Math.round((area.height - height) / 2);
+  return {
+    x: Math.min(Math.max(x, area.x), area.x + area.width - width),
+    y: Math.min(Math.max(y, area.y), area.y + area.height - height),
+    width,
+    height,
+  };
+}
+
 const PanelPlaceSchema = RectSchema.nullable().catch(null);
 const PanelPlacesSchema = z.object({
   servers: PanelPlaceSchema,
@@ -184,6 +204,9 @@ export const OverlaySettingsSchema = z.object({
   introSeen: z.boolean().catch(false),
   /** Clicks on empty places of the open overlay reach the application behind it. */
   clickThrough: z.boolean().catch(true),
+  /** An ordinary window with a taskbar button instead of panels over everything. */
+  isAppWindow: z.boolean().catch(false),
+  appWindowPlace: AppWindowPlaceSchema.nullable().catch(null),
   /** Last place of each detached panel. */
   panelWindows: PanelPlacesSchema.catch(NO_PANEL_PLACES),
 });
@@ -214,6 +237,8 @@ export interface OverlayState {
   placement: OverlayPlacement;
   introSeen: boolean;
   clickThrough: boolean;
+  /** Then the panels are always shown, and `open` means that the window has the focus. */
+  isAppWindow: boolean;
 }
 
 /** Places the widget on a screen, always fully inside it. */

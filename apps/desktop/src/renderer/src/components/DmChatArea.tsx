@@ -33,6 +33,7 @@ import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { PanelDockStrip } from './panels/PanelDockStrip';
+import { TransferButton } from './files/TransferButton';
 
 const NO_MESSAGES: DmMessage[] = [];
 
@@ -135,6 +136,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
             </div>
           </div>
         </div>
+        <TransferButton />
       </div>
       <PanelDockStrip id="chat" />
 

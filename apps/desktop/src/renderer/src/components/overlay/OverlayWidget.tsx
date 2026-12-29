@@ -1,6 +1,12 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { MessageSquare, MicOff, VolumeX } from 'lucide-react';
-import { computeAudioState, UserAudioState, type VoiceParticipant } from '@echo/shared';
+import {
+  computeAudioState,
+  shownParticipants,
+  UserAudioState,
+  type VoiceParticipant,
+} from '@echo/shared';
+import { useAlertSettingsStore } from '../../stores/useAlertSettingsStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useChatStore } from '../../stores/useChatStore';
 import { useDmStore } from '../../stores/useDmStore';
@@ -74,12 +80,15 @@ export const OverlayWidget: React.FC<{ isPreview?: boolean }> = ({ isPreview = f
   const recent = useMessagePopupStore((s) => s.popups);
   const popups = isPreview ? [] : recent;
 
-  const live = currentChannelId ? (channelParticipants[currentChannelId] ?? []) : [];
+  const isOn = useAlertSettingsStore((s) => s.widget) || isPreview;
+  const live =
+    currentChannelId && isOn ? shownParticipants(channelParticipants[currentChannelId]) : [];
   const participants = isPreview && live.length === 0 ? SAMPLE_PARTICIPANTS : live;
   const hiddenCount = Math.max(0, participants.length - MAX_VISIBLE);
-  const unread =
+  const allUnread =
     Object.values(unreadCounts).reduce((sum, count) => sum + count, 0) +
     threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
+  const unread = isOn ? allUnread : 0;
   const isEmpty = participants.length === 0 && unread === 0 && popups.length === 0;
 
   return (
@@ -144,6 +153,7 @@ export const PassiveOverlay: React.FC = () => {
       useChatStore.subscribe(update),
       useDmStore.subscribe(update),
       useMessagePopupStore.subscribe(update),
+      useAlertSettingsStore.subscribe(update),
     ];
     return () => {
       clearTimeout(timer);

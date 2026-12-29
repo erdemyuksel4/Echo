@@ -26,7 +26,7 @@ describe('message alerts', () => {
     clearMessagePopups();
     setAlertSetting('desktop', true);
     setAlertSetting('popup', true);
-    useOverlayStore.setState({ mode: 'passive' });
+    useOverlayStore.setState({ mode: 'passive', isAppWindow: false });
   });
   afterEach(() => void vi.useRealTimers());
 
@@ -70,6 +70,13 @@ describe('message alerts', () => {
     useOverlayStore.setState({ mode: 'open' });
     alertMessage('Ali', 'gel');
     expect(shown()).toEqual([]);
+  });
+
+  it('leaves an ordinary window to the notifications of Windows', () => {
+    useOverlayStore.setState({ isAppWindow: true });
+    alertMessage('Ali', 'gel');
+    expect(shown()).toEqual([]);
+    expect(showNotification).toHaveBeenCalledTimes(1);
   });
 
   it('shortens long messages and names files', () => {

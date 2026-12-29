@@ -1,13 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { markVersionSeen, notesSince, seenVersion, type ReleaseNotes } from '../services/whatsNew';
 import { useAuthStore } from '../stores/useAuthStore';
-import { useOverlayStore } from '../stores/useOverlayStore';
+import { useArePanelsShown } from '../stores/useOverlayStore';
 import { Backdrop } from './ui/Backdrop';
 
 /** Says once after an update what has changed, the next time the panels are open. */
 export const WhatsNew: React.FC = () => {
   const isLoaded = useAuthStore((s) => s.isLoaded);
-  const isOpen = useOverlayStore((s) => s.mode === 'open');
+  const isOpen = useArePanelsShown();
   const [current, setCurrent] = useState('');
   const [releases, setReleases] = useState<ReleaseNotes[]>([]);
 

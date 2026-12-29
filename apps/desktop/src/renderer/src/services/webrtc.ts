@@ -125,7 +125,8 @@ class WebRTCVoiceService {
   private joinAttempt = 0;
   /** The server has put us in the channel and told us who else is there. */
   private isJoinConfirmed = false;
-  private hasPlayedJoinSound = false;
+  /** The others can be heard, or there are none; until then nobody is shown that we joined. */
+  private hasConnected = false;
   /** Carries our own join sound while it plays, instead of the plain microphone. */
   private clip: VoiceClip | null = null;
   private isEffect = false;
@@ -246,7 +247,7 @@ class WebRTCVoiceService {
 
     const attempt = ++this.joinAttempt;
     this.isJoinConfirmed = false;
-    this.hasPlayedJoinSound = false;
+    this.hasConnected = false;
     this.currentGroupId = groupId;
     this.currentChannelId = channelId;
     voiceStore.setConnecting(groupId, groupName, channelId, channelName);
@@ -692,6 +693,10 @@ class WebRTCVoiceService {
   /** The server did not let us into the channel, for example because it is full. */
   joinRefused(): void {
     if (this.currentChannelId && !this.isJoinConfirmed) this.leave();
+  }
+
+  isStillConnecting(): boolean {
+    return this.currentChannelId !== null && !this.hasConnected;
   }
 
   isInChannel(): boolean {
@@ -1245,9 +1250,10 @@ class WebRTCVoiceService {
   }
 
   /** We hear that we joined only once the others can be heard, not when the server lets us in. */
-  private playOwnJoinSound(): void {
-    if (!this.isJoinConfirmed || this.hasPlayedJoinSound) return;
-    this.hasPlayedJoinSound = true;
+  private announceConnected(): void {
+    if (!this.isJoinConfirmed || this.hasConnected) return;
+    this.hasConnected = true;
+    this.sendOwnState();
     const ownSound = getVoiceSound('join');
     if (ownSound) soundService.playVoiceSound(ownSound);
     else soundService.play('join');
@@ -1268,7 +1274,7 @@ class WebRTCVoiceService {
     if (otherHumans.length === 0) {
       if (this.localStream) {
         voiceStore.setConnected(this.currentChannelId);
-        this.playOwnJoinSound();
+        this.announceConnected();
       }
       return;
     }
@@ -1279,7 +1285,7 @@ class WebRTCVoiceService {
       .map(([, pc]) => pc);
     if (humanPeers.some((pc) => pc.connectionState === 'connected')) {
       voiceStore.setConnected(this.currentChannelId);
-      this.playOwnJoinSound();
+      this.announceConnected();
     } else if (
       voiceStore.connectionStatus === 'connected' &&
       humanPeers.some((pc) => pc.connectionState === 'failed')

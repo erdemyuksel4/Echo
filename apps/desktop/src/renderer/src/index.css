@@ -48,6 +48,13 @@ body.panel-window {
   height: auto;
   min-height: 0;
 }
+/* Remembers the height of every message, which stands in for it while it is not laid out. */
+[data-message-id] {
+  contain-intrinsic-size: auto 60px;
+}
+:root[data-resizing] [data-message-id] {
+  content-visibility: auto;
+}
 .flyout {
   animation: flyout 120ms ease-out;
 }

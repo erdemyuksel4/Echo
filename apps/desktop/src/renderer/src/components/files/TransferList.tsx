@@ -93,8 +93,8 @@ export const TransferList: React.FC = () => {
       </div>
       {sections.length === 0 && (
         <p className="text-xs text-fg-mute">
-          Burada henüz dosya yok. Paylaştığın dosya bilgisayarında kalır, indirmek isteyen önce
-          senden izin ister.
+          Burada henüz dosya yok. Paylaştığın dosya bilgisayarında kalır. İlk 5 dakika gruptaki
+          herkes izinsiz indirebilir, sonra indirmek isteyen önce senden izin ister.
         </p>
       )}
       {sections.map(({ title, transfers }) => (

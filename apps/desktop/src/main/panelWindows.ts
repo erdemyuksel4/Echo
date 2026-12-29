@@ -127,14 +127,14 @@ export class PanelWindows {
       maximizable: false,
       fullscreenable: id === 'stream' || id === 'voice',
       skipTaskbar: true,
-      alwaysOnTop: true,
+      alwaysOnTop: !this.overlay.isAppWindow,
       title: `${APP_NAME} ${title.toLocaleLowerCase('tr')}`,
     };
   }
 
   private track(id: PanelId, window: BrowserWindow, mainWindow: BrowserWindow): void {
     this.windows.set(id, window);
-    window.setAlwaysOnTop(true, 'screen-saver');
+    if (!this.overlay.isAppWindow) window.setAlwaysOnTop(true, 'screen-saver');
     window.webContents.setWindowOpenHandler(({ url }) => this.openLink(url));
     // A file dropped beside the chat must not replace the page.
     window.webContents.on('will-navigate', (event) => event.preventDefault());

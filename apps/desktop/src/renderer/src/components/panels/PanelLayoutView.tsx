@@ -8,6 +8,7 @@ import {
   type SlotId,
   type SlotSize,
 } from '@echo/shared';
+import { markResizing } from '../../services/resizing';
 import { useLayoutStore } from '../../stores/useLayoutStore';
 
 const DROP_LINE: Record<DropSide, string> = {
@@ -37,6 +38,7 @@ const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height'; beside?: nu
     const slot = event.currentTarget.parentElement;
     const row = slot?.closest<HTMLElement>('[data-panel-row]');
     if (!isHeld.current || !slot || !row) return;
+    markResizing(window);
     const { width, height, right, bottom } = slot.getBoundingClientRect();
     // Measured against the real edge every time, so the panel stays under the pointer.
     if (isWidth) {

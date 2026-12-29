@@ -1392,7 +1392,7 @@ Bu dosya her faz ve görev sonunda güncellenir.
 
 Bilinen sınırlar: Mobil uygulama şifreli mesaj okuyamaz ve yazamaz. Eski uygulamaların özel mesaj listesinde önizleme yerine şifreli metin görünebilir. Grubu silmek ve fotoğrafını değiştirmek yalnızca kurucuya açıktır.
 
-## v0.1.86 için hazır (yayınlanmadı)
+## v0.1.86 (yayınlandı)
 
 - [x] Tepkinin üstüne gelince bırakanların adları görünür (`ReactionButton`).
 - [x] GIF profil resmi seste konuşunca oynar, susunca durur, kaldığı yerden sürer (`gifPlayer`).
@@ -1414,7 +1414,7 @@ Dosya sınırları: yalnızca grup kanallarında. 500 MB üstü yalnızca doğru
 
 Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Steam bağlama. Sohbetin küçük biçimi yok, minimalde yalnızca daralır.
 
-## Dosyalar penceresi, emoji önerisi ve kapatma düzeni (2026-12-29, yayınlanmadı)
+## Dosyalar penceresi, emoji önerisi ve kapatma düzeni (v0.1.87, yayınlandı)
 
 - [x] Resim ve GIF çerçevesi resmin boyutunda. Yanıtla düğmesi ve menüsü yazı alanını seçer.
 - [x] Alt başlık sohbetin yanına yer açar (`columnWidth` içinde `besideMain`). Ekran darsa ikisi birlikte daralır.
@@ -1425,3 +1425,17 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Çarpı yalnızca bir şeyi kaldırma, reddetme veya temizleme anlamında kaldı.
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
+
+## v0.1.88: normal pencere, widget kapatma, izinsiz ilk 5 dakika (2026-12-29)
+
+- [x] Dosyalar düğmesi sohbetin sağ üst köşesinde (`TransferButton`). Yalnızca dosya gelip giderken veya son 24 saatte bir indirme olduysa görünür.
+- [x] Echo herkeste Windows ile başlar (`main/autoStart.ts`). Her bilgisayarda bir kez açılır, kapatan kapalı kalır. Daha önce kapatmış olanlar ayırt edilemediği için onlarda da bir kez açılır. Yalnızca Windows.
+- [x] Normal pencere modu (`isAppWindow`, `main/appWindow.ts`): çerçeveli, opak, görev çubuğunda. Geçişte Echo yeniden başlar. Bu modda widget ve oyun üstü mesaj kutusu yok. Çarpı, Echo'yu saatin yanına gizler.
+- [x] Widget kapatılabilir: Ayarlar > Pencere, yerleştirme ekranı ve Echo simgesinin sağ tık menüsü.
+- [x] Paylaşılan dosya ilk 5 dakika izinsiz indirilir (`FREE_SHARE_MS`). Reddedilen kişi reddedilmiş kalır.
+- [x] Bağlanana kadar kişi odada görünmez (`isConnecting`). Eski istemcilerle eskisi gibi hemen görünür.
+- [x] GIF sınırı 5 MB: mesaj, profil resmi ve arka plan. 0.1.87 ve öncesi, eski sınırdan büyük profil resimlerini almaz. Grup fotoğrafı aynı kaldı.
+- [x] Ayarlar penceresinin üst kenarı sabit, sekmeye göre yalnızca boyu değişir.
+- [x] Boyutlandırma: 328 mesajda her adım yaklaşık 30 ms'den 10 ms'ye indi. Boyut değişirken yalnızca ekrandaki mesajlar yeniden dizilir (`services/resizing.ts`).
+- **Sunucu değişti:** `isConnecting` için yayından önce deploy gerekir. Yeni tablo yok.
+- Denendi: birim testleri, çalışan yerel sunucu testleri, `window`, `freefile`, `filelist`, `file`, `fileconsent`, `closing`, `resizing`, `netloss` ve önceki senaryolar. Pencere moduna geçişteki yeniden başlatma test profilinde denendi. Windows ile başlama kurulu uygulamada denenmedi.

@@ -12,6 +12,7 @@ import {
   VolumeX,
   type LucideIcon,
 } from 'lucide-react';
+import { shownParticipants } from '@echo/shared';
 import { soundService, type SoundName } from '../services/sound';
 import { getVoiceSound } from '../services/voiceSounds';
 import { webrtcService } from '../services/webrtc';
@@ -97,7 +98,7 @@ const LiveSounds: React.FC = () => {
   const myUserId = useAuthStore((s) => s.identity?.userId);
   const { currentChannelId, channelParticipants, peerVolumes, peerMuted } = useVoiceStore();
   const { viewingShare, viewerVolume, setViewerVolume } = useScreenShareStore();
-  const others = (channelParticipants[currentChannelId ?? ''] ?? []).filter(
+  const others = shownParticipants(channelParticipants[currentChannelId ?? '']).filter(
     (p) => p.userId !== myUserId,
   );
   if (others.length === 0 && !viewingShare) return null;

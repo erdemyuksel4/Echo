@@ -7,6 +7,7 @@ import { openMenu } from '../stores/useMenuStore';
 import { directMessageItems } from '../services/menus/conversationMenus';
 import { openDirectMessages } from '../services/menus/userMenu';
 import { PanelDockStrip } from './panels/PanelDockStrip';
+import { TransferButton } from './files/TransferButton';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
 import { dmWebSocketService } from '../services/dmWebsocket';
@@ -85,15 +86,18 @@ export const DirectMessagesView: React.FC = () => {
       <PanelDockStrip id="inbox" />
       <div className="panel-header">
         <h1 className="panel-title">Gelen kutusu</h1>
-        {unread.length > 0 && (
-          <button
-            type="button"
-            className="pill-quiet"
-            onClick={() => unread.forEach((t) => dmWebSocketService.dismissUnread(t.peerId))}
-          >
-            Tümünü temizle
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {unread.length > 0 && (
+            <button
+              type="button"
+              className="pill-quiet"
+              onClick={() => unread.forEach((t) => dmWebSocketService.dismissUnread(t.peerId))}
+            >
+              Tümünü temizle
+            </button>
+          )}
+          <TransferButton />
+        </div>
       </div>
 
       <div className="min-h-0 flex-auto overflow-y-auto bg-panel p-4">

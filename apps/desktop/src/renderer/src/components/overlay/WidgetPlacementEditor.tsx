@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { GripVertical } from 'lucide-react';
 import { computeWidgetBounds, placementFromDrop, type OverlayPlacement } from '@echo/shared';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { setAlertSetting } from '../../stores/useAlertSettingsStore';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 import { OverlayWidget } from './OverlayWidget';
 
@@ -76,9 +77,28 @@ export const WidgetPlacementEditor: React.FC = () => {
         <p className="mb-5 mt-1 text-xs text-fg-mute">
           Bıraktığında ekranın en yakın kenarına yapışır. Oyundayken tam burada durur.
         </p>
-        <button type="button" className="pill-primary" onClick={() => setPlacingWidget(false)}>
-          Bitti
-        </button>
+        <div className="flex justify-center gap-2">
+          <button
+            type="button"
+            className="pill-quiet"
+            onClick={() => {
+              setAlertSetting('widget', false);
+              setPlacingWidget(false);
+            }}
+          >
+            Widget&apos;ı kapat
+          </button>
+          <button
+            type="button"
+            className="pill-primary"
+            onClick={() => {
+              setAlertSetting('widget', true);
+              setPlacingWidget(false);
+            }}
+          >
+            Bitti
+          </button>
+        </div>
       </div>
     </div>
   );

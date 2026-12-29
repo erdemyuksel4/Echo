@@ -1,10 +1,13 @@
 import { z } from 'zod';
 import { bytesToHex, deriveUserId, sha256, verifySignature } from './crypto/identity';
 
+/** GIFs stay as they are, in profiles and in messages; other pictures are made smaller. */
+export const GIF_MAX_BYTES = 5 * 1024 * 1024;
+
 export const PROFILE_ABOUT_MAX_LENGTH = 200;
 export const PROFILE_IMAGES = {
-  avatar: { width: 256, height: 256, maxBytes: 1024 * 1024 },
-  background: { width: 600, height: 240, maxBytes: 2 * 1024 * 1024 },
+  avatar: { width: 256, height: 256, maxBytes: GIF_MAX_BYTES },
+  background: { width: 600, height: 240, maxBytes: GIF_MAX_BYTES },
 } as const;
 export type ProfileImageKind = keyof typeof PROFILE_IMAGES;
 

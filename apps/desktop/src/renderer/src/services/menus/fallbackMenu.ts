@@ -3,13 +3,20 @@ import { PANEL_WINDOWS, PanelIdSchema } from '@echo/shared';
 import { panelMenuItems } from '../../components/panels/PanelDockStrip';
 import type { MenuItems } from '../../components/ui/ContextMenu';
 import { openMenu } from '../../stores/useMenuStore';
+import { setAlertSetting, useAlertSettingsStore } from '../../stores/useAlertSettingsStore';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 import { inputMenuItems, targetMenuItems } from './editMenus';
 
 export function echoMenuItems(): MenuItems {
-  const { clickThrough, hotkey, openSettings } = useOverlayStore.getState();
+  const { clickThrough, hotkey, isAppWindow, openSettings } = useOverlayStore.getState();
+  const { widget } = useAlertSettingsStore.getState();
   return [
-    {
+    !isAppWindow && {
+      label: 'Oyundayken widget',
+      isChecked: widget,
+      onSelect: () => setAlertSetting('widget', !widget),
+    },
+    !isAppWindow && {
       label: 'Arkaya tıklama',
       isChecked: clickThrough,
       onSelect: () => void window.echoApi.overlay.setClickThrough(!clickThrough),
@@ -17,7 +24,7 @@ export function echoMenuItems(): MenuItems {
     { label: 'Ayarlar', icon: Settings, onSelect: () => openSettings() },
     { type: 'separator' },
     {
-      label: `Echo'yu gizle (${hotkey})`,
+      label: `Echo'yu ${isAppWindow ? 'küçült' : 'gizle'} (${hotkey})`,
       icon: EyeOff,
       onSelect: () => void window.echoApi.overlay.close(),
     },

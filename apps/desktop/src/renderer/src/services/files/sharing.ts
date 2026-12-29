@@ -1,4 +1,5 @@
 import {
+  isFreeToTake,
   pieceCount,
   PieceRequestSchema,
   type Attachment,
@@ -111,6 +112,13 @@ function handleAsk(groupId: string, peerId: string, id: string): void {
   const grant = share.grants[peerId];
   if (grant === 'denied') return answer(share, peerId, 'denied');
   if (grant === 'accepted') return start(share, peerId);
+  if (isFreeToTake(share, Date.now())) {
+    // Written down, so that they can go on with a large file after the five minutes.
+    const free: SharedFile = { ...share, grants: { ...share.grants, [peerId]: 'accepted' } };
+    keepShare(free);
+    void window.echoApi.files.grant(id, peerId, 'accepted');
+    return start(free, peerId);
+  }
 
   answer(share, peerId, 'pending');
   if (useFileStore.getState().requests.some(isSamePeer(request))) return;

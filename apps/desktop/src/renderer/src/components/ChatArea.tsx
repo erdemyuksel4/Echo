@@ -27,6 +27,7 @@ import { ChatMessageItem } from './ChatMessageItem';
 import { Avatar } from './ui/Avatar';
 import { PinnedPolls } from './PinnedPolls';
 import { PanelDockStrip } from './panels/PanelDockStrip';
+import { TransferButton } from './files/TransferButton';
 import {
   DayLine,
   isTooLong,
@@ -458,6 +459,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 <span className="font-semibold text-[12px] tracking-wide">Çevrimdışı</span>
               </div>
             )}
+            <TransferButton />
           </div>
         </div>
         <PanelDockStrip id="chat" />

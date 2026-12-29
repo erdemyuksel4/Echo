@@ -23,6 +23,7 @@ import {
   SHORTCUT_ACTIONS,
   ShortcutActionSchema,
   type HotkeyResult,
+  type AppWindowPlace,
   type KeyBinding,
   type OverlayMode,
   type OverlaySettings,
@@ -33,6 +34,7 @@ import {
   type ShortcutAction,
 } from '@echo/shared';
 import { appIpc } from './appIpc';
+import { trackAppWindow } from './appWindow';
 import { KeyHelper } from './keyHelper';
 
 // Above the taskbar, so the widget and panels are not covered by it.
@@ -111,6 +113,16 @@ export class OverlayController {
 
   attach(window: BrowserWindow): void {
     this.window = window;
+    if (this.isAppWindow) {
+      trackAppWindow(window, {
+        onFocusChange: (isFocused) => {
+          this.mode = isFocused ? 'open' : 'passive';
+          this.sendState();
+        },
+        save: (appWindowPlace) => this.saveQuietly({ appWindowPlace }),
+      });
+      return;
+    }
     window.setAlwaysOnTop(true, TOP_LEVEL);
     window.setOpacity(0);
     // Windows may pick the passive widget when another window closes; pass the focus on.
@@ -139,6 +151,17 @@ export class OverlayController {
     this.raiseTimers = RAISE_DELAYS_MS.map((delay) => setTimeout(() => this.raise(), delay));
   }
 
+  /** Decided when Echo starts; a change only counts after the restart. */
+  readonly isAppWindow = this.settings.isAppWindow;
+
+  get appWindowPlace(): AppWindowPlace | null {
+    return this.settings.appWindowPlace;
+  }
+
+  saveAppWindow(isOn: boolean): void {
+    this.saveQuietly({ isAppWindow: isOn });
+  }
+
   get hotkey(): string {
     return this.settings.hotkey;
   }
@@ -159,6 +182,14 @@ export class OverlayController {
   async open(): Promise<void> {
     const window = this.window;
     if (!window) return;
+    if (this.isAppWindow) {
+      // After a key from the helper, Windows only gives the keyboard to a restored window.
+      if (this.activeOpenKey && window.isVisible() && !window.isFocused()) window.minimize();
+      if (window.isMinimized()) window.restore();
+      window.show();
+      window.focus();
+      return;
+    }
     if (this.mode === 'open') {
       window.show();
       window.focus();
@@ -181,7 +212,7 @@ export class OverlayController {
 
   /** Shows the passive state without opening the panels, for a silent start. */
   showPassive(): void {
-    if (this.mode !== 'passive') return;
+    if (this.isAppWindow || this.mode !== 'passive') return;
     this.applyBounds();
     this.window?.showInactive();
     this.window?.setOpacity(1);
@@ -189,6 +220,10 @@ export class OverlayController {
 
   async close(): Promise<void> {
     const window = this.window;
+    if (this.isAppWindow) {
+      window?.minimize();
+      return;
+    }
     if (!window || this.mode === 'passive') return;
     if (!(await this.switchMode('passive', this.widgetDisplay()))) return;
     window.setIgnoreMouseEvents(true);
@@ -233,7 +268,7 @@ export class OverlayController {
 
   private applyBounds(): void {
     const window = this.window;
-    if (!window) return;
+    if (!window || this.isAppWindow) return;
     if (this.mode === 'open') {
       window.setBounds(screen.getDisplayMatching(window.getBounds()).bounds);
       return;
@@ -367,7 +402,8 @@ export class OverlayController {
       hasKeyHelper: this.keys.isAvailable,
       placement: this.settings.placement,
       introSeen: this.settings.introSeen,
-      clickThrough: this.settings.clickThrough,
+      clickThrough: this.settings.clickThrough && !this.isAppWindow,
+      isAppWindow: this.isAppWindow,
     };
   }
 
@@ -383,6 +419,7 @@ export class OverlayController {
    */
   private setLetsClicksThrough(isOn: boolean): void {
     clearInterval(this.pointerTimer);
+    if (this.isAppWindow) return;
     const lets = isOn && this.settings.clickThrough;
     this.window?.setIgnoreMouseEvents(lets);
     if (!lets) return;
@@ -471,13 +508,18 @@ export class OverlayController {
   }
 
   private updateSettings(patch: Partial<OverlaySettings>): void {
+    this.saveQuietly(patch);
+    this.sendState();
+  }
+
+  /** For what the page does not show. */
+  private saveQuietly(patch: Partial<OverlaySettings>): void {
     this.settings = { ...this.settings, ...patch };
     try {
       writeFileSync(this.settingsPath, JSON.stringify(this.settings, null, 2));
     } catch (error) {
       console.error('[Echo Overlay] Settings could not be saved:', error);
     }
-    this.sendState();
   }
 
   private loadSettings(): OverlaySettings {

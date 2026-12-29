@@ -37,7 +37,7 @@ const FullSidebar: React.FC = () => {
   const isDetached = hostWindow !== window;
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const isWide = useElementWidth(panel) >= GRID_WIDTH;
-  const hotkey = useOverlayStore((s) => s.hotkey);
+  const { hotkey, isAppWindow } = useOverlayStore();
   const { groups, activeGroupId, groupSnapshots, unreadCounts } = useChatStore();
   const hasUnread = (groupId: string): boolean =>
     (groupSnapshots[groupId]?.channels ?? []).some((c) => unreadCounts[c.id]);
@@ -125,8 +125,8 @@ const FullSidebar: React.FC = () => {
     <button
       type="button"
       className={`${SQUARE} bg-card hover:bg-raised`}
-      aria-label="Echo'yu kapat"
-      title={`Kapat (${hotkey})`}
+      aria-label={isAppWindow ? "Echo'yu küçült" : "Echo'yu kapat"}
+      title={`${isAppWindow ? 'Küçült' : 'Kapat'} (${hotkey})`}
       onClick={() => void window.echoApi.overlay.close()}
       onContextMenu={(e) => openMenu(e, 'Echo', echoMenuItems())}
     >

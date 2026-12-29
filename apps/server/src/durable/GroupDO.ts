@@ -1931,7 +1931,7 @@ export class GroupDO extends DurableObject<Env> {
       return;
     }
 
-    const { channelId, customSound } = parse.data;
+    const { channelId, customSound, isConnecting } = parse.data;
     const chanRows = [
       ...this.sql.exec(`SELECT id, type FROM channels WHERE id = ?`, channelId),
     ] as { id: string; type: string }[];
@@ -1967,6 +1967,7 @@ export class GroupDO extends DurableObject<Env> {
       speaking: false,
       camera: false,
       isBot,
+      isConnecting,
     };
 
     // Get list of existing participants BEFORE adding this new one (for mesh offer initiation)
@@ -1996,6 +1997,7 @@ export class GroupDO extends DurableObject<Env> {
         displayName: session.displayName,
         currentParticipants: existingParticipants,
         customSound,
+        isConnecting,
       },
       envelope.id,
     );
@@ -2135,7 +2137,8 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientVoiceStatePayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { channelId, muted, deafened, speaking, playingSound, playingEffect } = parse.data;
+    const { channelId, muted, deafened, speaking, playingSound, playingEffect, isConnecting } =
+      parse.data;
     const camera = parse.data.camera && this.roles.can(session.userId, 'useCamera');
     const room = this.voiceRooms.get(channelId);
     const participant = room?.get(session.userId);
@@ -2150,6 +2153,7 @@ export class GroupDO extends DurableObject<Env> {
     participant.speaking = speaking;
     participant.playingSound = playingSound;
     participant.playingEffect = playingEffect;
+    participant.isConnecting = isConnecting;
     if (camera !== undefined) participant.camera = camera;
 
     // Speaking changes all the time and means nothing after a restart, so it is not written.
@@ -2173,6 +2177,7 @@ export class GroupDO extends DurableObject<Env> {
       camera: participant.camera,
       playingSound,
       playingEffect,
+      isConnecting,
     });
   }
 

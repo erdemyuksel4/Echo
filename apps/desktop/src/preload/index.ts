@@ -112,6 +112,8 @@ export interface EchoApi {
     open: () => Promise<void>;
     close: () => Promise<void>;
     setClickThrough: (isOn: boolean) => Promise<void>;
+    /** Starts Echo again as an ordinary window, or as an overlay. */
+    setAppWindow: (isOn: boolean) => Promise<void>;
     setPointerOverEmpty: (isEmpty: boolean) => void;
     /** Where the pointer is while the window lets clicks through. */
     onPointer: (callback: (point: { x: number; y: number }) => void) => () => void;
@@ -336,6 +338,7 @@ const echoApi: EchoApi = {
     notifyRendered: () => ipcRenderer.invoke('overlay:rendered'),
     open: () => ipcRenderer.invoke('overlay:open'),
     close: () => ipcRenderer.invoke('overlay:close'),
+    setAppWindow: (isOn) => ipcRenderer.invoke('overlay:setAppWindow', isOn),
     setClickThrough: (isOn) => ipcRenderer.invoke('overlay:setClickThrough', isOn),
     onPointer: (callback) => {
       const listener = (_: Electron.IpcRendererEvent, point: { x: number; y: number }): void =>

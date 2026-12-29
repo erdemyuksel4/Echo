@@ -1,7 +1,7 @@
 import { useAlertSettingsStore } from '../stores/useAlertSettingsStore';
 import { showMessagePopup } from '../stores/useMessagePopupStore';
 import { usePresenceStore } from '../stores/usePresenceStore';
-import { isOverlayOpen } from '../stores/useOverlayStore';
+import { isOverlayOpen, useOverlayStore } from '../stores/useOverlayStore';
 import { soundService } from './sound';
 
 const PREVIEW_LENGTH = 120;
@@ -14,7 +14,9 @@ export function alertMessage(title: string, text: string): void {
   const { desktop, popup } = useAlertSettingsStore.getState();
   soundService.play('alert');
   // Windows may hold its notifications back during games, so Echo also shows the message itself.
-  if (popup && !isOverlayOpen()) showMessagePopup(title, body);
+  // An ordinary window has no place on the screen for that.
+  if (popup && !isOverlayOpen() && !useOverlayStore.getState().isAppWindow)
+    showMessagePopup(title, body);
   // Silent, because Echo has just played its own sound.
   if (desktop) void window.echoApi?.showNotification({ title, body, silent: true });
 }

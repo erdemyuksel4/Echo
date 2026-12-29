@@ -40,14 +40,15 @@ function notifyWhenPainted(): void {
 function applyState(state: OverlayState): void {
   const wasOpen = useOverlayStore.getState().mode === 'open';
   const isOpen = state.mode === 'open';
-  if (wasOpen && !isOpen && document.fullscreenElement) void document.exitFullscreen();
+  const isHidden = wasOpen && !isOpen && !state.isAppWindow;
+  if (isHidden && document.fullscreenElement) void document.exitFullscreen();
   // The next opening starts with no field focused, so 1, 2 and 3 switch views right away.
-  if (wasOpen && !isOpen && document.activeElement instanceof HTMLElement) {
+  if (isHidden && document.activeElement instanceof HTMLElement) {
     document.activeElement.blur();
   }
 
   flushSync(() => {
-    useOverlayStore.setState(isOpen ? state : { ...state, isPlacingWidget: false });
+    useOverlayStore.setState(isHidden ? { ...state, isPlacingWidget: false } : state);
     if (isOpen && !wasOpen) {
       clearMessagePopups();
       markVisibleConversationRead();
@@ -63,7 +64,9 @@ function handleKeyDown(event: KeyboardEvent): void {
   if (event.key !== 'Escape') return;
   // Runs after every other listener, so a field that used Esc itself can prevent the close.
   setTimeout(() => {
-    if (!event.defaultPrevented && !closeTopLayer()) void window.echoApi.overlay.close();
+    if (event.defaultPrevented || closeTopLayer()) return;
+    // An ordinary window is closed by its own button.
+    if (!useOverlayStore.getState().isAppWindow) void window.echoApi.overlay.close();
   }, 0);
 }
 

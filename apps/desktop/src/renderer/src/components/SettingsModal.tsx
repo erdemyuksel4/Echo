@@ -66,7 +66,7 @@ const SETTINGS_TABS: SettingsTabItem<SettingsTab>[] = [
   { id: 'voice', label: 'Ses', icon: Mic },
   { id: 'profile', label: 'Profil', icon: CircleUser },
   { id: 'shortcuts', label: 'Kısayollar', icon: Keyboard },
-  { id: 'overlay', label: 'Widget', icon: PictureInPicture2 },
+  { id: 'overlay', label: 'Pencere', icon: PictureInPicture2 },
   { id: 'appearance', label: 'Görünüm', icon: Palette },
   { id: 'notifications', label: 'Bildirimler', icon: Bell },
   { id: 'files', label: 'Dosyalar', icon: Files },

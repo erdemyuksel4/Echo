@@ -110,6 +110,8 @@ export interface EchoApi {
     open: () => Promise<void>;
     close: () => Promise<void>;
     setClickThrough: (isOn: boolean) => Promise<void>;
+    /** Starts Echo again as an ordinary window, or as an overlay. */
+    setAppWindow: (isOn: boolean) => Promise<void>;
     setPointerOverEmpty: (isEmpty: boolean) => void;
     /** Where the pointer is while the window lets clicks through. */
     onPointer: (callback: (point: { x: number; y: number }) => void) => () => void;

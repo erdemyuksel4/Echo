@@ -136,8 +136,18 @@ const scenarios = {
     await Promise.all([a, b].map((c) => c.until(failed, 'connection failure', 45_000)));
     const status = await b.eval(`document.body.innerText.includes('Ses Bağlandı')`);
     check('blocked network: not shown as connected', !status);
+    const people = (c) => c.eval('__voiceButton().textContent');
+    const [seenByA, seenByB] = await Promise.all([a, b].map(people));
+    check('blocked network: A does not see B yet', seenByA.includes('1/10'), seenByA);
+    check('blocked network: B is not shown to themself', seenByB.includes('1/10'), seenByB);
     await Promise.all([a, b].map((c) => c.eval('window.__blockIce = false')));
     await checkBothHear(a, b, 'after network returns', 40_000);
+    const both = await Promise.all([a, b].map(people));
+    check(
+      'blocked network: both are shown now',
+      both.every((text) => text.includes('2/10')),
+      both.join(' | '),
+    );
   },
 
   // The per-user volume slider must make a clear difference, also above 100%.

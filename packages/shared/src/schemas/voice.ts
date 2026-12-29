@@ -18,6 +18,8 @@ export type VoiceSignalData = z.infer<typeof VoiceSignalDataSchema>;
 // Client -> Server Payloads
 export const ClientVoiceJoinPayloadSchema = z.object({
   channelId: z.string(),
+  /** Nobody can be heard yet; a voice state without this follows as soon as that works. */
+  isConnecting: z.boolean().optional(),
   /** The person's own sound is heard through their microphone, so no other one is played. */
   customSound: z.boolean().optional(),
 });
@@ -51,6 +53,7 @@ export const ClientVoiceStatePayloadSchema = z.object({
   playingSound: z.boolean().optional(),
   /** The sound is an effect and not a join or leave sound. */
   playingEffect: z.boolean().optional(),
+  isConnecting: z.boolean().optional(),
 });
 
 export type ClientVoiceStatePayload = z.infer<typeof ClientVoiceStatePayloadSchema>;
@@ -92,12 +95,18 @@ export const VoiceParticipantSchema = z.object({
   playingSound: z.boolean().optional(),
   /** The sound is an effect and not a join or leave sound. */
   playingEffect: z.boolean().optional(),
+  /** Has joined, but cannot be heard yet. The others need to know to connect; people do not. */
+  isConnecting: z.boolean().optional(),
   isBot: z.boolean().optional(),
   botId: z.string().optional(),
   botType: z.string().optional(),
 });
 
 export type VoiceParticipant = z.infer<typeof VoiceParticipantSchema>;
+
+/** Who is shown in a channel: only people who are really connected. */
+export const shownParticipants = (participants: VoiceParticipant[] = []): VoiceParticipant[] =>
+  participants.filter((p) => !p.isConnecting);
 
 export const ServerVoiceUserJoinedPayloadSchema = z.object({
   channelId: z.string(),

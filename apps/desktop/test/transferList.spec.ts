@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Download, SharedFile } from '@echo/shared';
-import { groupTransfers } from '../src/renderer/src/services/files/transferList';
+import { groupTransfers, hasRecentDownload } from '../src/renderer/src/services/files/transferList';
 
 const DAY = 24 * 60 * 60_000;
 const NOW = new Date(2026, 11, 29, 15).getTime();
@@ -41,4 +41,10 @@ it('puts running files first and the rest by day, newest on top', () => {
     s.transfers.map((t) => (t.kind === 'share' ? t.share.name : t.download.name)),
   );
   expect(names).toEqual([['sending', 'half'], ['mine', 'new'], ['old']]);
+});
+
+it('counts a download as recent for one day', () => {
+  expect(hasRecentDownload([], NOW)).toBe(false);
+  expect(hasRecentDownload([download('old', NOW - DAY)], NOW)).toBe(false);
+  expect(hasRecentDownload([download('old', NOW - DAY), download('new', NOW - 1)], NOW)).toBe(true);
 });

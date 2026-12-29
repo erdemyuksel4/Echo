@@ -38,6 +38,7 @@ export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   placement: DEFAULT_OVERLAY_PLACEMENT,
   introSeen: true,
   clickThrough: true,
+  isAppWindow: false,
 
   settingsTab: null,
   isPlacingWidget: false,
@@ -54,7 +55,11 @@ export const useOverlayStore = create<OverlayUiState>((set, get) => ({
   toggleMemberList: () => set((state) => ({ isMemberListOpen: !state.isMemberListOpen })),
 }));
 
-/** Messages only count as read while the panels are on screen. */
+/** Whether the panels are drawn. An ordinary window keeps them while another one has the focus. */
+export const useArePanelsShown = (): boolean =>
+  useOverlayStore((s) => s.mode === 'open' || s.isAppWindow);
+
+/** Messages only count as read while the panels are on screen, or their window has the focus. */
 export function isOverlayOpen(): boolean {
   return useOverlayStore.getState().mode === 'open';
 }

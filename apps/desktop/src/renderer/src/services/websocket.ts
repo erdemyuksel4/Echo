@@ -121,6 +121,8 @@ const toChannelName = (name: string): string => name.trim().toLowerCase().replac
 class EchoWebSocketService {
   private activeGroupId: string | null = null;
   private sockets: Map<string, ManagedSocket> = new Map();
+  /** People who joined our channel but cannot be heard yet; their sound follows then. */
+  private readonly unheardJoins = new Set<string>();
   private lastTypingSentTime = 0;
 
   readonly outbox = new Outbox(
@@ -700,6 +702,7 @@ class EchoWebSocketService {
           displayName: string;
           currentParticipants: VoiceParticipant[];
           customSound?: boolean;
+          isConnecting?: boolean;
         };
         const myUserId = useAuthStore.getState().identity?.userId;
         const voiceStore = useVoiceStore.getState();
@@ -709,11 +712,8 @@ class EchoWebSocketService {
         const isNewHere = !wasPresent && data.channelId === voiceStore.currentChannelId;
         // Our own sound follows when we are connected; see webrtcService.
         if (isNewHere && data.userId !== myUserId && !data.customSound) {
-          soundService.play(
-            data.userId.startsWith('bot-') ? 'botJoin' : 'join',
-            undefined,
-            getPeerSoundLevel(data.userId, 'personal'),
-          );
+          if (data.isConnecting) this.unheardJoins.add(data.userId);
+          else this.playJoinSound(data.userId);
         }
 
         if (data.userId === myUserId) {
@@ -727,6 +727,7 @@ class EchoWebSocketService {
               deafened: voiceStore.isDeafened,
               speaking: false,
               camera: false,
+              isConnecting: data.isConnecting,
             },
           ];
           voiceStore.setChannelParticipants(data.channelId, allParticipants);
@@ -739,6 +740,7 @@ class EchoWebSocketService {
             deafened: false,
             speaking: false,
             camera: false,
+            isConnecting: data.isConnecting,
           });
         }
 
@@ -757,8 +759,9 @@ class EchoWebSocketService {
         const data = envelope.d as { channelId: string; userId: string; customSound?: boolean };
         const voiceStore = useVoiceStore.getState();
         const wasPresent = voiceStore.channelParticipants[data.channelId]?.some(
-          (p) => p.userId === data.userId,
+          (p) => p.userId === data.userId && !p.isConnecting,
         );
+        this.unheardJoins.delete(data.userId);
         // A late message about our own earlier connection is no news to us.
         const isOwn = data.userId === useAuthStore.getState().identity?.userId;
         if (
@@ -807,6 +810,7 @@ class EchoWebSocketService {
           camera?: boolean;
           playingSound?: boolean;
           playingEffect?: boolean;
+          isConnecting?: boolean;
         };
         const voiceStore = useVoiceStore.getState();
         const before = voiceStore.channelParticipants[data.channelId]?.find(
@@ -822,7 +826,11 @@ class EchoWebSocketService {
           camera: data.camera,
           playingSound: data.playingSound,
           playingEffect: data.playingEffect,
+          isConnecting: data.isConnecting,
         });
+        if (!data.isConnecting && this.unheardJoins.delete(data.userId)) {
+          if (data.channelId === voiceStore.currentChannelId) this.playJoinSound(data.userId);
+        }
         if (
           Boolean(before?.playingSound) !== Boolean(data.playingSound) ||
           Boolean(before?.playingEffect) !== Boolean(data.playingEffect)
@@ -1091,12 +1099,24 @@ class EchoWebSocketService {
     });
   }
 
+  private playJoinSound(userId: string): void {
+    soundService.play(
+      userId.startsWith('bot-') ? 'botJoin' : 'join',
+      undefined,
+      getPeerSoundLevel(userId, 'personal'),
+    );
+  }
+
   joinVoice(groupId: string, channelId: string, customSound = false): void {
     let managed = this.sockets.get(groupId);
     if (!managed || managed.ws.readyState !== WebSocket.OPEN) {
       managed = this.initSocket(groupId);
     }
-    this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, { channelId, customSound });
+    this.sendToGroup(groupId, WsClientEvents.VOICE_JOIN, {
+      channelId,
+      customSound,
+      isConnecting: true,
+    });
   }
 
   leaveVoice(channelId: string, targetGroupId?: string, customSound = false): void {
@@ -1136,6 +1156,7 @@ class EchoWebSocketService {
     this.sendToGroup(gId, WsClientEvents.VOICE_STATE, {
       channelId,
       ...state,
+      isConnecting: webrtcService.isStillConnecting() || undefined,
     });
   }
 

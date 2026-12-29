@@ -82,6 +82,11 @@ export const SharedFileSchema = z.object({
 });
 export type SharedFile = z.infer<typeof SharedFileSchema>;
 
+/** Right after sharing, everybody in the group may take a file without asking. */
+export const FREE_SHARE_MS = 5 * 60_000;
+export const isFreeToTake = ({ sharedAt }: Pick<SharedFile, 'sharedAt'>, now: number): boolean =>
+  now - sharedAt < FREE_SHARE_MS;
+
 export const FileRequestSchema = z.object({
   id: FileIdSchema,
   peerId: z.string().regex(/^[a-z0-9]{1,64}$/i),

@@ -1,6 +1,12 @@
 import React from 'react';
 import { MicOff, Radio, Video, Volume2, VolumeX } from 'lucide-react';
-import { computeAudioState, UserAudioState, type Channel, type GroupMeta } from '@echo/shared';
+import {
+  computeAudioState,
+  shownParticipants,
+  UserAudioState,
+  type Channel,
+  type GroupMeta,
+} from '@echo/shared';
 import { webrtcService } from '../services/webrtc';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
@@ -31,7 +37,7 @@ export const VoiceChannelCard: React.FC<VoiceChannelCardProps> = ({
   const { activeShares, watchStream } = useScreenShareStore();
 
   const isJoined = currentChannelId === channel.id;
-  const participants = channelParticipants[channel.id] ?? [];
+  const participants = shownParticipants(channelParticipants[channel.id]);
 
   const handleOpen = (): void => {
     if (!isJoined) void webrtcService.join(group.id, group.name, channel.id, channel.name);

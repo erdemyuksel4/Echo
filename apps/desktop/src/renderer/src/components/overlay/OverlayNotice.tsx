@@ -4,8 +4,8 @@ import { useOverlayStore } from '../../stores/useOverlayStore';
 
 /** Explains the hotkey once, and warns whenever it could not be registered. */
 export const OverlayNotice: React.FC = () => {
-  const { hotkey, hotkeyRegistered, introSeen, openSettings } = useOverlayStore();
-  if (hotkeyRegistered && introSeen) return null;
+  const { hotkey, hotkeyRegistered, introSeen, isAppWindow, openSettings } = useOverlayStore();
+  if (hotkeyRegistered && (introSeen || isAppWindow)) return null;
 
   const Icon = hotkeyRegistered ? Keyboard : TriangleAlert;
   return (

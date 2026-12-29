@@ -1,4 +1,4 @@
-import type { Attachment } from '@echo/shared';
+import { GIF_MAX_BYTES, type Attachment } from '@echo/shared';
 
 const MAX_IMAGE_DIMENSION = 1920;
 const CHUNK_SIZE_BYTES = 180 * 1024; // ~180KB binary -> ~240KB Base64 (well under SQLite 256KB row limit)
@@ -137,8 +137,8 @@ export async function createImageAttachment(file: File): Promise<Attachment> {
 
   // Handle GIF files
   if (isGif) {
-    if (file.size > 1.5 * 1024 * 1024) {
-      throw new Error('Animasyonlu GIF boyutu 1.5 MB sınırını aşıyor.');
+    if (file.size > GIF_MAX_BYTES) {
+      throw new Error('Animasyonlu GIF boyutu 5 MB sınırını aşıyor.');
     }
     const dataUrl = await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();

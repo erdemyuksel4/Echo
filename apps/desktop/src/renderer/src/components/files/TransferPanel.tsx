@@ -1,59 +1,68 @@
-import React, { useEffect, useRef } from 'react';
-import { FolderDown } from 'lucide-react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useOutsideClose } from '../../hooks/useOutsideClose';
-import { useFileStore, type DownloadStatus } from '../../stores/useFileStore';
+import { useFileStore } from '../../stores/useFileStore';
 import { setTransferPanel, useTransferPanelStore } from '../../stores/useTransferPanelStore';
 import { TransferList } from './TransferList';
 
-const ACTIVE: DownloadStatus[] = ['asking', 'pending', 'busy', 'connecting', 'running'];
+const WIDTH = 380;
+const MARGIN = 16;
+const GAP = 8;
+/** Under a chat that lies low on the screen it still has to be readable. */
+const MIN_HEIGHT = 260;
 
-/** Lies over the corner of the window, so that no number of files moves the other panels. */
+interface Place {
+  top: number;
+  right: number;
+  maxHeight: number;
+}
+
+function placeUnder(anchor: HTMLElement | null): Place {
+  const host = anchor?.ownerDocument.defaultView ?? window;
+  const box = anchor?.getBoundingClientRect();
+  const lowest = Math.max(MARGIN, host.innerHeight - MIN_HEIGHT - MARGIN);
+  const top = Math.min(box ? box.bottom + GAP : MARGIN, lowest);
+  const right = box ? host.innerWidth - box.right : MARGIN;
+  return {
+    top,
+    right: Math.max(MARGIN, Math.min(right, host.innerWidth - WIDTH - MARGIN)),
+    maxHeight: Math.min(host.innerHeight * 0.65, host.innerHeight - top - MARGIN),
+  };
+}
+
+/** Hangs from the button in the chat's corner, over the panels, so that it never moves them. */
 export const TransferPanel: React.FC = () => {
-  const mode = useTransferPanelStore((s) => s.mode);
+  const { mode, anchor } = useTransferPanelStore();
   const waiting = useFileStore((s) => s.requests.length);
-  const sending = useFileStore((s) => s.uploads.length);
-  const receiving = useFileStore(
-    (s) => Object.values(s.statuses).filter((status) => ACTIVE.includes(status)).length,
-  );
+  const [place, setPlace] = useState<Place>(() => placeUnder(null));
+  const isOpen = mode !== 'closed';
 
   const panelRef = useRef<HTMLElement | null>(null);
   const close = (): void => setTransferPanel('closed');
-  useEscapeClose(mode !== 'closed', close);
-  useOutsideClose(panelRef, mode !== 'closed', close, '[data-opens-files]');
+  useEscapeClose(isOpen, close);
+  useOutsideClose(panelRef, isOpen, close, '[data-opens-files]');
 
   useEffect(() => {
     if (mode === 'auto' && waiting === 0) setTransferPanel('closed');
   }, [mode, waiting]);
 
-  if (mode === 'closed') {
-    const parts = [
-      waiting > 0 && `${waiting} istek`,
-      receiving > 0 && `${receiving} iniyor`,
-      sending > 0 && `${sending} gönderiliyor`,
-    ].filter(Boolean);
-    if (parts.length === 0) return null;
-    return (
-      <button
-        type="button"
-        data-transfer-pill
-        title="Dosyaları göster"
-        onClick={() => setTransferPanel('open')}
-        className={`fixed bottom-16 right-4 z-40 flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-semibold text-white shadow-panel ${
-          waiting > 0 ? 'bg-accent' : 'bg-ink'
-        }`}
-      >
-        <FolderDown className="h-4 w-4" />
-        {parts.join(' · ')}
-      </button>
-    );
-  }
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const host = anchor?.ownerDocument.defaultView ?? window;
+    const update = (): void => setPlace(placeUnder(anchor));
+    update();
+    host.addEventListener('resize', update);
+    return () => host.removeEventListener('resize', update);
+  }, [isOpen, anchor]);
 
-  return (
+  if (!isOpen) return null;
+  return createPortal(
     <aside
       ref={panelRef}
       aria-label="Dosyalar"
-      className="panel fixed bottom-16 right-4 z-40 flex max-h-[65vh] w-[380px] max-w-[calc(100vw-2rem)] flex-col shadow-panel"
+      style={{ ...place, width: WIDTH }}
+      className="panel fixed z-40 flex max-w-[calc(100vw-2rem)] flex-col shadow-panel"
     >
       <div className="panel-header">
         <h2 className="panel-title">Dosyalar</h2>
@@ -61,6 +70,8 @@ export const TransferPanel: React.FC = () => {
       <div className="min-h-0 flex-auto overflow-y-auto p-4">
         <TransferList />
       </div>
-    </aside>
+    </aside>,
+    // The chat may be in a window of its own.
+    anchor?.ownerDocument.body ?? document.body,
   );
 };

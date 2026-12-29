@@ -5,6 +5,12 @@ export type Transfer =
   | { kind: 'download'; key: string; time: number; download: Download }
   | { kind: 'share'; key: string; time: number; share: SharedFile };
 
+const RECENT_MS = 24 * 60 * 60_000;
+
+/** Whether anything was downloaded, or got stuck, within the last day. */
+export const hasRecentDownload = (downloads: Download[], now: number): boolean =>
+  downloads.some(({ changedAt }) => now - changedAt < RECENT_MS);
+
 export interface TransferSection {
   title: string;
   transfers: Transfer[];

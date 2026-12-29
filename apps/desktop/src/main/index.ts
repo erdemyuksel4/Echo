@@ -24,6 +24,8 @@ import { OverlayController } from './overlay';
 import { PanelWindows } from './panelWindows';
 import { registerEditIpc } from './editing';
 import { registerFileIpc } from './fileIpc';
+import { HIDDEN_ARG, initAutoStart } from './autoStart';
+import { appWindowOptions, restartApp } from './appWindow';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -48,9 +50,6 @@ if (profileName) {
   const customUserData = join(app.getPath('appData'), `Echo_${profileName}`);
   app.setPath('userData', customUserData);
 }
-
-// Passed by the Windows login item so that starting with the system stays silent.
-const HIDDEN_ARG = '--hidden';
 
 let mainWindow: BrowserWindow | null = null;
 let overlay: OverlayController | null = null;
@@ -119,16 +118,8 @@ function getAppIcon(): Electron.NativeImage {
 
 /** The browser would open underneath the always-on-top panels, so they are closed first. */
 function openInBrowser(url: string): void {
-  void overlay?.close();
+  if (!overlay?.isAppWindow) void overlay?.close();
   void shell.openExternal(url);
-}
-
-/** Login items created before the overlay existed lack the argument that keeps startup silent. */
-function migrateLoginItem(): void {
-  if (process.platform !== 'win32' || !app.isPackaged) return;
-  if (app.getLoginItemSettings().openAtLogin) {
-    app.setLoginItemSettings({ openAtLogin: true, args: [HIDDEN_ARG] });
-  }
 }
 
 function quitApp(): void {
@@ -202,21 +193,27 @@ function keepPageAlive(window: BrowserWindow): void {
   });
 }
 
+/** The window of the panels over everything: without a frame, a background or a taskbar button. */
+const overlayOptions = (): Electron.BrowserWindowConstructorOptions => ({
+  width: 320,
+  height: 320,
+  frame: false,
+  transparent: true,
+  backgroundColor: '#00000000',
+  hasShadow: false,
+  resizable: false,
+  maximizable: false,
+  minimizable: false,
+  fullscreenable: false,
+  skipTaskbar: true,
+  // A tool window has no Alt+Tab entry, although it is always shown.
+  ...(process.platform === 'win32' ? { type: 'toolbar' } : {}),
+});
+
 function createWindow(): void {
+  const isAppWindow = overlay?.isAppWindow ?? false;
   mainWindow = new BrowserWindow({
-    width: 320,
-    height: 320,
-    frame: false,
-    transparent: true,
-    backgroundColor: '#00000000',
-    hasShadow: false,
-    resizable: false,
-    maximizable: false,
-    minimizable: false,
-    fullscreenable: false,
-    skipTaskbar: true,
-    // A tool window has no Alt+Tab entry, although it is always shown.
-    ...(process.platform === 'win32' ? { type: 'toolbar' } : {}),
+    ...(isAppWindow ? appWindowOptions(overlay?.appWindowPlace ?? null) : overlayOptions()),
     show: false,
     title: profileName ? `${APP_NAME} (${profileName})` : APP_NAME,
     icon: getAppIcon(),
@@ -228,7 +225,7 @@ function createWindow(): void {
       webSecurity: true,
       backgroundThrottling: false,
       // Full-screen video fills the overlay instead of resizing the transparent window.
-      disableHtmlFullscreenWindowResize: true,
+      disableHtmlFullscreenWindowResize: !isAppWindow,
     },
   });
 
@@ -238,7 +235,15 @@ function createWindow(): void {
 
   overlay?.attach(mainWindow);
   const startHidden = wasUpdatedQuietly() || process.argv.includes(HIDDEN_ARG);
-  mainWindow.once('ready-to-show', () => {
+  const window = mainWindow;
+  window.once('ready-to-show', () => {
+    if (isAppWindow) {
+      if (overlay?.appWindowPlace?.isMaximized) window.maximize();
+      // Only in the taskbar, so that it never comes up over a game.
+      if (startHidden) window.minimize();
+      else void overlay?.open();
+      return;
+    }
     overlay?.showPassive();
     if (!startHidden) void overlay?.open();
   });
@@ -247,7 +252,8 @@ function createWindow(): void {
   mainWindow.on('close', (event) => {
     if (!isQuitting) {
       event.preventDefault();
-      void overlay?.close();
+      if (isAppWindow) window.hide();
+      else void overlay?.close();
     }
   });
 
@@ -365,6 +371,11 @@ if (!gotTheLock) {
 
     // Handle basic IPC for app info
     appIpc.handle('app:quit', quitApp);
+    appIpc.handle('overlay:setAppWindow', (_, isOn: unknown) => {
+      if (typeof isOn !== 'boolean' || !overlay || isOn === overlay.isAppWindow) return;
+      overlay.saveAppWindow(isOn);
+      restartApp(HIDDEN_ARG, quitApp);
+    });
 
     appIpc.handle('app:get-info', () => {
       return {
@@ -443,23 +454,6 @@ if (!gotTheLock) {
       }));
     });
 
-    // Handle Auto-Start (Windows Login Item)
-    appIpc.handle('desktop:getLoginItemSettings', () => {
-      const settings = app.getLoginItemSettings({ args: [HIDDEN_ARG] });
-      return { openAtLogin: settings.openAtLogin };
-    });
-
-    appIpc.handle(
-      'desktop:setLoginItemSettings',
-      (_, { openAtLogin }: { openAtLogin: boolean }) => {
-        app.setLoginItemSettings({
-          openAtLogin,
-          args: [HIDDEN_ARG],
-        });
-        return true;
-      },
-    );
-
     // Handle Screen Stream Recording Save Dialog & File Write
     appIpc.handle(
       'recording:saveFile',
@@ -488,7 +482,7 @@ if (!gotTheLock) {
       },
     );
 
-    migrateLoginItem();
+    initAutoStart(!profileName);
     overlay = new OverlayController();
     panelWindows = new PanelWindows(overlay, openInBrowser);
     registerEditIpc();

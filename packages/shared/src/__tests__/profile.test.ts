@@ -70,9 +70,12 @@ describe('profile', () => {
 
   it('limits text and file sizes', () => {
     expect(ProfileSchema.safeParse(sign({ about: 'a'.repeat(201) })).success).toBe(false);
-    const large = { type: 'image/gif' as const, size: 1024 * 1024 + 1, hash: 'a'.repeat(64) };
-    expect(ProfileSchema.safeParse(sign({ avatar: large })).success).toBe(false);
-    expect(ProfileSchema.safeParse(sign({ background: large })).success).toBe(true);
+    const large = { type: 'image/gif' as const, size: 5 * 1024 * 1024, hash: 'a'.repeat(64) };
+    const tooLarge = { ...large, size: large.size + 1 };
+    for (const kind of ['avatar', 'background'] as const) {
+      expect(ProfileSchema.safeParse(sign({ [kind]: large })).success).toBe(true);
+      expect(ProfileSchema.safeParse(sign({ [kind]: tooLarge })).success).toBe(false);
+    }
     const svg = { ...large, size: 10, type: 'image/svg+xml' };
     expect(ProfileSchema.safeParse({ ...sign(), avatar: svg }).success).toBe(false);
   });

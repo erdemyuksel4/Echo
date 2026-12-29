@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  computeAppWindowBounds,
   computeWidgetBounds,
   DEFAULT_OVERLAY_HOTKEY,
   DEFAULT_OVERLAY_PLACEMENT,
@@ -81,6 +82,8 @@ describe('overlay settings', () => {
       displayId: null,
       introSeen: true,
       clickThrough: true,
+      isAppWindow: false,
+      appWindowPlace: null,
       panelWindows: noPlaces,
     });
   });
@@ -88,6 +91,27 @@ describe('overlay settings', () => {
   it('refuses widget sizes that could cover the screen', () => {
     expect(OverlayWidgetSizeSchema.safeParse({ width: 4000, height: 100 }).success).toBe(false);
     expect(OverlayWidgetSizeSchema.safeParse({ width: 0, height: 0 }).success).toBe(true);
+  });
+});
+
+describe('ordinary window', () => {
+  const screen = { x: 0, y: 0, width: 1920, height: 1040 };
+
+  it('starts in the middle and comes back where it was', () => {
+    expect(computeAppWindowBounds(null, screen)).toEqual({
+      x: 280,
+      y: 110,
+      width: 1360,
+      height: 820,
+    });
+    const place = { x: 40, y: 60, width: 1000, height: 700 };
+    expect(computeAppWindowBounds(place, screen)).toEqual(place);
+  });
+
+  it('stays reachable on a smaller screen', () => {
+    const small = { x: 0, y: 0, width: 1280, height: 680 };
+    const place = { x: 1500, y: -200, width: 1360, height: 400 };
+    expect(computeAppWindowBounds(place, small)).toEqual({ x: 0, y: 0, width: 1280, height: 400 });
   });
 });
 

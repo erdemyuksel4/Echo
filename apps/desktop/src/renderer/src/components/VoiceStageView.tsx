@@ -19,6 +19,7 @@ import {
   type ScreenShareState,
   UserAudioState,
   computeAudioState,
+  shownParticipants,
 } from '@echo/shared';
 import { useMembersWho } from '../services/permissions';
 import { useVoiceStore } from '../stores/useVoiceStore';
@@ -206,7 +207,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
   const isDetached = useHostWindow() !== window;
 
   const isCurrentChannel = currentChannelId === channel.id;
-  const participants = channelParticipants[channel.id] ?? [];
+  const participants = shownParticipants(channelParticipants[channel.id]);
 
   // Active screen shares for this channel
   const channelShares = activeShares.filter(

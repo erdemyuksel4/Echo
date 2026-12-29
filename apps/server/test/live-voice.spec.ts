@@ -123,6 +123,37 @@ describe.runIf(isServerUp)('voice channel on a running server', () => {
     again.ws.close();
   }, 30_000);
 
+  it('says who is still connecting until their first state without it', async () => {
+    const watcher = await TestClient.connect(groupId, ownerId, owner);
+    const client = await TestClient.connect(groupId, memberId, member);
+    const state = { channelId: voice, muted: false, deafened: false, speaking: false };
+    const last = (t: string) => watcher.events.filter((e) => e.t === t).at(-1)?.d;
+    const listed = () =>
+      (last('voice.participants')?.participants as { isConnecting?: boolean }[])[0]?.isConnecting;
+
+    client.send('voice.join', { channelId: voice, isConnecting: true });
+    await wait(400);
+    expect(last('voice.user_joined')?.isConnecting).toBe(true);
+    expect(listed()).toBe(true);
+
+    // Muting while connecting does not count as being there.
+    client.send('voice.state', { ...state, muted: true, isConnecting: true });
+    await wait(300);
+    expect(last('voice.state')?.isConnecting).toBe(true);
+
+    client.send('voice.state', state);
+    await wait(300);
+    expect(last('voice.state')).toMatchObject({ userId: memberId });
+    expect(last('voice.state')?.isConnecting).toBeUndefined();
+
+    const late = await TestClient.connect(groupId, ownerId, owner, { deviceId: 'late' });
+    const seen = late.events.filter((e) => e.t === 'voice.participants').at(-1)?.d.participants;
+    expect(seen).toMatchObject([{ userId: memberId }]);
+    expect((seen as { isConnecting?: boolean }[])[0]?.isConnecting).toBeFalsy();
+    for (const c of [watcher, client, late]) c.ws.close();
+    await wait(300);
+  });
+
   it('tells nothing to a connection that has not proved who it is', async () => {
     const stranger = new WebSocket(`${serverUrl.replace(/^http/, 'ws')}/ws/group/${groupId}`);
     let heard = 0;

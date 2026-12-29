@@ -7,8 +7,8 @@ import { NameStylePicker } from './NameStylePicker';
 import { ProfileCardView } from './ProfileCard';
 
 const IMAGES: { kind: ProfileImageKind; label: string; limit: string }[] = [
-  { kind: 'avatar', label: 'Profil fotoğrafı', limit: '1 MB' },
-  { kind: 'background', label: 'Arka plan', limit: '2 MB' },
+  { kind: 'avatar', label: 'Profil fotoğrafı', limit: '5 MB' },
+  { kind: 'background', label: 'Arka plan', limit: '5 MB' },
 ];
 
 /** Address of a file for as long as it is shown. */

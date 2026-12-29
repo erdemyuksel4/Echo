@@ -33,7 +33,7 @@ import { startPushToTalk } from './services/pushToTalk';
 import { startProfiles } from './services/profiles';
 import { startOverlay } from './services/overlay';
 import { startAutoInstall } from './services/updates';
-import { useOverlayStore } from './stores/useOverlayStore';
+import { useArePanelsShown, useOverlayStore } from './stores/useOverlayStore';
 import { TransferPanel } from './components/files/TransferPanel';
 import { UpdateNotification } from './components/UpdateNotification';
 import { RequiredUpdate } from './components/RequiredUpdate';
@@ -55,7 +55,7 @@ export const App: React.FC = () => {
   const userId = identity?.userId;
   const activeChannel = channels.find((c) => c.id === activeChannelId);
   const {
-    mode,
+    isAppWindow,
     clickThrough,
     hasKeyHelper,
     isMemberListOpen,
@@ -157,7 +157,7 @@ export const App: React.FC = () => {
   const isTall = useLayoutStore((s) =>
     Object.values(s.layout.sizes).some(({ mode, height }) => mode === 'fill' || height !== null),
   );
-  const isOpen = mode === 'open';
+  const isOpen = useArePanelsShown();
   const isConnecting = connectionStatus === 'connecting';
 
   const hasThread =
@@ -199,8 +199,8 @@ export const App: React.FC = () => {
         data-empty
         className={
           isOpen && !isPlacingWidget
-            ? `fixed inset-0 flex select-none items-center justify-center p-6 text-fg ${
-                clickThrough ? '' : 'bg-black/45'
+            ? `fixed inset-0 flex select-none items-center justify-center text-fg ${
+                isAppWindow ? 'bg-ink p-3' : clickThrough ? 'p-6' : 'bg-black/45 p-6'
               }`
             : 'hidden'
         }
@@ -217,7 +217,7 @@ export const App: React.FC = () => {
         ) : (
           <div
             data-empty
-            className={`flex h-full w-full flex-col gap-3 ${isTall ? '' : 'max-h-[980px]'}`}
+            className={`flex h-full w-full flex-col gap-3 ${isTall || isAppWindow ? '' : 'max-h-[980px]'}`}
           >
             <OverlayNotice />
             <UpdateNotification />

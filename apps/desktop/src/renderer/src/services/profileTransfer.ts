@@ -9,7 +9,8 @@ import { iceServersService } from './iceServers';
 
 const CHUNK_BYTES = 16 * 1024;
 const MAX_BUFFERED_BYTES = 512 * 1024;
-const TRANSFER_TIMEOUT_MS = 45_000;
+/** Long enough for two large GIFs over a slow line. */
+const TRANSFER_TIMEOUT_MS = 120_000;
 const MAX_UPLOADS = 4;
 const KINDS = ['avatar', 'background'] as const satisfies ProfileImageKind[];
 

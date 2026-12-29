@@ -1,5 +1,18 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Dosyalar düğmesi sohbetin sağ üst köşesine taşındı. Yalnızca dosya gelip giderken ve son bir günde bir şey indirdiysen görünür. Hepsi Ayarlar > Dosyalar'da durur.",
+      "Echo artık bilgisayar açılınca sessizce başlar. İstemezsen Ayarlar'dan \"Windows ile Birlikte Başlat\"ı kapat.",
+      "Echo'yu normal pencere olarak kullanabilirsin: görev çubuğunda durur, arkası şeffaf olmaz. Ayarlar > Pencere'den geçilir.",
+      "Oyundayken ekranın kenarında duran widget artık kapatılabiliyor. Ayarlar > Pencere'de veya Echo simgesine sağ tıklayınca.",
+      "Paylaşılan dosyayı ilk 5 dakika gruptaki herkes izin istemeden indirebilir.",
+      "Ses kanalına giren kişi, bağlantısı kurulana kadar odada görünmez.",
+      "GIF sınırı 5 MB oldu: mesajda, profil resminde ve arka planında.",
+      "Panelleri boyutlandırırken oluşan kasma azaldı. Ayarlar penceresi de sekme değişince yerinden oynamıyor."
+    ]
+  },
+  {
     "version": "0.1.87",
     "notes": [
       "Mesaja :lau gibi yazınca emoji önerilir. Türkçe de olur, örneğin :kahkaha.",
