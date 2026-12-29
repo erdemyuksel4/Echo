@@ -43,6 +43,9 @@ interface Timeline<T> {
   /** Scrolls to a message, loading older ones if needed, and highlights it for a moment. */
   showMessage: (id: string) => void;
   highlightedId: string | null;
+  /** Reading further up, with this many messages that came since; null at the end. */
+  newerCount: number | null;
+  showLatest: () => void;
 }
 
 /** Scrolling, history length and the "new messages" line, shared by channels and DMs. */
@@ -64,6 +67,8 @@ export function useConversationTimeline<T extends TimelineMessage>({
   const isAtBottomRef = useRef(true);
   const heightsRef = useRef('');
   const distanceFromEndRef = useRef<number | null>(null);
+  /** The last message at the moment the end was left. */
+  const [leftAtId, setLeftAtId] = useState<string | null>(null);
 
   // A visit starts when the conversation is chosen or the panels open on it
   const visitKey = `${conversationId}|${isOnScreen}`;
@@ -109,6 +114,7 @@ export function useConversationTimeline<T extends TimelineMessage>({
   const scrollToBottom = useCallback(() => {
     isAtBottomRef.current = true;
     distanceFromEndRef.current = null;
+    setLeftAtId(null);
     const list = listRef.current;
     if (list) list.scrollTop = list.scrollHeight;
   }, []);
@@ -195,9 +201,10 @@ export function useConversationTimeline<T extends TimelineMessage>({
     if (hasChanged && isAtBottomRef.current) return;
     const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
     isAtBottomRef.current = fromBottom < BOTTOM_TOLERANCE_PX;
+    setLeftAtId((current) => (isAtBottomRef.current ? null : (current ?? lastId ?? null)));
     const canScroll = list.scrollHeight > list.clientHeight;
     if (canScroll && list.scrollTop < LOAD_OLDER_AT_PX && !isAtBottomRef.current) loadOlder();
-  }, [loadOlder]);
+  }, [loadOlder, lastId]);
 
   const [target, setTarget] = useState<{ id: string; in: string | null; pages: number } | null>(
     null,
@@ -250,7 +257,16 @@ export function useConversationTimeline<T extends TimelineMessage>({
     [conversationId],
   );
 
+  const newerCount = useMemo(() => {
+    if (leftAtId === null) return null;
+    const index = messages.findIndex((m) => m.id === leftAtId);
+    // Deleted in the meantime: then there is nothing to count from.
+    return index < 0 ? 0 : messages.length - 1 - index;
+  }, [messages, leftAtId]);
+
   return {
+    newerCount,
+    showLatest: scrollToBottom,
     showMessage,
     highlightedId,
     listRef,

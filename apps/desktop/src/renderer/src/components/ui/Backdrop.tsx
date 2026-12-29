@@ -35,7 +35,7 @@ export const Backdrop: React.FC<Props> = ({ onClose, isBlocking, children }) => 
       ref={(backdrop) => {
         dialogRef.current = backdrop?.firstElementChild as HTMLElement | null;
       }}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 [&>*]:shadow-panel [&>*]:!outline-none ${
+      className={`fixed inset-x-0 bottom-0 top-[var(--title-bar,0px)] z-50 flex items-center justify-center p-4 [&>*]:shadow-panel [&>*]:!outline-none ${
         clickThrough && !isBlocking
           ? 'pointer-events-none [&>*]:pointer-events-auto'
           : 'bg-black/60'

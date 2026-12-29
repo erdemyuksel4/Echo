@@ -1699,6 +1699,35 @@ const scenarios = {
     check('filelist: the settings have all, with their group', await sees(a, 'Test B · E2E'));
   },
 
+  // Reading further up, one press leads back to the newest message.
+  async latest(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    for (let i = 0; i < 25; i++) {
+      await say(b, `satır ${i} ${'uzun bir mesaj '.repeat(30)}`);
+      await sleep(230);
+    }
+    await sees(a, 'satır 24');
+    await sleep(500);
+    const button = `document.querySelector('[data-jump-to-latest]')`;
+    const list = `document.querySelector('[data-message-id]').closest('.overflow-y-auto')`;
+    const fromEnd = `Math.round(${list}.scrollHeight - ${list}.scrollTop - ${list}.clientHeight)`;
+    check('latest: no button at the end', !(await a.eval(`!!${button}`)), await a.eval(fromEnd));
+    const range = await a.eval(`${list}.scrollHeight - ${list}.clientHeight`);
+    check('latest: there is something to scroll', range > 500, range);
+    await a.eval(`void (${list}.scrollTop = 200)`);
+    await a.until(`!!${button}`, 'button');
+    check('latest: offered further up', (await a.eval(`${button}.innerText`)).includes('En yeni'));
+    await say(b, 'yukarıdayken geldi');
+    await a.until(`${button}?.innerText.includes('1 yeni mesaj')`, 'count');
+    check('latest: counts what came, and stays put', (await a.eval(fromEnd)) > 60);
+    await savePage(a);
+    await a.eval(`${button}.click()`);
+    await sleep(400);
+    check('latest: leads to the end', (await a.eval(fromEnd)) < 5, await a.eval(fromEnd));
+    check('latest: and is gone', !(await a.eval(`!!${button}`)));
+  },
+
   // The message under the mouse stands out.
   async hover(a, b) {
     await inOneGroup(a, b);
@@ -1808,10 +1837,60 @@ const scenarios = {
       check('window: starts as an ordinary window', (await state(c)).isAppWindow);
       const size = await c.eval('({ w: innerWidth, h: innerHeight, outer: outerHeight })');
       check(
-        'window: has a frame and its own size',
-        size.w > 900 && size.outer > size.h + 20,
+        'window: has its own size, and the page draws the title bar',
+        size.w > 900 && size.outer < size.h + 20,
         JSON.stringify(size),
       );
+      const bar = await c.eval(`(() => {
+        const bar = document.querySelector('[data-title-bar]');
+        const controls = navigator.windowControlsOverlay;
+        return {
+          height: bar?.offsetHeight,
+          drags: bar && getComputedStyle(bar).webkitAppRegion,
+          text: bar?.innerText,
+          buttons: controls?.visible && innerWidth - controls.getTitlebarAreaRect().width,
+          below: document.querySelector('[data-empty]').getBoundingClientRect().top,
+        };
+      })()`);
+      check(
+        'window: the bar moves the window and leaves room for the buttons of Windows',
+        bar.height === 40 && bar.drags === 'drag' && bar.buttons > 80 && bar.below === 40,
+        JSON.stringify(bar),
+      );
+      const slots = await c.eval(`(async () => {
+        if (!document.querySelector('[data-slot=members]')) {
+          [...document.querySelectorAll('button')].find((b) => /üye/i.test(b.title))?.click();
+          await new Promise((r) => setTimeout(r, 400));
+        }
+        return [...document.querySelectorAll('[data-slot]')].map((slot) => {
+          const { left, top, right, bottom } = slot.firstElementChild.getBoundingClientRect();
+          return [slot.dataset.slot, left, right - left, top, innerHeight - bottom].map((x) =>
+            typeof x === 'number' ? Math.round(x) : x,
+          );
+        });
+      })()`);
+      // The warning that another Echo holds the key lies above the panels.
+      const start = await c.eval(`(() => {
+        const notice = document.querySelector('[data-empty] .panel[role=status]');
+        return 40 + (notice ? Math.round(notice.getBoundingClientRect().height) + 12 : 0);
+      })()`);
+      const widths = Object.fromEntries(slots.map(([id, , width]) => [id, width]));
+      check(
+        'window: panels over the whole height, the chat takes the rest',
+        widths.servers === 76 &&
+          widths.channels === 224 &&
+          widths.members === 254 &&
+          widths.main === size.w - 24 - 36 - 76 - 224 - 254 &&
+          slots.every(([, , , top, below]) => top === start && below === 12),
+        JSON.stringify({ start, slots }),
+      );
+      await c.click('Ayarlar');
+      await c.until(`!!${dialog}`, 'settings');
+      const backdrop = `document.querySelector('[data-backdrop]').getBoundingClientRect().top`;
+      check('window: dialogs stay below the bar', (await c.eval(backdrop)) === 40);
+      const under = await c.eval(`innerHeight - ${dialog}.getBoundingClientRect().bottom`);
+      check('window: and end above the lower edge', under >= 16, under);
+      await c.eval(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`);
       const root = `document.querySelector('[data-empty]')`;
       check('window: opaque', await c.eval(`${root}.className.includes('bg-ink')`));
       await c.eval('window.echoApi.overlay.close()');

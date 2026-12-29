@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   columnWidth,
+  APP_WINDOW_LAYOUT,
   DEFAULT_PANEL_LAYOUT as START,
   findDropTarget,
   moveSlot,
@@ -75,6 +76,14 @@ describe('panel layout', () => {
     });
     expect(odd.columns).toEqual([['main'], ['servers'], ['channels'], ['members']]);
     expect(odd.sizes.main).toEqual({ mode: 'fill', width: 2400, height: 300 });
+  });
+
+  it('has a layout of its own for the ordinary window', () => {
+    expect(parsePanelLayout(null, APP_WINDOW_LAYOUT)).toEqual(APP_WINDOW_LAYOUT);
+    // It is within the limits, so storing it changes nothing.
+    expect(parsePanelLayout(structuredClone(APP_WINDOW_LAYOUT))).toEqual(APP_WINDOW_LAYOUT);
+    const grows = APP_WINDOW_LAYOUT.columns.map((c) => columnWidth(APP_WINDOW_LAYOUT, c).grows);
+    expect(grows).toEqual([false, false, true, false]);
   });
 
   it('finds the side a panel is dropped on', () => {

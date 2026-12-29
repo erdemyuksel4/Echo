@@ -37,6 +37,7 @@ import { useArePanelsShown, useOverlayStore } from './stores/useOverlayStore';
 import { TransferPanel } from './components/files/TransferPanel';
 import { UpdateNotification } from './components/UpdateNotification';
 import { RequiredUpdate } from './components/RequiredUpdate';
+import { TitleBar } from './components/TitleBar';
 import { WhatsNew } from './components/WhatsNew';
 import { MusicPlayerWidget } from './components/music/MusicPlayerWidget';
 import { MusicModal } from './components/music/MusicModal';
@@ -187,6 +188,7 @@ export const App: React.FC = () => {
   // and watched streams survive closing the overlay.
   return (
     <>
+      {isAppWindow && <TitleBar />}
       <ContextMenuHost />
       <ProfileCardHost />
       <WhatsNew />
@@ -202,8 +204,8 @@ export const App: React.FC = () => {
         data-empty
         className={
           isOpen && !isPlacingWidget
-            ? `fixed inset-0 flex select-none items-center justify-center text-fg ${
-                isAppWindow ? 'bg-ink p-3' : clickThrough ? 'p-6' : 'bg-black/45 p-6'
+            ? `fixed inset-x-0 bottom-0 top-[var(--title-bar,0px)] flex select-none items-center justify-center text-fg ${
+                isAppWindow ? 'bg-ink p-3 pt-0' : clickThrough ? 'p-6' : 'bg-black/45 p-6'
               }`
             : 'hidden'
         }

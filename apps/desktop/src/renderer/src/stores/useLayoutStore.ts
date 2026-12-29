@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import {
+  APP_WINDOW_LAYOUT,
   DEFAULT_PANEL_LAYOUT,
   moveSlot,
   parsePanelLayout,
@@ -11,13 +12,17 @@ import {
   type SlotSize,
 } from '@echo/shared';
 
-const STORAGE_KEY = 'echo_panel_layout';
+/** The overlay and the ordinary window each keep a layout of their own. */
+const OVERLAY = { key: 'echo_panel_layout', initial: DEFAULT_PANEL_LAYOUT };
+const APP_WINDOW = { key: 'echo_panel_layout_window', initial: APP_WINDOW_LAYOUT };
+let current = OVERLAY;
 
 function load(): PanelLayout {
   try {
-    return parsePanelLayout(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null'));
+    const stored: unknown = JSON.parse(localStorage.getItem(current.key) ?? 'null');
+    return parsePanelLayout(stored, current.initial);
   } catch {
-    return DEFAULT_PANEL_LAYOUT;
+    return current.initial;
   }
 }
 
@@ -40,8 +45,15 @@ export const useLayoutStore = create<LayoutState>((set) => ({
   resize: (id, change) => set((state) => ({ layout: resizeSlot(state.layout, id, change) })),
   resizeByEdge: (id, edge, size, width) =>
     set((state) => ({ layout: resizeSlotByEdge(state.layout, id, edge, size, width) })),
-  reset: () => set({ layout: DEFAULT_PANEL_LAYOUT }),
+  reset: () => set({ layout: current.initial }),
 }));
+
+/** Which of the two Echo is does not change while it runs. */
+export function switchToWindowLayout(): void {
+  if (current === APP_WINDOW) return;
+  current = APP_WINDOW;
+  useLayoutStore.setState({ layout: load() });
+}
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 useLayoutStore.subscribe((state, before) => {
@@ -49,6 +61,6 @@ useLayoutStore.subscribe((state, before) => {
   clearTimeout(timer);
   // Resizing changes the layout with every movement of the pointer.
   timer = setTimeout(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(useLayoutStore.getState().layout));
+    localStorage.setItem(current.key, JSON.stringify(useLayoutStore.getState().layout));
   }, 200);
 });

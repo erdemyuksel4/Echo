@@ -34,7 +34,7 @@ export function SettingsFrame<Id extends string>({
         role="dialog"
         aria-label={label}
         // The top edge stays where it is; a short tab only makes the window shorter.
-        className="panel mt-[calc(5vh-1rem)] flex max-h-[90vh] w-full max-w-3xl flex-col self-start"
+        className="panel mt-[calc(5vh-1rem)] flex max-h-[calc(90vh-var(--title-bar,0px))] w-full max-w-3xl flex-col self-start"
       >
         <div className="shrink-0 bg-ink px-5 pb-4 pt-4">
           <div className="mb-3 flex items-center justify-between gap-3">

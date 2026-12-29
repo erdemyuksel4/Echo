@@ -21,6 +21,14 @@ body,
     sans-serif;
 }
 
+/* Moves the window. What lies over it must say no-drag, or Windows takes its clicks. */
+.title-bar {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
 /* A detached panel fills its opaque window. */
 body.panel-window {
   background: rgb(var(--panel));

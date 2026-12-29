@@ -1426,13 +1426,15 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
 
-## Sonraki sürüm (yayınlanmadı)
+## v0.1.89
 
 - [x] Sohbetteki Dosyalar düğmesi ve listesi açık olan grubun dosyalarını gösterir, tümü Ayarlar > Dosyalar'da grup adıyla durur. Başka gruptan gelen indirme isteği yine her yerde görünür, çünkü karşıdaki cevap bekler.
 - [x] Üzerine gelinen mesaj renk değiştirir (kanal, alt başlık ve özel mesaj).
-- [x] Yayını yalnızca aynı ses kanalında olan izler; kanaldan çıkanın bağlantısını yayıncı da kapatır. **Sunucu değişti, deploy edilmedi.** "CANLI" işareti dışarıdan görünür.
-- [ ] "İlk mesaja geri dön" isteğinin ne olduğu soruldu.
-- **Nasıl denendi:** birim testleri, iki istemciyle `filelist`, `hover`, `dmunread`.
+- [x] Yayını yalnızca aynı ses kanalında olan izler; kanaldan çıkanın bağlantısını yayıncı da kapatır. **Sunucu değişti (deploy edildi).** "CANLI" işareti dışarıdan görünür.
+- [x] Yukarıdayken en yeni mesaja inen düğme (kanal ve özel mesaj), gelen mesaj sayısıyla.
+- [x] Normal pencere modunda başlık çubuğunu Echo çizer (tema rengi, simge, grup adı); küçült, büyüt ve kapat düğmeleri Windows'undur.
+- [x] Normal pencere modunun ayrı panel yerleşimi var: paneller tam boy, sohbet kalan yeri doldurur. Oyun üstü modun yerleşimi değişmez.
+- **Nasıl denendi:** birim testleri, iki istemciyle `filelist`, `hover`, `dmunread`, `stream`, `latest`, `window`.
 
 ## v0.1.88: normal pencere, widget kapatma, izinsiz ilk 5 dakika (2026-12-29)
 

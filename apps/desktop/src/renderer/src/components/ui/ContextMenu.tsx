@@ -195,7 +195,7 @@ export const ContextMenu: React.FC<Props> = ({ position, title, items, onClose }
       onKeyDown={moveFocus}
       onContextMenu={(e) => e.preventDefault()}
       style={{ left: place.x, top: place.y }}
-      className="fixed z-[100] max-h-[calc(100vh-16px)] w-60 overflow-y-auto rounded-xl bg-ink p-1.5 shadow-panel !outline-none"
+      className="no-drag fixed z-[100] max-h-[calc(100vh-16px)] w-60 overflow-y-auto rounded-xl bg-ink p-1.5 shadow-panel !outline-none"
     >
       {title && (
         <div className="truncate px-2.5 py-1 text-xs font-semibold text-fg-mute">{title}</div>

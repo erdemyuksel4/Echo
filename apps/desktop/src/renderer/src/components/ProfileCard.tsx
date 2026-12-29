@@ -203,7 +203,7 @@ const FloatingCard: React.FC<{
       aria-label={`${name} profili`}
       tabIndex={-1}
       style={{ left: place.x, top: place.y }}
-      className="fixed z-[90] !outline-none"
+      className="no-drag fixed z-[90] !outline-none"
     >
       <ProfileCardView
         user={{ ...user, displayName: name }}

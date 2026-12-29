@@ -151,7 +151,7 @@ export const OnboardingModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 ">
+    <div className="fixed inset-x-0 bottom-0 top-[var(--title-bar,0px)] z-50 flex items-center justify-center bg-black/60 p-4 ">
       <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
         {isDamaged && (
           <div

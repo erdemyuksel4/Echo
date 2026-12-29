@@ -106,6 +106,24 @@ export const DEFAULT_PANEL_LAYOUT: PanelLayout = {
   },
 };
 
+const fullHeight = (id: SlotId, width: number): SlotSize => ({
+  mode: 'flex',
+  width,
+  height: SLOTS[id].maxHeight,
+});
+
+/** For the ordinary window: every panel from top to bottom, and the chat takes what is left. */
+export const APP_WINDOW_LAYOUT: PanelLayout = {
+  columns: DEFAULT_PANEL_LAYOUT.columns,
+  sizes: {
+    servers: fullHeight('servers', 76),
+    channels: fullHeight('channels', 224),
+    // Starts narrow, so that the others keep their width in a small window.
+    main: { mode: 'fill', width: SLOTS.main.minWidth, height: null },
+    members: fullHeight('members', 254),
+  },
+};
+
 export function slotOfPanel(id: PanelId): SlotId | null {
   if (id === 'stream') return null;
   return id === 'servers' || id === 'channels' || id === 'members' ? id : 'main';
@@ -187,9 +205,12 @@ export function moveSlot(layout: PanelLayout, id: SlotId, target: DropTarget): P
 }
 
 /** Reads a stored layout. A panel must never be lost or shown twice, whatever was stored. */
-export function parsePanelLayout(input: unknown): PanelLayout {
+export function parsePanelLayout(
+  input: unknown,
+  fallback: PanelLayout = DEFAULT_PANEL_LAYOUT,
+): PanelLayout {
   const parsed = PanelLayoutSchema.safeParse(input);
-  if (!parsed.success) return DEFAULT_PANEL_LAYOUT;
+  if (!parsed.success) return fallback;
   const seen = new Set<SlotId>();
   const columns = parsed.data.columns
     .map((column) => column.filter((id) => !seen.has(id) && seen.add(id)))

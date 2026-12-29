@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowDown } from 'lucide-react';
 import { MAX_MESSAGE_LENGTH } from '@echo/shared';
 import { formatDay } from '../services/messageDates';
 import { serverNow } from '../services/serverClock';
@@ -63,3 +64,25 @@ export const WriteBlock: React.FC<{ text: string }> = ({ text }) => (
     {text}
   </p>
 );
+
+/** Over the lower edge of the messages while somebody reads further up. */
+export const JumpToLatest: React.FC<{ newerCount: number | null; onJump: () => void }> = ({
+  newerCount,
+  onJump,
+}) => {
+  if (newerCount === null) return null;
+  return (
+    <div className="relative z-10 h-0">
+      <button
+        type="button"
+        data-jump-to-latest
+        title="En yeni mesaja in"
+        onClick={onJump}
+        className={`${newerCount > 0 ? 'pill-primary' : 'pill-quiet !bg-ink hover:!bg-raised'} absolute bottom-3 right-5 shadow-panel`}
+      >
+        <ArrowDown className="h-4 w-4" />
+        <span>{newerCount > 0 ? `${newerCount} yeni mesaj` : 'En yeni mesaja in'}</span>
+      </button>
+    </div>
+  );
+};

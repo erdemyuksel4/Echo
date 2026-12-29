@@ -15,6 +15,7 @@ import { useChatWindowStore } from '../stores/useChatWindowStore';
 import {
   DayLine,
   isTooLong,
+  JumpToLatest,
   LengthCounter,
   NewMessagesLine,
   OlderMessages,
@@ -251,6 +252,8 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
           <PendingMessages conversationId={peer.peerId} />
         </div>
       </div>
+
+      <JumpToLatest newerCount={timeline.newerCount} onJump={timeline.showLatest} />
 
       {/* Input */}
       <div className="relative p-4 pt-1">

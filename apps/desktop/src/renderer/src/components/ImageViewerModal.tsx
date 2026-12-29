@@ -47,7 +47,7 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/85 p-4 "
+      className="fixed inset-x-0 bottom-0 top-[var(--title-bar,0px)] z-50 flex flex-col items-center justify-center bg-black/85 p-4 "
       onClick={onClose}
     >
       {/* Top Bar Controls */}

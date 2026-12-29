@@ -3,6 +3,8 @@ import { computeAppWindowBounds, type AppWindowPlace } from '@echo/shared';
 
 const SAVE_DELAY_MS = 400;
 const BACKGROUND = '#26272b';
+/** As high as the bar that the page draws (components/TitleBar.tsx). */
+const TITLE_BAR_HEIGHT = 40;
 
 /** Options of the main window while Echo is an ordinary window and not an overlay. */
 export function appWindowOptions(
@@ -15,6 +17,9 @@ export function appWindowOptions(
     minWidth: 940,
     minHeight: 560,
     backgroundColor: BACKGROUND,
+    // The page draws the bar in the colors of the theme; Windows only adds its three buttons.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#d0d2d9', height: TITLE_BAR_HEIGHT },
   };
 }
 

@@ -4,6 +4,7 @@ import { closeTopLayer } from '../hooks/useEscapeClose';
 import { useChatStore } from '../stores/useChatStore';
 import { useDmStore } from '../stores/useDmStore';
 import { clearMessagePopups } from '../stores/useMessagePopupStore';
+import { switchToWindowLayout } from '../stores/useLayoutStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
 import { attachPanel, openPanelMenu } from './panelWindows';
 import { trackVoiceChannel } from './lastVoiceChannel';
@@ -47,6 +48,7 @@ function applyState(state: OverlayState): void {
     document.activeElement.blur();
   }
 
+  if (state.isAppWindow) switchToWindowLayout();
   flushSync(() => {
     useOverlayStore.setState(isHidden ? { ...state, isPlacingWidget: false } : state);
     if (isOpen && !wasOpen) {

@@ -31,6 +31,7 @@ import { TransferButton } from './files/TransferButton';
 import {
   DayLine,
   isTooLong,
+  JumpToLatest,
   LengthCounter,
   NewMessagesLine,
   OlderMessages,
@@ -530,6 +531,8 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
             <PendingMessages conversationId={activeChannel.id} />
           </div>
         </div>
+
+        <JumpToLatest newerCount={timeline.newerCount} onJump={timeline.showLatest} />
 
         {/* Typing Indicator */}
         <div className="h-5 px-4 text-[12px] text-fg-mute italic flex items-center">
