@@ -1426,7 +1426,7 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
 
-## v0.1.91 (30.12.2026, yayınlanmadı)
+## v0.1.91 (30.12.2026, yayınlandı)
 
 - [x] Kısayolla açılış: `Ctrl`, `Alt` veya `Windows` içeren açma tuşunu artık `EchoKeys.exe` Windows'tan ayırtıyor. Pencere küçültülüp geri getirilmiyor. Ölçüm: normal pencere modunda ekranın %89'u her açılışta yaklaşık 0,2 sn boşalıyordu, 5 tekrar açılışta sıfıra indi. Ayırtılamayan tuşlar (tek tuş, fare tuşu) eski yolu kullanır, onlarda parlama sürebilir.
 - [ ] Şeffaf modda parlama ölçümde her seferinde görülemedi. Yaklaşık 25 açılışta bir tek karelik kaybolma var, nedeni bilinmiyor (Chromium'un örtülü pencere denetimi değil, denendi). Patron yeni sürümle bakacak.
