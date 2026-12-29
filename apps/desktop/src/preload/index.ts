@@ -109,6 +109,8 @@ export interface EchoApi {
     getState: () => Promise<OverlayState>;
     onState: (cb: (state: OverlayState) => void) => () => void;
     onOpenSettings: (cb: () => void) => () => void;
+    /** The window is about to change its size and nothing may be visible meanwhile. */
+    onClear: (cb: () => void) => () => void;
     notifyRendered: () => Promise<void>;
     open: () => Promise<void>;
     close: () => Promise<void>;
@@ -337,6 +339,13 @@ const echoApi: EchoApi = {
       ipcRenderer.on('overlay:openSettings', handler);
       return () => {
         ipcRenderer.removeListener('overlay:openSettings', handler);
+      };
+    },
+    onClear: (cb) => {
+      const handler = (): void => cb();
+      ipcRenderer.on('overlay:clear', handler);
+      return () => {
+        ipcRenderer.removeListener('overlay:clear', handler);
       };
     },
     notifyRendered: () => ipcRenderer.invoke('overlay:rendered'),

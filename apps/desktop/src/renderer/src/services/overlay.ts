@@ -38,7 +38,14 @@ function notifyWhenPainted(): void {
   setTimeout(notify, PAINT_TIMEOUT_MS);
 }
 
+/** The next state shows the page again. */
+function clearPage(): void {
+  document.body.style.opacity = '0';
+  notifyWhenPainted();
+}
+
 function applyState(state: OverlayState): void {
+  document.body.style.opacity = '';
   const wasOpen = useOverlayStore.getState().mode === 'open';
   const isOpen = state.mode === 'open';
   const isHidden = wasOpen && !isOpen && !state.isAppWindow;
@@ -77,6 +84,7 @@ export function startOverlay(): () => void {
   if (!window.echoApi?.overlay) return () => undefined;
   const { overlay } = window.echoApi;
   const stopState = overlay.onState(applyState);
+  const stopClear = overlay.onClear(clearPage);
   const stopSettings = overlay.onOpenSettings(() => useOverlayStore.getState().openSettings());
   const stopShortcuts = overlay.onShortcut(runShortcut);
   const stopOpenKey = overlay.onOpenKey(runOpenKey);
@@ -88,6 +96,7 @@ export function startOverlay(): () => void {
   window.addEventListener('keydown', handleKeyDown);
   return () => {
     stopState();
+    stopClear();
     stopSettings();
     stopShortcuts();
     stopOpenKey();

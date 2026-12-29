@@ -107,6 +107,8 @@ export interface EchoApi {
     getState: () => Promise<OverlayState>;
     onState: (cb: (state: OverlayState) => void) => () => void;
     onOpenSettings: (cb: () => void) => () => void;
+    /** The window is about to change its size and nothing may be visible meanwhile. */
+    onClear: (cb: () => void) => () => void;
     notifyRendered: () => Promise<void>;
     open: () => Promise<void>;
     close: () => Promise<void>;

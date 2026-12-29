@@ -260,22 +260,35 @@ export class OverlayController {
     clearInterval(this.pointerTimer);
     window.setOpacity(0);
     if (mode === 'passive') window.blur();
+    // A second key press during a wait has already started its own transition.
+    const isCurrent = (): boolean => id === this.transition && !window.isDestroyed();
+    // Until the page is drawn in its new size, Windows stretches the old picture over the whole
+    // window, which looks like a flash. So the widget goes first.
+    if (mode === 'open' && this.hasWidget) {
+      await this.waitForPage(() => this.send('overlay:clear', null));
+      if (!isCurrent()) return false;
+    }
     window.setBounds(mode === 'open' ? display.bounds : this.passiveBounds());
+    await this.waitForPage(() => this.sendState());
+    return isCurrent();
+  }
 
-    const rendered = new Promise<void>((resolve) => {
+  /** Until the page has drawn what it was told, or does not answer. */
+  private waitForPage(tell: () => void): Promise<void> {
+    return new Promise((resolve) => {
       this.resolveRendered = resolve;
       setTimeout(resolve, RENDER_TIMEOUT_MS);
+      tell();
     });
-    this.sendState();
-    await rendered;
-    // A second key press during the wait has already started its own transition.
-    return id === this.transition && !window.isDestroyed();
+  }
+
+  private get hasWidget(): boolean {
+    return this.widgetSize.width > 0 && this.widgetSize.height > 0;
   }
 
   private passiveBounds(): Rect {
-    const { width, height } = this.widgetSize;
     const area = this.widgetDisplay().bounds;
-    if (width > 0 && height > 0) {
+    if (this.hasWidget) {
       return computeWidgetBounds(this.settings.placement, this.widgetSize, area);
     }
     // Nothing to show: wait beside the screens, where no game is covered.
