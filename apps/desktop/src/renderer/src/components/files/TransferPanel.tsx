@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useOutsideClose } from '../../hooks/useOutsideClose';
+import { useChatStore } from '../../stores/useChatStore';
+import { useOverlayStore } from '../../stores/useOverlayStore';
 import { useFileStore } from '../../stores/useFileStore';
 import { setTransferPanel, useTransferPanelStore } from '../../stores/useTransferPanelStore';
 import { TransferList } from './TransferList';
@@ -34,6 +36,8 @@ function placeUnder(anchor: HTMLElement | null): Place {
 /** Hangs from the button in the chat's corner, over the panels, so that it never moves them. */
 export const TransferPanel: React.FC = () => {
   const { mode, anchor } = useTransferPanelStore();
+  const groupId = useChatStore((s) => s.activeGroupId);
+  const group = useChatStore((s) => s.groups.find((g) => g.id === s.activeGroupId));
   const waiting = useFileStore((s) => s.requests.length);
   const [place, setPlace] = useState<Place>(() => placeUnder(null));
   const isOpen = mode !== 'closed';
@@ -65,10 +69,23 @@ export const TransferPanel: React.FC = () => {
       className="panel fixed z-40 flex max-w-[calc(100vw-2rem)] flex-col shadow-panel"
     >
       <div className="panel-header">
-        <h2 className="panel-title">Dosyalar</h2>
+        <div className="min-w-0">
+          <h2 className="panel-title">Dosyalar</h2>
+          {group && <p className="truncate text-xs text-fg-mute">{group.name}</p>}
+        </div>
+        <button
+          type="button"
+          className="pill-quiet shrink-0"
+          onClick={() => {
+            close();
+            useOverlayStore.getState().openSettings('files');
+          }}
+        >
+          Tüm dosyalar
+        </button>
       </div>
       <div className="min-h-0 flex-auto overflow-y-auto p-4">
-        <TransferList />
+        <TransferList groupId={groupId} />
       </div>
     </aside>,
     // The chat may be in a window of its own.

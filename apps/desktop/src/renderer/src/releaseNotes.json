@@ -1,5 +1,12 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Sohbetteki Dosyalar listesi artık yalnızca o grubun dosyalarını gösteriyor. Hepsi Ayarlar > Dosyalar'da, grup adıyla.",
+      "Fareyle üzerine geldiğin mesaj belirginleşiyor."
+    ]
+  },
+  {
     "version": "0.1.88",
     "notes": [
       "Dosyalar düğmesi sohbetin sağ üst köşesine taşındı. Yalnızca dosya gelip giderken ve son bir günde bir şey indirdiysen görünür. Hepsi Ayarlar > Dosyalar'da durur.",

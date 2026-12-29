@@ -1,6 +1,7 @@
 import React from 'react';
 import { FolderDown } from 'lucide-react';
-import { hasRecentDownload } from '../../services/files/transferList';
+import { hasRecentDownload, inGroup } from '../../services/files/transferList';
+import { useChatStore } from '../../stores/useChatStore';
 import { useFileStore, type DownloadStatus } from '../../stores/useFileStore';
 import {
   anchorTransferPanel,
@@ -10,15 +11,26 @@ import {
 
 const ACTIVE: DownloadStatus[] = ['asking', 'pending', 'busy', 'connecting', 'running'];
 
-/** In the corner of the chat, but only while files move or shortly after one was downloaded. */
+/**
+ * In the corner of the chat, but only while files of this group move or shortly after one was
+ * downloaded. Requests count from everywhere, because somebody waits for the answer.
+ */
 export const TransferButton: React.FC = () => {
   const isOpen = useTransferPanelStore((s) => s.mode !== 'closed');
   const waiting = useFileStore((s) => s.requests.length);
-  const sending = useFileStore((s) => s.uploads.length);
-  const receiving = useFileStore(
-    (s) => Object.values(s.statuses).filter((status) => ACTIVE.includes(status)).length,
+  const groupId = useChatStore((s) => s.activeGroupId);
+  const sending = useFileStore(
+    (s) => s.uploads.filter(({ id }) => s.shares[id]?.groupId === groupId).length,
   );
-  const isRecent = useFileStore((s) => hasRecentDownload(Object.values(s.downloads), Date.now()));
+  const receiving = useFileStore(
+    (s) =>
+      Object.entries(s.statuses).filter(
+        ([key, status]) => ACTIVE.includes(status) && s.downloads[key]?.groupId === groupId,
+      ).length,
+  );
+  const isRecent = useFileStore((s) =>
+    hasRecentDownload(inGroup(Object.values(s.downloads), groupId), Date.now()),
+  );
 
   const parts = [
     waiting > 0 && `${waiting} istek`,

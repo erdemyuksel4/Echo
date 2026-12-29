@@ -11,6 +11,10 @@ const RECENT_MS = 24 * 60 * 60_000;
 export const hasRecentDownload = (downloads: Download[], now: number): boolean =>
   downloads.some(({ changedAt }) => now - changedAt < RECENT_MS);
 
+/** Without a group, everything. */
+export const inGroup = <T extends { groupId: string }>(items: T[], groupId?: string | null): T[] =>
+  groupId === undefined ? items : items.filter((item) => item.groupId === groupId);
+
 export interface TransferSection {
   title: string;
   transfers: Transfer[];

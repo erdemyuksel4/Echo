@@ -1426,6 +1426,13 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
 
+## Sonraki sürüm (yayınlanmadı)
+
+- [x] Sohbetteki Dosyalar düğmesi ve listesi açık olan grubun dosyalarını gösterir, tümü Ayarlar > Dosyalar'da grup adıyla durur. Başka gruptan gelen indirme isteği yine her yerde görünür, çünkü karşıdaki cevap bekler.
+- [x] Üzerine gelinen mesaj renk değiştirir (kanal, alt başlık ve özel mesaj).
+- [ ] "İlk mesaja geri dön" isteğinin ne olduğu soruldu.
+- **Nasıl denendi:** birim testleri, iki istemciyle `filelist`, `hover`, `dmunread`.
+
 ## v0.1.88: normal pencere, widget kapatma, izinsiz ilk 5 dakika (2026-12-29)
 
 - [x] Dosyalar düğmesi sohbetin sağ üst köşesinde (`TransferButton`). Yalnızca dosya gelip giderken veya son 24 saatte bir indirme olduysa görünür.

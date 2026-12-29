@@ -223,8 +223,8 @@ const ChatMessage: React.FC<Props> = ({
         isHighlighted
           ? 'bg-accent/50 ring-2 ring-inset ring-accent-hi'
           : isAddressed
-            ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi'
-            : 'bg-card'
+            ? 'bg-accent/25 ring-1 ring-inset ring-accent-hi hover:bg-accent/40'
+            : 'bg-card hover:bg-raised-hi'
       }`}
     >
       {/* Action Toolbar on Hover */}

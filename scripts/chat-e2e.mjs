@@ -1684,6 +1684,42 @@ const scenarios = {
     check('filelist: off the list but still on the disk', arrived() === 6);
     await choose(a, 'Paylaştıkların');
     check('filelist: A shared none', (await a.eval(rows)) === 0);
+    await press('.chat-column');
+    await a.createGroup();
+    await a.until(`!!__messageBox()`, 'second group');
+    await sleep(500);
+    check(
+      'filelist: another group shows none of them',
+      await a.eval(`!document.querySelector('[data-opens-files]')`),
+    );
+    await a.click('Ayarlar');
+    await a.until(`!!document.querySelector('[role=dialog][aria-label="Ayarlar"]')`, 'settings');
+    await choose(a, 'Dosyalar');
+    await a.until(`${rows} === 5`, 'all files');
+    check('filelist: the settings have all, with their group', await sees(a, 'Test B · E2E'));
+  },
+
+  // The message under the mouse stands out.
+  async hover(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    await say(b, 'üstüne gel');
+    await say(b, 'bu değil');
+    await sees(a, 'bu değil');
+    const colors = () =>
+      a.eval(
+        `[...document.querySelectorAll('[data-message-id]')].slice(-2).map((m) => getComputedStyle(m).backgroundColor)`,
+      );
+    const [before] = await colors();
+    const { x, y } = await a.eval(`(() => {
+      const box = [...document.querySelectorAll('[data-message-id]')].at(-2).getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    })()`);
+    await a.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await sleep(400);
+    const [over, other] = await colors();
+    check('hover: the message changes its colour', over !== before, `${before} > ${over}`);
+    check('hover: the one below does not', other === before);
   },
 
   // Right after sharing nobody has to ask.

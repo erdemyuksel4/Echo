@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { ArrowDown, ArrowUp, ListX } from 'lucide-react';
 import { cancelDownload } from '../../services/files/downloading';
 import { formatBytes } from '../../services/files/fileText';
-import { groupTransfers, type Transfer } from '../../services/files/transferList';
+import { groupTransfers, inGroup, type Transfer } from '../../services/files/transferList';
 import { formatClock } from '../../services/messageDates';
 import { serverNow } from '../../services/serverClock';
-import { memberNameIn } from '../../stores/useChatStore';
+import { memberNameIn, useChatStore } from '../../stores/useChatStore';
 import { useFileStore } from '../../stores/useFileStore';
 import { DownloadLine } from './DownloadLine';
 import { RequestList } from './RequestList';
@@ -18,9 +18,13 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: 'share', label: 'Paylaştıkların' },
 ];
 
-const TransferRow: React.FC<{ transfer: Transfer }> = ({ transfer }) => {
+const TransferRow: React.FC<{ transfer: Transfer; showsGroup: boolean }> = ({
+  transfer,
+  showsGroup,
+}) => {
   const isDownload = transfer.kind === 'download';
-  const { name, size } = isDownload ? transfer.download : transfer.share;
+  const { name, size, groupId } = isDownload ? transfer.download : transfer.share;
+  const group = useChatStore((s) => showsGroup && s.groups.find((g) => g.id === groupId)?.name);
   const Icon = isDownload ? ArrowDown : ArrowUp;
   const from = isDownload && memberNameIn(transfer.download.groupId, transfer.download.peerId);
   return (
@@ -39,7 +43,9 @@ const TransferRow: React.FC<{ transfer: Transfer }> = ({ transfer }) => {
             {name}
           </span>
           <span className="block truncate text-[11px] text-fg-mute">
-            {[formatBytes(size), formatClock(transfer.time), from].filter(Boolean).join(' · ')}
+            {[formatBytes(size), formatClock(transfer.time), from, group]
+              .filter(Boolean)
+              .join(' · ')}
           </span>
         </span>
         {isDownload && transfer.download.isDone && (
@@ -62,18 +68,24 @@ const TransferRow: React.FC<{ transfer: Transfer }> = ({ transfer }) => {
   );
 };
 
-/** All files that went or go from one computer to the other, also when the message is gone. */
-export const TransferList: React.FC = () => {
+/**
+ * The files that went or go from one computer to the other, also when the message is gone: those of
+ * one group, or all of them when no group is given.
+ */
+export const TransferList: React.FC<{ groupId?: string | null }> = ({ groupId }) => {
   const [filter, setFilter] = useState<Filter>('all');
   const downloads = useFileStore((s) => s.downloads);
   const shares = useFileStore((s) => s.shares);
   const uploads = useFileStore((s) => s.uploads);
   const sections = groupTransfers(
-    filter === 'share' ? [] : Object.values(downloads),
-    filter === 'download' ? [] : Object.values(shares),
+    filter === 'share' ? [] : inGroup(Object.values(downloads), groupId),
+    filter === 'download' ? [] : inGroup(Object.values(shares), groupId),
     new Set(uploads.map((u) => u.id)),
     serverNow(),
   );
+
+  // Files are shared in groups only.
+  if (groupId === null) return <RequestList />;
 
   return (
     <div className="space-y-4">
@@ -101,7 +113,11 @@ export const TransferList: React.FC = () => {
         <section key={title} className="space-y-2">
           <h3 className="section-label">{title}</h3>
           {transfers.map((transfer) => (
-            <TransferRow key={transfer.key} transfer={transfer} />
+            <TransferRow
+              key={transfer.key}
+              transfer={transfer}
+              showsGroup={groupId === undefined}
+            />
           ))}
         </section>
       ))}

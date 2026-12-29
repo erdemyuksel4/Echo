@@ -43,7 +43,11 @@ interface DmChatAreaProps {
 
 function bubbleStyle(text: string, isMe: boolean): string {
   if (countOnlyEmojis(text) > 0) return '';
-  return `px-4 py-2.5 ${isMe ? 'bg-accent text-white rounded-tr-none' : 'bg-card rounded-tl-none'}`;
+  return `px-4 py-2.5 ${
+    isMe
+      ? 'bg-accent text-white rounded-tr-none group-hover:bg-accent-hi'
+      : 'bg-card rounded-tl-none group-hover:bg-raised-hi'
+  }`;
 }
 
 export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
@@ -188,7 +192,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                   {msg.id === timeline.newMessagesFromId && <NewMessagesLine />}
                   <div
                     data-joined={joins.toPrevious || undefined}
-                    className={`flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'} ${
+                    className={`group flex gap-3 text-left ${isMe ? 'flex-row-reverse' : 'flex-row'} ${
                       joins.toPrevious ? '!mt-1' : ''
                     }`}
                   >
@@ -232,7 +236,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
                           )
                         }
                         title={joins.toPrevious ? timeStr : undefined}
-                        className={`w-fit select-text break-words rounded-2xl text-sm text-fg ${
+                        className={`w-fit select-text break-words rounded-2xl transition-colors text-sm text-fg ${
                           isMe ? 'ml-auto' : ''
                         } ${bubbleStyle(msg.content, isMe)}`}
                       >
