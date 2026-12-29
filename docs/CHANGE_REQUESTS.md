@@ -16,3 +16,10 @@ Patron onaylamadan uygulanmaz.
 
 - **Görsel yükleme hatası:** `uploadImageAttachment()` çağrısı hata veriyor. Muhtemel neden: `wrangler dev` çalışmıyor olabilir veya `/api/groups/:id/attachments` endpoint CORS/auth sorunu yaşıyor. Faz 8 cilalama aşamasında incelenecek.
 - **Giphy — "sonuç bulunamadı":** `/api/giphy/search` proxy'si `GIPHY_API_KEY` ortam değişkeni olmadan fallback public key'i dönemiyor veya Giphy isteği hata alıyor. Faz 8'de debug edilecek.
+
+---
+
+## Tasarım atölyesi (ertelendi, kesin değil — 29.12.2026)
+
+- Hazır modüllerle kod yazmadan arayüz tasarlama, belirli sınıflar için sınırlı CSS, dosyayla paylaşım. JS eklentisi yok.
+- Plan: `docs/plans/ileride/tasarim-atolyesi.md`. Patron yeniden açmadan başlanmaz.
