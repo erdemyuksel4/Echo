@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Send, MessageSquare } from 'lucide-react';
-import { type Message } from '@echo/shared';
+import { Send, MessageSquare } from 'lucide-react';
+import { THREAD_WIDTH, type GiphyItem, type Message } from '@echo/shared';
 import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
 import { useEscapeClose } from '../hooks/useEscapeClose';
@@ -8,6 +8,8 @@ import { useHostWindow } from '../hooks/useHostWindow';
 import { ChatMessageItem } from './ChatMessageItem';
 import { isTooLong, LengthCounter, WriteBlock } from './ConversationParts';
 import { useWriteBlock } from '../hooks/useWriteBlock';
+import { EmojiSuggestionList } from './EmojiSuggestionList';
+import { useEmojiSuggestions } from '../hooks/useEmojiSuggestions';
 import { MessageTools } from './MessageTools';
 import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
@@ -51,6 +53,10 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
     inputRef.current?.focus();
   }, [rootMessage.id]);
 
+  const emojiSuggestions = useEmojiSuggestions(inputRef, setContent);
+  const sendGif = (gif: GiphyItem): void =>
+    wsService.sendMessage(channelId, gif.url, undefined, undefined, rootMessage.id);
+
   const writeBlock = useWriteBlock(useChatStore((s) => s.activeGroupId));
 
   const handleSend = (e?: React.FormEvent) => {
@@ -69,6 +75,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
       formatSelection(e.currentTarget, format, setContent);
       return;
     }
+    if (emojiSuggestions.handleKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -80,10 +87,20 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 
   return (
     <div
-      className={`panel flex flex-shrink-0 flex-col ${
-        isDetached ? 'h-full w-full' : 'max-h-full w-80 xl:w-96'
-      }`}
+      style={isDetached ? undefined : { flex: `0 1 ${THREAD_WIDTH}px` }}
+      className={`panel relative flex min-w-0 flex-col ${isDetached ? 'h-full w-full' : 'max-h-full'}`}
     >
+      <button
+        type="button"
+        data-dock-strip
+        title="Kapatmak için çift tıkla"
+        aria-label="Alt başlığı kapat"
+        className="absolute inset-x-0 top-0 z-20 h-2.5 cursor-default bg-white/5 transition-colors hover:bg-white/15"
+        onDoubleClick={onClose}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') onClose();
+        }}
+      />
       {/* Panel Header */}
       <div className="panel-header">
         <div className="flex items-center gap-2 min-w-0">
@@ -92,15 +109,6 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
             <span className="text-[11px] text-fg-mute truncate">#{channelName} kanalında</span>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="icon-button"
-          title="Alt Başlığı Kapat (Esc)"
-        >
-          <X className="h-4 w-4" />
-        </button>
       </div>
 
       {/* Root Message Box (Sticky Preview) */}
@@ -142,6 +150,7 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
 
       {/* Thread Input Area */}
       <div className="relative p-3">
+        <EmojiSuggestionList suggestions={emojiSuggestions} />
         <LengthCounter text={content} />
         {writeBlock && <WriteBlock text={writeBlock} />}
         <form
@@ -149,13 +158,16 @@ export const ThreadPanel: React.FC<ThreadPanelProps> = ({
           hidden={writeBlock !== null}
           className="relative [&:not([hidden])]:flex items-center gap-2"
         >
-          <MessageTools inputRef={inputRef} onChange={setContent} />
+          <MessageTools inputRef={inputRef} onChange={setContent} onGif={sendGif} />
           <div className="relative flex-1 flex items-center">
             <input
               ref={inputRef}
               type="text"
               value={content}
-              onChange={(e) => setContent(e.target.value)}
+              onChange={(e) => {
+                setContent(e.target.value);
+                emojiSuggestions.update(e.target);
+              }}
               onKeyDown={handleKeyDown}
               placeholder="Alt mesaja yanıt yaz..."
               className="h-10 w-full rounded-full bg-ink px-4 text-xs text-white placeholder-fg-mute"

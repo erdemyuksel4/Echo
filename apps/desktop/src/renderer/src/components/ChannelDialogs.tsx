@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import type { Channel } from '@echo/shared';
-import { useEscapeClose } from '../hooks/useEscapeClose';
 import { wsService } from '../services/websocket';
 import { Backdrop } from './ui/Backdrop';
 
@@ -9,7 +8,6 @@ export const DialogFrame: React.FC<{
   onClose: () => void;
   children: React.ReactNode;
 }> = ({ title, onClose, children }) => {
-  useEscapeClose(true, onClose);
   return (
     <Backdrop onClose={onClose}>
       <div role="dialog" aria-label={title} className="w-full max-w-sm rounded-2xl bg-panel p-6">

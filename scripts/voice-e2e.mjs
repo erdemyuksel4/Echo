@@ -45,6 +45,8 @@ async function setSlider(client, name, label, percent) {
   })()`);
 }
 
+const ESCAPE = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`;
+
 const scenarios = {
   async basic(a, b) {
     await a.joinVoice();
@@ -401,14 +403,14 @@ const scenarios = {
     await sleep(1200);
     const stopped = await b.peak(1500);
     check('effects: a second press stops it', stopped < SILENT, stopped.toFixed(5));
-    await a.click('Kapat');
+    await a.eval(ESCAPE);
     await a.click('Sağırlaştır');
     await a.click('Ses Efektleri');
     await a.until(`${count} === 2`, 'effects again');
     await press('kisa');
     check('effects: B hears it while A is deafened', (await b.hears(3000)) !== null);
     await sleep(3000);
-    await a.click('Kapat');
+    await a.eval(ESCAPE);
     await a.click('Sağırlaştırmayı Kaldır');
     check('effects: the microphone still works', (await b.hears()) !== null);
     await a.cdp('Page.reload');
@@ -530,7 +532,7 @@ const scenarios = {
     const during = (await b.eval('__loudness(13800)')).rms;
     const ratio = during / speech;
     check('effect level: the voice stays as loud', ratio > 0.8 && ratio < 1.25, ratio.toFixed(2));
-    await a.click('Kapat');
+    await a.eval(ESCAPE);
     await a.click('Mikrofonu Kapat');
     await sleep(500);
     const muted = await b.peak(2000);

@@ -1,4 +1,5 @@
 import React from 'react';
+import { searchEmojis } from '../services/emojiSearch';
 import { EMOJI_GROUPS, insertAt, rememberEmoji } from '../services/emojis';
 
 interface Props {
@@ -6,10 +7,11 @@ interface Props {
   onChange: (text: string) => void;
   /** The ones used last, as they were when the list was opened. */
   recent: string[];
+  query: string;
 }
 
 /** All emojis; it stays open, so that several can be chosen. */
-export const EmojiList: React.FC<Props> = ({ inputRef, onChange, recent }) => {
+export const EmojiList: React.FC<Props> = ({ inputRef, onChange, recent, query }) => {
   const choose = (emoji: string): void => {
     const input = inputRef.current;
     if (!input) return;
@@ -21,10 +23,13 @@ export const EmojiList: React.FC<Props> = ({ inputRef, onChange, recent }) => {
     setTimeout(() => input.setSelectionRange(next.cursor, next.cursor), 0);
   };
 
-  const groups =
-    recent.length > 0
-      ? [{ label: 'Son kullanılanlar', emojis: recent }, ...EMOJI_GROUPS]
-      : EMOJI_GROUPS;
+  const found = query.trim() ? searchEmojis(query).map((m) => m.emoji) : null;
+  const groups = found
+    ? [{ label: found.length > 0 ? 'Bulunanlar' : 'Bu adda bir emoji yok', emojis: found }]
+    : [
+        ...(recent.length > 0 ? [{ label: 'Son kullanılanlar', emojis: recent }] : []),
+        ...EMOJI_GROUPS,
+      ];
 
   return (
     <div aria-label="Emojiler">

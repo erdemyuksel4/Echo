@@ -1,5 +1,17 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Mesaja :lau gibi yazınca emoji önerilir. Türkçe de olur, örneğin :kahkaha.",
+      "Emoji ve GIF aynı pencerede, ortak bir aramayla. Eski görsel düğmesi artık her türlü dosyayı gönderir.",
+      "Dosyalar penceresi: istekler, inenler ve paylaştıkların tek yerde, en yenisi üstte. Birden çok isteği bir kerede kabul edebilirsin.",
+      "Alt başlık açılınca sohbet daralmaz, yanına yer açılır.",
+      "Yanıtla'ya basınca hemen yazmaya başlayabilirsin.",
+      "Resim ve GIF'lerin çerçevesi artık tam kendi boyutlarında.",
+      "Çarpı düğmeleri kalktı. Pencereler Esc ile, boş bir yere veya açtığın düğmeye yeniden basınca kapanır."
+    ]
+  },
+  {
     "version": "0.1.86",
     "notes": [
       "Mesajdaki tepkinin üstüne gelince kimlerin bıraktığını görürsün.",

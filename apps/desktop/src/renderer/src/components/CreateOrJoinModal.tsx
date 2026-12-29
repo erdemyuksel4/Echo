@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { useEscapeClose } from '../hooks/useEscapeClose';
 import { SERVER_HTTP_URL } from '../config';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
@@ -21,8 +20,6 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEscapeClose(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -141,7 +138,7 @@ export const CreateOrJoinModal: React.FC<Props> = ({ isOpen, onClose }) => {
   };
 
   return (
-    <Backdrop>
+    <Backdrop onClose={onClose}>
       <div className="w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-2xl">
         <div className="flex border-b border-line pb-3 mb-4">
           <button

@@ -9,7 +9,8 @@ import {
 import { without } from '../records';
 import { isSamePeer, useFileStore, type PeerRequest } from '../../stores/useFileStore';
 import { memberNameIn } from '../../stores/useChatStore';
-import { alertMessage } from '../alert';
+import { showFirstRequest } from '../../stores/useTransferPanelStore';
+import { alertTogether } from '../alert';
 import { wsService } from '../websocket';
 import { FileConnection } from './fileConnection';
 
@@ -114,7 +115,13 @@ function handleAsk(groupId: string, peerId: string, id: string): void {
   answer(share, peerId, 'pending');
   if (useFileStore.getState().requests.some(isSamePeer(request))) return;
   useFileStore.setState(({ requests }) => ({ requests: [...requests, request] }));
-  alertMessage(memberNameIn(groupId, peerId), `${share.name} dosyanı indirmek istiyor`);
+  showFirstRequest(useFileStore.getState().requests.length);
+  alertTogether(
+    `request:${peerId}`,
+    memberNameIn(groupId, peerId),
+    `${share.name} dosyanı indirmek istiyor`,
+    (more) => `${more} dosyanı daha indirmek istiyor`,
+  );
 }
 
 function start(share: SharedFile, peerId: string): void {

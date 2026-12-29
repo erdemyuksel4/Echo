@@ -9,7 +9,7 @@ import {
 } from '@echo/shared';
 import { without } from '../records';
 import { useFileStore, type DownloadStatus } from '../../stores/useFileStore';
-import { alertMessage } from '../alert';
+import { alertTogether } from '../alert';
 import { wsService } from '../websocket';
 import { FileConnection } from './fileConnection';
 
@@ -178,7 +178,7 @@ function connect(download: Download, session: string): FileConnection {
     if (!next.isDone) return;
     endAttempt(key);
     setStatus(key, null);
-    alertMessage('Dosya indi', next.name);
+    alertTogether('done', 'Dosya indi', next.name, (more) => `${more} dosya daha indi`);
   };
 
   const connection = new FileConnection({

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { useEscapeClose } from '../hooks/useEscapeClose';
 import { markVersionSeen, notesSince, seenVersion, type ReleaseNotes } from '../services/whatsNew';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useOverlayStore } from '../stores/useOverlayStore';
@@ -29,11 +28,10 @@ export const WhatsNew: React.FC = () => {
     markVersionSeen(current);
     setReleases([]);
   };
-  useEscapeClose(isShown, close);
   if (!isShown) return null;
 
   return (
-    <Backdrop>
+    <Backdrop onClose={close}>
       <div
         role="dialog"
         aria-label="Echo güncellendi"

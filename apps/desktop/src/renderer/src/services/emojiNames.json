@@ -1,0 +1,908 @@
+{
+  "😀": [
+    "grinning grinning_face",
+    "sırıtan yüz,gülen yüz,gülme,keyifli,lol,mutlu,neşeli,sırıtma,yüz"
+  ],
+  "😃": [
+    "smiley",
+    "ağzı açık sırıtma,ağzı açık gülen yüz,ağzı açık gülümseme,gülen yüz,gülme,gülümseme,lol,neşeli,yüz"
+  ],
+  "😄": [
+    "smile",
+    "gülen gözlerle ağzı açık sırıtma,ağzı açık gülen gözler,gülen gözlerle ağzı açık gülümseme,gülen yüz,gülme,gülümseme,lol,neşeli,yüz"
+  ],
+  "😁": [
+    "grin",
+    "gülen gözlerle sırıtma,gülen gözlerle sırıtan yüz,gülen yüz,gülme,gülümseme,gülümseyen gözler,lol,neşeli,yüz"
+  ],
+  "😆": [
+    "laughing satisfied",
+    "kapalı gözlerle ağzı açık sırıtma,32 diş,ağız,ahaha,çok komik,gözler kapalı,gülmek,hahaha,kahkaha"
+  ],
+  "😅": ["sweat_smile", "soğuk terli ağzı açık gülümseme,heyecanlı,soğuk ter,stresli,yüz"],
+  "🤣": [
+    "rofl rolling_on_the_floor_laughing",
+    "gülmekten yerlere yatma,ahaha,çok komik,gözümden yaş geldi,gözyaşı,gülme,hahaha,kahkaha,komik"
+  ],
+  "😂": [
+    "joy",
+    "sevinç gözyaşları,ağlamak,gözyaşı,gülmek,gülmekten ağlamak,haha,inanılmaz,kahkaha,katılmak"
+  ],
+  "🙂": [
+    "slightly_smiling_face slight_smile",
+    "hafifçe gülümseyen yüz,gülme,gülümseme,hafifçe gülümseme,mutlu,neşeli,yüz"
+  ],
+  "🙃": ["upside_down_face upside_down", "ters yüz,gülme,gülümseme,hehe,yüz"],
+  "😉": ["wink winking_face", "göz kırpan yüz,cilve,göz kırpma,yüz"],
+  "😊": [
+    "blush",
+    "ağzı açık gülme,gülen gözlerle gülümseme,gülümseyen gözler,gülümseyen yüz,gülümseyen yüz ve gözler,samimi,sevecen,yüz"
+  ],
+  "😇": ["innocent", "ışık halkalı gülümseme,gülümseme,hare,ışık halkası,melek,yüz"],
+  "🥰": [
+    "smiling_face_with_three_hearts smiling_face_with_3_hearts",
+    "3 kalpli gülümseyen yüz,aşık,aşk,çarpılma,gülen yüz,hayranlık,ilk görüşte aşk,kalp,mutluluk"
+  ],
+  "😍": ["heart_eyes", "kalp gözlü gülümseme,aşk,değer verme,gözler,kalp,kalpler,romantik,yüz"],
+  "🤩": ["star_struck", "yıldız çarpmış,gözler,heyecanlı,sırıtan,surat,vov,yıldız,yüz"],
+  "😘": ["kissing_heart", "öpücük gönderen yüz,aşk,muah,muck,öptüm,romantik,sevgi,yüz"],
+  "😗": ["kissing kissing_face", "öpen yüz,aşk,cilve,muah,muck,öpücük,sevgi,yüz"],
+  "😚": [
+    "kissing_closed_eyes",
+    "kapalı gözlerle öpen yüz,aşk,gözler kapalı,gözler kapalı öpüşme,öpücük yollama,yüz"
+  ],
+  "😙": [
+    "kissing_smiling_eyes",
+    "gülen gözlerle öpen yüz,gülümseme,gülümseyen gözler,gülümseyerek öpen yüz,öptüm,öpücük,yüz"
+  ],
+  "🥲": [
+    "smiling_face_with_tear",
+    "gözü yaşlı gülümseyen yüz,acı,duygulanmış,gözyaşı,gülümseme,gururlu,hislenmiş,memnun,minnettar"
+  ],
+  "😋": [
+    "yum",
+    "lezzetli yiyecek beğenen yüz,gülümseyen yüz,harika yemek,keyifli yemek,lezzetli,oh oh harika,yüz"
+  ],
+  "😛": ["stuck_out_tongue", "dil dışarıda,dil çıkarmış yüz,dil dışarıda kalmış,komik,şapşal,yüz"],
+  "😜": [
+    "stuck_out_tongue_winking_eye",
+    "dili dışarda göz kırpma,dil dışardayken göz kırpma,göz kırpma,haylaz,kışkırtma,şaka,yaramaz,yüz"
+  ],
+  "🤪": ["zany_face", "çılgın surat,büyük,çılgın,deli,göz,gözler,küçük,surat"],
+  "😝": [
+    "stuck_out_tongue_closed_eyes",
+    "dil dışarıda ve gözler kapalı,dil dışarıda,gözler kapalı,gözler kapalı ve dil dışarıda,iğrenç,korkunç,öğk,yüz"
+  ],
+  "🤑": [
+    "money_mouth_face money_mouth",
+    "para ağızlı yüz,ağız,gözünü para bürümüş,para,para göz,yüz"
+  ],
+  "🤗": ["hugs hugging hugging_face", "kucaklayarak gülümseme,heyecanlı,kucaklama,sarılma,yüz"],
+  "🤭": [
+    "hand_over_mouth face_with_hand_over_mouth",
+    "eliyle ağzını kapatan yüz,a ah,sır,şok olmak,süpriz,surat,tüh"
+  ],
+  "🤫": ["shushing_face", "sus işareti yapan yüz,sessiz,şişt,şş,surat"],
+  "🤔": ["thinking thinking_face", "düşünen yüz,düşünme,yüz"],
+  "🤐": [
+    "zipper_mouth_face zipper_mouth",
+    "ağzı fermuarlı yüz,ağız,ağzı fermuarlı,ağzım kapalı,fermuar,sır,yüz"
+  ],
+  "🤨": [
+    "raised_eyebrow face_with_raised_eyebrow",
+    "tek kaşı çatık yüz,güvenmeyen,şüpheci,surat,tek kaşı havada"
+  ],
+  "😐": ["neutral_face", "duygusuz yüz,duygusuz,etkilenmemiş,nötr,umurumda değil,yorum yok,yüz"],
+  "😑": ["expressionless", "ifadesiz yüz,ifadesizlik,kıskanç,umurumda değil,yorum yok,yüz"],
+  "😶": ["no_mouth", "ağzı olmayan yüz,ağız,ifadesiz,sakin,sesi kesilmiş,sessiz,sır,suskun,yüz"],
+  "😏": [
+    "smirk smirking_face",
+    "imalı gülümseme,hin,kuşkucu,sinsi,yapmacık gülümseme,yapmacık gülümseyen,yapmacık gülümseyen yüz,yüz"
+  ],
+  "😒": [
+    "unamused unamused_face",
+    "keyifsiz yüz,canı sıkkın,canım sıkıldı,garip,keyifsiz,mutsuz,neyse,sıkılmış,yüz"
+  ],
+  "🙄": [
+    "roll_eyes rolling_eyes face_with_rolling_eyes",
+    "gözlerini deviren yüz,bana ne,banane,beni ilgilendirmez,bilemiyorum,göz devirme,her neyse,hmm,neyse"
+  ],
+  "😬": [
+    "grimacing",
+    "dişlerini gösteren yüz,dişçi,dişlerini sıkmak,endişeli,tedirgin,yüz,yüzünü ekşitme"
+  ],
+  "🤥": ["lying_face liar", "yalan söyleyen yüz,pinokyo,yalan söyleme,yüz"],
+  "😌": ["relieved relieved_face", "rahatlamış yüz,huzur,rahatlamış,yüz"],
+  "😔": [
+    "pensive pensive_face",
+    "düşünceli yüz,dargın,düşünceli,gemileri batmış,karamsar,üzgün,yüz"
+  ],
+  "😪": ["sleepy sleepy_face", "uykulu yüz,ağlayan yüz,yorgun,yüz"],
+  "🤤": ["drooling_face drool", "salya akıtan yüz,ağzı sulanmış,salya akıtma,yüz"],
+  "😴": [
+    "sleeping sleeping_face",
+    "uyuyan yüz,esnemek,iyi geceler,iyi uykular,şekerleme,tatlı rüyalar,uyku,uykulu,uyumak"
+  ],
+  "😷": ["mask", "maskeli yüz,grip,hasta,maske,nezle,rahatsız,soğuk,tıbbi maske,yüz"],
+  "🤒": [
+    "face_with_thermometer thermometer_face",
+    "ağzında termometre olan yüz,ateş,grip,hasta,nezle,termometre,yüz"
+  ],
+  "🤕": ["face_with_head_bandage head_bandage", "kafası sarılı yüz,bandaj,yara,yaralı,yüz"],
+  "🤢": [
+    "nauseated_face sick",
+    "kusmak üzere olan yüz,iğrenç,istifra,kusmak üzere,midesi bulanmış,yüz"
+  ],
+  "🤮": ["vomiting_face face_vomiting", "kusan yüz,hasta,istifra,kusmak,kusmuk,surat"],
+  "🤧": ["sneezing_face sneeze", "hapşıran yüz,çok yaşa,grip,hapşırma,hasta,nezle,yüz"],
+  "🥵": [
+    "hot_face",
+    "kızarmış yüz,ateşlenmek,çarpıntı,hararet,nefes nefese,sıcak,sıcak çarpması,terleme,tükenmek"
+  ],
+  "🥶": [
+    "cold_face",
+    "üşümüş yüz,buz,buz gibi,buz kesme,donma,kış,mavi surat,morarmış yüz,sıfırın altı"
+  ],
+  "🥴": [
+    "woozy_face",
+    "sarhoş yüz,akşamdan kalma,alkollü,baş dönmesi,çakırkeyif,kaymış gözler,sarhoş,şaşı,sersemlemiş"
+  ],
+  "😵": ["dizzy_face", "sersemlemiş yüz,başı dönen,baygınlık,hasta,sersemlemiş,yüz"],
+  "🤯": ["exploding_head", "patlayan kafa,aklını başından almak,şaşırmış,şok olmuş,şoke,surat"],
+  "🤠": [
+    "cowboy_hat_face cowboy face_with_cowboy_hat",
+    "kovboy şapkalı yüz,kadın kovboy,kovboy,kovboy şapkası yüzü,şapka,yüz"
+  ],
+  "🥳": [
+    "partying_face",
+    "partide eğlenen yüz,doğum günü,eğlence,iyi ki doğdun,konfeti,kutlama,mutlu yıllar,neşeli,oley"
+  ],
+  "🥸": [
+    "disguised_face",
+    "gizlenmiş yüz,ajan,bıyık,burun,casus,gözlük,kimliğini gizlemek,kılık değiştirmek,maskeli"
+  ],
+  "😎": [
+    "sunglasses",
+    "güneş gözlüklü gülümseme,cool,gülümseme,güneş gözlüğü,güneş gözlükleri,güneş gözlükleriyle gülümseme,havalı,janti,kanka"
+  ],
+  "🤓": [
+    "nerd_face nerd",
+    "ukala yüz,akıllı,bilgili,bilmiş,çalışkan,gözlük,gözlüklü,inek öğrenci,ukala"
+  ],
+  "🧐": [
+    "monocle_face face_with_monocle",
+    "tek cam gözlüklü yüz,havalı,kendini beğenmiş,klas,surat,tek cam gözlük,varlıklı,zengin"
+  ],
+  "😕": [
+    "confused confused_face",
+    "kafası karışık yüz,bilmiyorum,emin olmayan,kafası karışmış,yüz"
+  ],
+  "😟": ["worried worried_face", "endişeli yüz,endişeli,gergin,yüz"],
+  "🙁": ["slightly_frowning_face slight_frown", "biraz asık surat,asık surat,endişeli,yüz"],
+  "😮": ["open_mouth", "ağzı açık yüz,ağız,ağzı açık,şaşkın,şok,süpriz,yüz"],
+  "😯": ["hushed hushed_face", "şaşkın yüz,şaşırmış,şok olmuş,yüz"],
+  "😲": ["astonished", "afallamış yüz,afallamış,şaşkın,şoke olmuş,tamamen şoke olmuş,yüz"],
+  "😳": [
+    "flushed flushed_face",
+    "kızarmış ve şaşkın yüz,kızarmış,şaşırmış,şaşkınlık içinde,şok,tuhaf,yüz"
+  ],
+  "🥺": [
+    "pleading_face",
+    "yalvaran yüz,acıklı bakışlar,af dilemek,gözleri dolmak,koca göz,lütfen,merhamet,pişmanlık,üzgün"
+  ],
+  "😦": [
+    "frowning",
+    "hoşnutsuz yüz,açık ağızlı hoşnutsuz yüz,ağzı açık,boş bulunmuş,hoşnutsuz,korkmuş,yüz"
+  ],
+  "😧": ["anguished", "kederli yüz,acı çeken,kederli,mutsuz,şaşkın,yüz"],
+  "😨": ["fearful fearful_face", "korkulu yüz,endişeli,korkmuş,korkulu,yüz"],
+  "😰": [
+    "cold_sweat",
+    "terli ve endişeli yüz,açık ağız,endişeli,korkmuş,korkulu yüz,soğuk ter,soğuk ter döken mavi yüz,yüz"
+  ],
+  "😥": [
+    "disappointed_relieved",
+    "üzgün ama rahatlamış yüz,canı sıkkın,canı sıkkın ama rahatlamış,endişeli,kafası karışmış,karışık,rahatlamış,üzgün,yırttık!"
+  ],
+  "😢": ["cry crying_face", "ağlayan yüz,ağlama,gözyaşları,mutsuz,üzgün,üzüntülü,yüz"],
+  "😭": ["sob", "avaz avaz ağlayan yüz,ağlama,avaz avaz ağlama,gözyaşları,mutsuz,üzgün,yüz"],
+  "😱": [
+    "scream",
+    "korkuyla çığlık atan yüz,korkmuş,korku,korku içinde bağıran yüz,korkunç,korkuyla haykıran yüz,yüz"
+  ],
+  "😖": ["confounded", "kafası çok karışık yüz,kafası çok karışmış,kızgın,pişman,yüz"],
+  "😣": [
+    "persevere",
+    "kararlı yüz,baş ağrısı,dayanıklı,dikkatli,inatçı,kararlı,konsantre olmuş,yüz,zorlanan yüz"
+  ],
+  "😞": ["disappointed", "memnuniyetsiz yüz,kırgın,kırgınlık,mutsuz,umutsuz,yüz"],
+  "😓": ["sweat", "soğuk ter,baş ağrısı,endişeli,soğuk terli yüz,yüz"],
+  "😩": [
+    "weary weary_face",
+    "çok yorgun,acıkmış,hayır,olamaz,pişman,uykulu,yorgun yüz,yorulmuş,yüz"
+  ],
+  "😫": ["tired_face", "yorgun yüz,hapşuran yüz,perişan,pişman,üzgün,yorgun,yüz"],
+  "🥱": [
+    "yawning_face",
+    "esneyen yüz,esneme,iyi geceler,iyi uykular,sıkıcı,sıkılmış,uykulu,uykusuz,uyuklama"
+  ],
+  "😤": [
+    "triumph",
+    "burnundan soluyan yüz,ben kazandım,ben kazandım yüzü,burnundan soluyan,kızgın,mutsuz,sinirli,yüz,zafer"
+  ],
+  "😡": [
+    "pout rage pouting_face",
+    "somurtkan yüz,deli gibi,kırmızı somurtkan yüz,kırmızı yüz,öfkeli,somurtkan,yüz"
+  ],
+  "😠": ["angry angry_face", "öfkeli yüz,deli gibi,kızgın,mutsuz,öfkeli,yüz"],
+  "🤬": [
+    "cursing_face face_with_symbols_over_mouth",
+    "ağzında semboller olan yüz,kızgın,kızmış,küfür eden,küfür etmek,sembol surat,sensör,surat"
+  ],
+  "😈": [
+    "smiling_imp",
+    "boynuzlu gülen yüz,boynuzlar,boynuzlu gülümseme,gülümseme,şeytani gülümseme,yüz"
+  ],
+  "👿": ["imp", "boynuzlu kızgın yüz,kızgın,küçük şeytan,şeytan,şeytani,yüz"],
+  "💀": ["skull skeleton", "kafatası,cadılar bayramı,canavar,iskelet,masal,ölüm,yüz"],
+  "💩": ["hankey poop shit", "kaka,kaka yığını,leş,pislik,yığın"],
+  "🤡": ["clown_face clown", "palyaço yüzü,palyaço,yüz"],
+  "👹": [
+    "japanese_ogre ogre",
+    "dev,canavar,japon,japon canavarı,korkunç,maske,oni,peri masalı,yaratık"
+  ],
+  "👻": ["ghost", "hayalet,cadılar bayramı,öcü,peri masalı,yüz"],
+  "👽": ["alien", "uzaylı,dünya dışı,fantastik,peri masalı,ufo,yabancı,yaratık,yüz"],
+  "👾": [
+    "space_invader alien_monster",
+    "uzaylı canavar,canavar,dünya dışı,peri masalı,ufo,uzaylı,yabancı canavar,yaratık,yüz"
+  ],
+  "🤖": ["robot robot_face", "robot,canavar,yüz"],
+  "😺": [
+    "smiley_cat grinning_cat",
+    "sırıtan kedi,açık,ağız,gülümseme,gülümseyen kedi yüzü,gülümseyen ve ağzı açık kedi yüzü,kedi,kedi yüzü,sırıtan"
+  ],
+  "😸": [
+    "smile_cat",
+    "gülen gözlerle sırıtan kedi,göz,gülümseme,kedi,kedi yüzü,sırıtan kedi yüzü,sırıtan ve gözleri gülümseyen kedi yüzü,sırıtma,yüz"
+  ],
+  "😹": [
+    "joy_cat",
+    "sevinç gözyaşları döken kedi,göz yaşı,gülen kedi,kahkaha atan kedi,kedi,kedi yüzü,komik kedi,sevinç,sevinç gözyaşları döken kedi yüzü"
+  ],
+  "😻": [
+    "heart_eyes_cat",
+    "kalp gözlü gülümseyen kedi,aşık,aşk,gözler,gülümseme,gülümseyen ve kalp şeklinde gözleri olan kedi yüzü,kalp,kalp gözlü gülümseyen kedi yüzü,kedi"
+  ],
+  "😼": [
+    "smirk_cat",
+    "iğneleyici kedi yüzü,iğneleyici,iğneleyici gülümseme,ironik,kedi,kedi yüzü,kurnaz,muzır,yüz"
+  ],
+  "😽": ["kissing_cat", "öpen kedi,göz,gözler,kapalı,kedi,öpen,öptüm,öpücük,yüz"],
+  "🙀": [
+    "scream_cat weary_cat",
+    "korkuyla bağıran kedi,aman tanrım,kedi,sahiden şaşırmış,şaşkın kedi yüzü,yüz"
+  ],
+  "😿": [
+    "crying_cat_face crying_cat",
+    "ağlayan kedi,ağlama,ağlayan kedi yüzü,göz yaşı,kedi,kedi yüzü,üzgün,yüz"
+  ],
+  "😾": ["pouting_cat", "somurtan kedi,kedi,kedi yüzü,somurtan,somurtan kedi yüzü,somurtma,yüz"],
+  "🙈": ["see_no_evil", "görmedim,görmeyen maymun,hayvan,komik,maymun,oyun,saklambaç"],
+  "🙉": ["hear_no_evil", "duymadım,duymayan maymun,hayvan,kulak,maymun,üç maymun"],
+  "🙊": [
+    "speak_no_evil",
+    "bilmiyorum,ağzı kapalı maymun,hayvan,konuşma,konuşmadım,maymun,söylemedim,söylemeyen maymun,sus"
+  ],
+  "👋": [
+    "wave waving_hand",
+    "el sallama,bay bay,bye,el,görüşürüz,güle güle,hey,merhaba,orada mısın"
+  ],
+  "🤚": ["raised_back_of_hand back_of_hand", "elinin tersini kaldırma,el,elinin tersi,kaldırma"],
+  "✋": ["hand raised_hand", "el kaldırma,beş parmak,dur,dur işareti,el,havada el"],
+  "🖖": [
+    "vulcan_salute vulcan raised_hand_with_part_between_middle_and_ring_fingers",
+    "vulkan selamı,beden,el,parmak,spock,star trek,uzay yolu,volkan,volkanlı selamı"
+  ],
+  "👌": ["ok_hand", "tamam işareti,anlaştık,el,harika,işaret,işte bu,mükemmel,müthiş,ok"],
+  "🤌": [
+    "pinched_fingers",
+    "kıstırma hareketi yapan parmaklar,bravo,çok güzel,el,el hareketleri,harika,lezzetli,parmaklar"
+  ],
+  "🤏": [
+    "pinching_hand",
+    "kıstırma hareketi yapan el,azıcık,bir tutam,biraz,kıstırma hareketi yapan parmaklar,küçük,parmaklar"
+  ],
+  "✌️": ["v victory_hand", "zafer işareti,barış,el,oleey,zafer,zafer eli"],
+  "🤞": [
+    "crossed_fingers fingers_crossed hand_with_index_and_middle_finger_crossed",
+    "şans dileme,çapraz,el,parmak,şans,söz verme"
+  ],
+  "🤟": ["love_you_gesture", "seni seviyorum işareti,el,seni seviyorum,ss"],
+  "🤘": [
+    "metal sign_of_the_horns",
+    "boynuz işareti,beden,boynuz,el,metal,metalci,parmak,rock,süper"
+  ],
+  "🤙": ["call_me_hand call_me", "beni ara işareti,ara,el,elle beni ara işareti"],
+  "👈": [
+    "point_left",
+    "elinin tersiyle solu gösteren işaret parmağı,el,elin arkası,işaret parmağı,parmak,solu gösteren parmak"
+  ],
+  "👉": [
+    "point_right",
+    "elinin tersiyle sağı gösteren işaret parmağı,el,elin arkası,işaret parmağı,parmak,sağı gösteren parmak"
+  ],
+  "👆": [
+    "point_up_2",
+    "elinin tersiyle yukarıyı gösteren işaret parmağı,el,elin arkası,işaret parmağı,parmak,yukarıyı gösteren parmak"
+  ],
+  "🖕": [
+    "fu middle_finger reversed_hand_with_middle_finger_extended",
+    "orta parmak,beden,el,parmak"
+  ],
+  "👇": [
+    "point_down",
+    "elinin tersiyle aşağıyı gösteren işaret parmağı,aşağıyı gösteren parmak,el,elin arkası,işaret parmağı,parmak"
+  ],
+  "👍": [
+    "+1 thumbsup thumbup",
+    "baş parmak yukarıda,+1,anlaştık,beğendim,bence de,el,iyi,onay,tamam"
+  ],
+  "👎": ["-1 thumbsdown thumbdown", "baş parmak aşağıda,aşağı,baş parmak,el,işaret"],
+  "✊": ["fist fist_raised raised_fist", "yumruk kaldırma,el,havada yumruk,yumruk"],
+  "👊": [
+    "facepunch fist_oncoming punch",
+    "yaklaşan yumruk,anlaştık,bam,el,katılıyorum,tamam,yumruk"
+  ],
+  "🤛": ["fist_left left_facing_fist left_fist", "sola bakan yumruk,el,güm,sola doğru,yumruk"],
+  "🤜": ["fist_right right_facing_fist right_fist", "sağa bakan yumruk,el,güm,sağa doğru,yumruk"],
+  "👏": ["clap", "el çırpma,alkış,bravo,çırpma,el,eller,işaret,tebrik"],
+  "🙌": [
+    "raised_hands raising_hands",
+    "eller havaya,çak,her iki el,kutlama,kutlamak için iki eli birden kaldırma,tebrikler"
+  ],
+  "👐": ["open_hands", "eller açık,açık,el,eller açık işareti,işaret"],
+  "🤲": ["palms_up_together", "iki avuç açık,dilek,dua,dua eden eller,dua etmek,ellerini açmak"],
+  "🤝": ["handshake shaking_hands", "el sıkışma,anlaşma,el,sallama,toplantı"],
+  "🙏": ["pray folded_hands", "birleşen eller,dua,dua etme,el,hareket"],
+  "✍️": ["writing_hand", "yazı yazan el,beden,el,kalem tutma,yazma"],
+  "💅": ["nail_care nail_polish", "oje sürme,kozmetik,manikür,oje,tırnak,tırnak bakımı"],
+  "🤳": ["selfie", "selfie,kamera,kendi çekim,öz çekim,özçekim,telefon"],
+  "💪": ["muscle flexed_biceps", "pazı,çizgi roman,esnek,güçlü,kas,kas esnetme,vücutcu"],
+  "🧠": ["brain", "beyin,akıllı,zeka,zeki"],
+  "👀": ["eyes", "gözler,bakmak,görmek,gözcü,gözetlemek,yüz"],
+  "👁️": ["eye", "göz,beden,kahverengi göz"],
+  "👅": ["tongue", "dil,ağız,gövde,yalamak,yüz"],
+  "👄": ["lips mouth", "ağız,aşk,dudaklar,gövde,öpme,öptüm,öpücük,yüz"],
+  "🙅": [
+    "no_good person_gesturing_no",
+    "hayır hareketi,asla,hareket,hayır,insan,iyi değil,izin vermiyorum,izinsiz,kişi"
+  ],
+  "🙆": [
+    "ok_person person_gesturing_ok ok_woman",
+    "tamam hareketi,aman tanrım,egzersiz,el,hareket,kişi,kocaman,oldu,tamam"
+  ],
+  "💁": [
+    "information_desk_person tipping_hand_person person_tipping_hand",
+    "elini yana yatırma,alaycı,bilgilendirme,dedikodu,el,keyfin bilir,kişi,kişiler,neyse"
+  ],
+  "🙋": [
+    "raising_hand person_raising_hand",
+    "elini kaldırma,ben,burada,el,el kaldırma,hareket,kalkan el,kişi,merhaba"
+  ],
+  "🙇": [
+    "bow person_bowing",
+    "başını öne eğme,affet,affetme,bağışlama,eğilme,hareket,kişi,merhamet,özür dilerim"
+  ],
+  "🤦": [
+    "facepalm person_facepalming face_palm",
+    "yüzünü eliyle kapama,aman tanrım,çileden çıkma,inanamıyorum,inanmama,inanmıyorum,kızgınlık,öfke,olamaz"
+  ],
+  "🤷": [
+    "shrug person_shrugging",
+    "omuz silkme,bilemem,bilmem,bilmeme,bilmiyorum,ilgisizlik,kararsız,kişi,ne bileyim"
+  ],
+  "👶": ["baby", "bebek,kişiler"],
+  "🧒": ["child", "çocuk,genç,insan,kişi,küçük çocuk,surat"],
+  "👦": ["boy", "erkek çocuk,erkek,insan,kişiler,oğlan çocuk"],
+  "👧": ["girl", "kız çocuk,genç,insan,kişiler,kız"],
+  "🧑": ["adult person", "yetişkin,adam,insan,kişi,yüz"],
+  "👨": ["man", "erkek,adam,insan,kişiler,sarışın erkek"],
+  "👩": ["woman", "kadın,insan,kişiler,sarışın kadın"],
+  "🧓": ["older_adult older_person", "yaşlı yetişkin,insan,kişi,yaşlı"],
+  "👴": ["older_man old_man", "yaşlı erkek,büyükbaba,dede,erkek,insan,kişiler,yaşlı"],
+  "👵": [
+    "older_woman grandma old_woman",
+    "yaşlı kadın,anneanne,babaanne,insan,kadın,kişiler,yaşlı"
+  ],
+  "👮": [
+    "cop police_officer",
+    "polis memuru,ceza,erkek polis,görevli,gözaltı,kanun,kişi,kişiler,meslek"
+  ],
+  "🥷": ["ninja", "ninja,asker,dövüşçü,gizli,insan,katana,kavga,kiralık katil,saklı"],
+  "👷": ["construction_worker", "inşaat işçisi,baret,inşaat,iş,işçi,kişi,kişiler,meslek,onarım"],
+  "🤴": ["prince", "prens,insan,kraliyet"],
+  "👸": ["princess", "prenses,insan,kişiler,kraliçe,peri masalı"],
+  "🎅": ["santa santa_claus", "noel baba,insan,kutlama,noel,santa claus"],
+  "🧙": ["mage", "büyücü,büyü,cadı,sihir,sihirbaz"],
+  "🧛": ["vampire", "vampir,drakula,hortlak,kan"],
+  "🧟": ["zombie", "zombi,hortlak,kişi,kıyamet,korku,korkunç,ürkünç,yaşayan ölü,yürüyen ölü"],
+  "💃": [
+    "dancer woman_dancing",
+    "dans eden kadın,dans,dansçı,festival,kadın dansçı,kişiler,meslek,tango"
+  ],
+  "🕺": ["man_dancing male_dancer", "dans eden adam,adam,dans,meslek"],
+  "🏃": [
+    "runner running person_running",
+    "koşan kişi,acele,çabuk,hızlı,kişi,koşu,koşucu,maraton,spor"
+  ],
+  "🚶": [
+    "walking person_walking",
+    "yürüyen kişi,aylak,gezinti,kişi,salınma,tempo,vücut,yaya,yürüme"
+  ],
+  "🧍": ["standing_person person_standing", "ayakta duran kişi,ayakta duran,ayakta durma"],
+  "🛌": [
+    "sleeping_bed sleeping_accommodation person_in_bed",
+    "yatakta yatan kişi,gece,insan,iyi geceler,iyi uykular,kestirme,otel,uyku,uyku saati"
+  ],
+  "👫": [
+    "couple",
+    "el ele tutuşan erkek ve kadın,çift,el ele tutuşan,el ele tutuşan kız ve erkek,erkek,kadın,kişiler,sevgili"
+  ],
+  "👪": ["family", "aile,anne,baba,bir erkek bir kadın bir erkek çocuk,çocuk,erkek çocuk,kişiler"],
+  "🗣️": [
+    "speaking_head speaking_head_in_silhouette",
+    "konuşan kişi,bağırma,kafa,konuşma,profil,siluet,yüz"
+  ],
+  "👤": ["bust_in_silhouette", "siluet büst,büst,kişiler,siluet"],
+  "❤️": ["heart red_heart", "kırmızı kalp,aşk,kalp"],
+  "🧡": ["orange_heart", "turuncu kalp,kalp,portakal,turuncu"],
+  "💛": ["yellow_heart", "sarı kalp,duygu,kalp,sarı"],
+  "💚": ["green_heart", "yeşil kalp,duygu,kalp,yeşil"],
+  "💙": ["blue_heart", "mavi kalp,duygu,kalp,mavi"],
+  "💜": ["purple_heart", "mor kalp,duygu,kalp,mor"],
+  "🤎": ["brown_heart", "kahverengi kalp,kahverengi,kalp"],
+  "🖤": ["black_heart", "siyah kalp,fena,kalp,kötü,siyah"],
+  "🤍": ["white_heart", "beyaz kalp,beyaz,kalp"],
+  "💔": ["broken_heart", "kırık kalp,duygu,hüsran,kalp,kırılmış,kırma"],
+  "💕": ["two_hearts", "iki kalp,aşıklar,aşk,duygu,evlilik yıldönümü,seni seviyorum,sevgili"],
+  "💞": ["revolving_hearts", "dönen kalpler,aşk,dönen,kalp,kawaii,sevimli"],
+  "💓": ["heartbeat beating_heart", "çarpan kalp,aşk,duygu,heyecan,kalp,kalp atışı"],
+  "💗": ["heartpulse growing_heart", "büyüyen kalp,aşk,coşkulu,duygu,kalp,sinirli"],
+  "💖": ["sparkling_heart", "pırıldayan kalp,duygu,heyecanlı,kalp,pembe kalp,pırıldayan"],
+  "💘": ["cupid", "ok saplanmış kalp,aşk,duygu,kalp,ok"],
+  "💝": ["gift_heart", "kurdeleli kalp,duygu,kalp,kurdele,sevgililer günü"],
+  "💋": ["kiss kiss_mark", "öpücük izi,aşk,dudak,dudaklar,öpücük,romantizm,seksi"],
+  "💯": ["100", "yüz puan,100,100 puan,skor,yuz"],
+  "💢": ["anger", "öfke simgesi,çizgi roman,duygu,öfke,öfke işareti,öfkeli"],
+  "💥": ["boom collision", "çarpışma,bomba,bum,çarpışma işareti,çizgi roman,duygu,patlama"],
+  "💫": ["dizzy", "baş dönmesi,çizgi roman,dilek,duygu,gece,gökyüzü,kayan yıldız,uzay,yıldızlar"],
+  "💦": ["sweat_drops", "ter damlası,çizgi roman,damla,duygu,fışkır,su,ter,terli"],
+  "💨": [
+    "dash dashing_away",
+    "hızla fırlama,çizgi roman,duygu,fırla,gaz çıkarma,hızlı,kaçma,koş,koşma"
+  ],
+  "💣": ["bomb", "bomba,çizgi roman,duygu"],
+  "💬": ["speech_balloon", "konuşma balonu,balon,çizgi roman,iletişim,iletişim balonu"],
+  "💤": ["zzz", "zzz,çizgi roman,gece,iyi geceler,iyi uykular,uyku,uyuklama,uyuma,yorgun"],
+  "✅": [
+    "white_check_mark",
+    "onay işareti düğmesi,✓,düğme,işaret,kalın onay işareti,onay,onay işareti"
+  ],
+  "❌": ["x cross_mark", "çarpı işareti,×,çarpı,çarpma,iptal,işaret,x"],
+  "❎": [
+    "negative_squared_cross_mark",
+    "çarpı işareti düğmesi,×,çarpım,çarpma,kare,x,x kare içinde"
+  ],
+  "❓": ["question question_mark", "kırmızı soru işareti,?,işaret,noktalama,soru,soru işareti"],
+  "❗": [
+    "exclamation heavy_exclamation_mark",
+    "kırmızı ünlem işareti,!,işaret,noktalama,ünlem,ünlem işareti"
+  ],
+  "⚠️": ["warning", "uyarı işareti,dikkat,işaret,uyarı"],
+  "🚫": ["no_entry_sign prohibited", "girmek yasak,girilmez,işaret"],
+  "⛔": ["no_entry", "girilmez,girilmez işareti,hayır,işaret,yasak"],
+  "🔞": [
+    "underage",
+    "18 yaş altı yasak,18,18 yaş altı,18 yaş altı yasaktır,18‘den küçükler giremez"
+  ],
+  "♻️": [
+    "recycle",
+    "geri dönüşüm simgesi,evrensel,geri dönüşüm,işaret,koyu renk evrensel geri dönüşüm simgesi"
+  ],
+  "➕": ["heavy_plus_sign", "artı,+,artı işareti,işaret,koyu renk artı işareti,matematik"],
+  "➖": ["heavy_minus_sign", "eksi,-,−,eksi işareti,işaret,koyu renk eksi işareti,matematik"],
+  "⬆️": ["arrow_up up_arrow", "yukarı ok,ana yön,kuzey,ok,yön,yukarı yönlü ok"],
+  "⬇️": ["arrow_down down_arrow", "aşağı ok,ana yön,aşağı,aşağı yönlü ok,güney,ok,yön"],
+  "⬅️": ["arrow_left left_arrow", "sol ok,ana yön,batı,ok,yön"],
+  "➡️": ["arrow_right right_arrow", "sağ ok,ana yön,doğu,ok,yön"],
+  "🔄": [
+    "arrows_counterclockwise",
+    "saat yönünün tersinde dönen oklar,oklar,saat yönünün tersine,saat yönünün tersine dönen oklar"
+  ],
+  "🔔": ["bell", "zil,çan,kilise,ses,tenefüs"],
+  "🔕": ["no_bell", "üzeri çizili zil,çan,çan yok,iptal işaretli çan,ses yok,sessiz"],
+  "🔊": ["loud_sound", "yüksek ses,yüksek,yüksek sesli hoparlör"],
+  "🔇": ["mute muted_speaker", "ses kapalı,iptal işaretli hoparlör,lütfen sessiz olun,sessiz olun"],
+  "🎵": ["musical_note", "müzik notası,müzik,nota"],
+  "🎶": ["notes musical_notes", "müzik notaları,müzik,nota,notalar"],
+  "⭐": ["star", "yıldız,beyaz orta yıldız,gece,gökyüzü,kutup yıldızı"],
+  "🌟": [
+    "star2 glowing_star",
+    "parıldayan yıldız,dilek,dilek yıldızı,kıvılcım,kutup yıldızı,parıldama,parlak,parlayan yıldız,pırıltı"
+  ],
+  "✨": [
+    "sparkles",
+    "parıltılar,*,mucize,parıldayan yıldızlar,parıltı,pırıldayan yıldızlar,pırıltı,sihir,yıldız"
+  ],
+  "⚡": [
+    "zap high_voltage",
+    "yüksek voltaj,doğa,elektrik,fırtına,işaret,şimşek,tehlike,voltaj,yıldırım"
+  ],
+  "🔥": ["fire flame", "ateş,alev,sıcak,yakmak"],
+  "🐶": ["dog dog_face", "köpek yüzü,hayvan,köpek,yüz"],
+  "🐱": ["cat cat_face", "kedi yüzü,ev hayvanı,hayvan,kedi,miyav,mındık,mırnav,pisi pisi,şirin"],
+  "🐭": ["mouse mouse_face", "fare yüzü,fare,hayvan,sıçan,yüz"],
+  "🐹": ["hamster", "hamster,evcil hayvan,hamster yüzü,hayvan,kemirgen,yüz"],
+  "🐰": ["rabbit rabbit_face", "tavşan yüzü,havuç,hayvan,kemirgen,tavşan,yüz"],
+  "🦊": ["fox_face fox", "tilki,akıllı,hayvan,kurnaz,tilki yüzü,yüz"],
+  "🐻": ["bear", "ayı,ayı yüzü,hayvan,orman,yüz"],
+  "🐼": ["panda_face panda", "panda,bambu,hayvan,panda yüzü,tembel,yüz"],
+  "🐨": ["koala", "koala,hayvan,koala ayısı"],
+  "🐯": ["tiger tiger_face", "kaplan yüzü,büyük kedi,etobur,hayvan,kaplan,kedigiller,vahşi,yüz"],
+  "🦁": ["lion lion_face", "aslan,aslan yüzü,burç,hayvan,ormanların kralı,yüz"],
+  "🐮": ["cow cow_face", "inek yüzü,hayvan,inek,yüz"],
+  "🐷": ["pig pig_face", "domuz yüzü,domuz,hayvan,yüz"],
+  "🐸": ["frog", "kurbağa,hayvan,kurbağa yüzü,vırak,yüz,zıp zıp"],
+  "🐵": ["monkey_face", "maymun yüzü,hayvan,komik,maymun,meraklı maymun,muz,neşeli,yüz"],
+  "🐔": ["chicken", "tavuk,hayvan,kuş"],
+  "🐧": ["penguin", "penguen,antartika,buz,hayvan,soğuk"],
+  "🐦": ["bird", "kuş,hayvan"],
+  "🐤": ["baby_chick", "civciv,civciv başı,hayvan,piliç,tavuk,yavru"],
+  "🦆": ["duck", "ördek,hayvan,kuş,suna"],
+  "🦅": ["eagle", "kartal,amerika,beşiktaş,beyaz başlı kartal,hayvan,kara kartal,kuş"],
+  "🦉": ["owl", "baykuş,bilge,hayvan,kuş"],
+  "🦇": ["bat", "yarasa,drakula,hayvan,kan emen,kanatlı,kuş,mağara,siyah,vampir"],
+  "🐺": ["wolf", "kurt,hayvan,kurt yüzü,orman,yüz"],
+  "🐗": ["boar", "yaban domuzu,domuz,hayvan,inatçı"],
+  "🐴": ["horse horse_face", "at yüzü,at,hayvan,yüz"],
+  "🦄": ["unicorn unicorn_face", "tek boynuzlu at,hayal,hayvan,sihirli,tek boynuz,unicorn,yüz"],
+  "🐝": ["bee honeybee", "bal arısı,arı,hayvan,iğne,vız vız"],
+  "🐛": ["bug", "tırtıl,böcek,hayvan,kırkayak"],
+  "🦋": ["butterfly", "kelebek,böcek,şirin"],
+  "🐌": ["snail", "salyangoz,böcek,hayvan,sümüklü böcek,yavaş"],
+  "🐞": ["lady_beetle", "uğur böceği,benekli,böcek,hanım,hanımböceği,hayvan"],
+  "🐜": ["ant", "karınca,bahçe,böcek,çalışkan,hayvan"],
+  "🕷️": ["spider", "örümcek,böcek"],
+  "🦂": ["scorpion", "akrep,burç,hayvan,iğne,zehir"],
+  "🐢": ["turtle", "kaplumbağa,hayvan"],
+  "🐍": ["snake", "yılan,hayvan"],
+  "🦎": ["lizard", "kertenkele,hayvan,sürüngen"],
+  "🐙": ["octopus", "ahtapot,hayvan,okyanus"],
+  "🦑": ["squid", "mürekkep balığı,okyanus,yiyecek,yumuşakçalar sınıfı"],
+  "🦐": ["shrimp", "karides,deniz,deniz mahsulü,kabuklu deniz hayvanı,küçük,okyanus,yiyecek"],
+  "🦀": ["crab", "yengeç,burç,deniz,ıstakoz"],
+  "🐡": ["blowfish", "balon balığı,balık,hayvan"],
+  "🐟": ["fish", "balık,burç,deniz,hayvan,mavi balık"],
+  "🐬": ["dolphin flipper", "yunus,balık,deniz,hayvan,mavi yunus,okyanus"],
+  "🐳": ["whale", "su püskürten balina,balina,deniz,hayvan,mavi balina,okyanus,su püskürten"],
+  "🦈": ["shark", "köpek balığı,balık,deniz,hayvan,jaws,okyanus"],
+  "🐊": ["crocodile", "timsah,hayvan"],
+  "🐘": ["elephant", "fil,hayvan,safari"],
+  "🐪": ["dromedary_camel", "deve,hayvan,hecin devesi,hörgüç"],
+  "🦒": ["giraffe", "zürafa,hayvan,noktalar,puanlar,uzun"],
+  "🐄": ["cow2", "inek,büyükbaş hayvan,çiftlik,siyah beyaz,süt"],
+  "🐎": ["racehorse", "at,hayvan,yarış,yarış atı"],
+  "🐑": ["sheep ewe", "koyun,çiftlik,dişi koyun,küçük baş hayvan,yün"],
+  "🐐": ["goat", "keçi,burçlar,çiftlik,hayvan,koç,oğlak,oğlak burcu,oğlak burcu burçlar,peynir"],
+  "🦌": ["deer", "geyik,boynuz,hayvan,orman,ren geyiği"],
+  "🐕": ["dog2", "köpek,hav hav,hayvan,kuçu kuçu,süs köpeği"],
+  "🐈": ["cat2", "kedi,hayvan,pisi pisi,sarman"],
+  "🐓": ["rooster", "horoz,hayvan,kuş"],
+  "🦃": ["turkey", "hindi,hayvan,kuş,şükran günü"],
+  "🐇": ["rabbit2", "tavşan,diş,havuç,hayvan,kemirgen,pamuk,şirin,zıp zıp"],
+  "🦔": ["hedgehog", "kirpi,diken,dikenli,hayvan,şirin"],
+  "🌵": ["cactus", "kaktüs,bitki,çöl,diken"],
+  "🎄": ["christmas_tree", "noel ağacı,ağaç,çam,kutlama,süs,yılbaşı"],
+  "🌲": [
+    "evergreen_tree",
+    "yaprak dökmeyen ağaç,ağaç,çam,noel ağacı,orman,yaprak dökmeyen,yeni yıl,yeşil"
+  ],
+  "🌴": ["palm_tree", "palmiye ağacı,ağaç,palmiye,yaz,yeşil"],
+  "🌱": ["seedling", "filizlenme,fide,filiz,genç,genç bitki,yeşil"],
+  "🍀": ["four_leaf_clover", "dört yapraklı yonca,bitki,dört,iskoç,şans,şanslı,yaprak,yeşil,yonca"],
+  "🍁": [
+    "maple_leaf",
+    "akçaağaç yaprağı,düşen yaprak,kırmızı yaprak,sarı yaprak,sonbahar,turuncu yaprak,yaprak"
+  ],
+  "🍄": ["mushroom", "mantar,bitki,kırmızı mantar,masal"],
+  "💐": ["bouquet", "buket,aşk,çiçek,doğum günü,gül,romantizm"],
+  "🌷": ["tulip", "lale,bitki,çiçek,kırmızı lale"],
+  "🌹": ["rose", "gül,aşk,bitki,çiçek,kırmızı gül"],
+  "🌸": ["cherry_blossom", "kiraz çiçeği,bahar,çiçek,çiçek izleme,kiraz"],
+  "🌻": ["sunflower", "ayçiçeği,bitki,çiçek,güneş"],
+  "🌞": ["sun_with_face", "güneş yüz,güneş,parlak,sıcak,yaz,yüz"],
+  "🌙": ["crescent_moon", "hilal,ay,dilek,gece,gökyüzü,uzay,yeni ay"],
+  "🌍": ["earth_africa", "yerkürede avrupa-afrika,afrika,avrupa,dünya,yerküre"],
+  "☀️": ["sunny sun", "güneş,aydınlık,güneşli,hava durumu,ışık,sıcak,uzay"],
+  "☁️": ["cloud", "bulut,hava durumu"],
+  "🌧️": ["cloud_with_rain cloud_rain", "yağmur bulutu,bulut,hava durumu,yağmur"],
+  "⛈️": [
+    "cloud_with_lightning_and_rain thunder_cloud_rain thunder_cloud_and_rain",
+    "şimşek ve yağmurlu bulut,bulut,gökgürültüsü,hava durumu,yağmur"
+  ],
+  "❄️": ["snowflake", "kar tanesi,buz,hava durumu,kar,kış,soğuk"],
+  "⛄": ["snowman", "kar yağmadan kardan adam,kar,kardan adam,karsız kardan adam,kış,soğuk"],
+  "🌈": ["rainbow", "gökkuşağı,biseksüel,gay,hava durumu,lezbiyen,yağmur"],
+  "🌊": ["ocean water_wave", "dalga,okyanus dalgası,sörf,su dalgası"],
+  "🌪️": ["tornado cloud_tornado cloud_with_tornado", "hortum,bulut,fırtına,hava durumu,tayfun"],
+  "🍎": ["apple red_apple", "kırmızı elma,elma,gıda,kırmızı,meyve"],
+  "🍐": ["pear", "armut,ayı,gıda,meyve"],
+  "🍊": ["mandarin orange tangerine", "mandalina,gıda,meyve,portakal,turunç"],
+  "🍋": ["lemon", "limon,gıda,meyve,narenciye"],
+  "🍌": ["banana", "muz,gıda,maymun,meyve"],
+  "🍉": ["watermelon", "karpuz,gıda,meyve"],
+  "🍇": ["grapes", "üzüm,gıda,meyve,salkım"],
+  "🍓": ["strawberry", "çilek,gıda,meyve,yumuşak meyve"],
+  "🍈": ["melon", "kavun,gıda,meyve,meze,rakı,yemek"],
+  "🍒": ["cherries", "kiraz,gıda,meyve"],
+  "🍑": ["peach", "şeftali,gıda,meyve"],
+  "🥭": ["mango", "mango,meyve,tropik,tropikal,yiyecek"],
+  "🍍": ["pineapple", "ananas,gıda,meyve,tropik"],
+  "🥝": ["kiwi_fruit kiwi kiwifruit", "kivi,gıda,meyve,yiyecek"],
+  "🍅": ["tomato", "domates,gıda,meyve,sebze"],
+  "🍆": ["eggplant", "patlıcan,gıda,sebze,yemek"],
+  "🥑": ["avocado", "avokado,gıda,meyve,tropik,yiyecek"],
+  "🥦": ["broccoli", "brokoli,bitki,gıda,sebze,yabani lahana,yemek,yeşil"],
+  "🥒": ["cucumber", "salatalık,gıda,hıyar,sebze,turşu,yiyecek"],
+  "🌶️": ["hot_pepper", "acı biber,acı,biber,bitki,gıda,kırmızı biber"],
+  "🌽": ["corn ear_of_corn", "mısır koçanı,başak,gıda,mısır,mısır başağı"],
+  "🥕": ["carrot", "havuç,gıda,sebze,tavşan,yiyecek"],
+  "🧄": ["garlic", "sarımsak,baharat"],
+  "🧅": ["onion", "soğan,baharat,sebze,yiyecek"],
+  "🥔": ["potato", "patates,gıda,sebze,yiyecek"],
+  "🥐": ["croissant", "kruvasan,ay çöreği,ekmek,fransız,gıda,pastane,yiyecek"],
+  "🍞": ["bread", "ekmek,ekmek dilimi,gıda,kahvaltı,restoran,yemek"],
+  "🥨": ["pretzel", "pretzel,burgu,çubuk kraker,gıda"],
+  "🧀": ["cheese cheese_wedge", "peynir dilimi,fare,gıda,peynir"],
+  "🥚": ["egg", "yumurta,gıda,kahvaltı,tavuk,yiyecek"],
+  "🍳": [
+    "fried_egg cooking",
+    "yemek pişirme,gıda,kahvaltı,kızartma tavası,pişirme,restoran,sahanda yumurta,tavada yumurta,yemek"
+  ],
+  "🥞": ["pancakes", "krep,gıda,gözleme,kahvaltı,pancake,pankek,yiyecek"],
+  "🥓": ["bacon", "domuz pastırması,bacon,et,gıda,kahvaltı,yiyecek"],
+  "🥩": ["cut_of_meat", "parça et,biftek,bonfile,et,gıda,ızgara,kırmızı et,kuşbaşı,sote"],
+  "🍗": ["poultry_leg", "tavuk butu,but,gıda,restoran,tavuk,yemek"],
+  "🍖": ["meat_on_bone", "kemikli et,et,gıda,restoran,yemek"],
+  "🌭": ["hotdog hot_dog", "sosisli sandviç,gıda,hot dog,sosis"],
+  "🍔": ["hamburger", "hamburger,çizburger,gıda,restoran,yemek,yiyecek"],
+  "🍟": ["fries french_fries", "patates kızartması,gıda,kızartma patates,mcdonald’s,restoran"],
+  "🍕": ["pizza", "pizza dilimi,dilim,gıda,peynirli pizza,pizza,restoran,yiyecek"],
+  "🥪": ["sandwich", "sandviç,ekmek,gıda,tost,yemek"],
+  "🥙": [
+    "stuffed_flatbread stuffed_pita",
+    "dürüm,döner,ekmek arası,falafel,gıda,kebap,pide,pide arası,sarma"
+  ],
+  "🌮": ["taco", "tako,gıda,meksika sandviçi"],
+  "🌯": ["burrito", "burito,dürüm,gıda,meksika dürümü,yemek"],
+  "🥗": ["green_salad salad", "yeşil salata,gıda,sağlıklı,salata,yemek,yeşil,yiyecek"],
+  "🍝": ["spaghetti", "spagetti,gıda,makarna,restoran,yemek"],
+  "🍜": [
+    "ramen steaming_bowl",
+    "erişte,buharda pişmiş,gıda,makarna,noodle,noodle tabağı,restoran,tabak"
+  ],
+  "🍲": ["stew pot_of_food", "yemek tenceresi,gıda,restoran,tencere yemeği,yahni,yemek,yiyecek"],
+  "🍣": ["sushi", "suşi,çiğ balık,gıda,japon,restoran,sushi,suşi nigiri"],
+  "🍤": ["fried_shrimp", "kızarmış karides,deniz ürünü,gıda,karides,restoran,yiyecek"],
+  "🍚": ["rice cooked_rice", "pilav,gıda,pirinç,restoran"],
+  "🍦": [
+    "icecream",
+    "yumuşak dondurma,dondurma,dondurma külahı,gıda,krema,külah,restoran,vanilyalı dondurma"
+  ],
+  "🍩": [
+    "doughnut",
+    "donut,çikolatalı donut,çikolatalı lokma,donat,doughnut,gıda,restoran,tatlı,yiyecek"
+  ],
+  "🍪": ["cookie", "kurabiye,çikolatalı kurabiye,cookie,gıda,restoran"],
+  "🎂": [
+    "birthday birthday_cake",
+    "doğum günü pastası,dilek,doğum günü,gıda,iyi ki doğdun,kek,krema,kutlama,mum"
+  ],
+  "🍰": ["cake shortcake", "pasta dilimi,dilim pasta,doğum günü,gıda,pasta,restoran"],
+  "🧁": ["cupcake", "cupcake,fırın,kapkek,kek,krema,muffin,pasta,pembe krema,şekerli"],
+  "🍫": ["chocolate_bar", "çikolata,bar,çikolata barı,gıda,restoran,tatlı"],
+  "🍬": ["candy", "şekerleme,bayram,restoran,şeker"],
+  "🍭": ["lollipop", "lolipop,bayram,çocuk,gıda,restoran,şeker,şekerleme"],
+  "🍿": ["popcorn", "patlamış mısır,gıda,mısır,sinema"],
+  "☕": ["coffee hot_beverage", "sıcak içecek,çay,dumanı tüten,içecek,kahve,sıcak"],
+  "🍵": ["tea", "çay fincanı,çay,içecek,yeşil çay"],
+  "🥤": ["cup_with_straw", "pipetli bardak,ayran,gazoz,içecek,kamışlı bardak,kola,plastik bardak"],
+  "🧋": ["bubble_tea", "bubble tea,baloncuk,boba,çay,içecek,inci,inci çayı,süt,tayvan"],
+  "🧃": ["beverage_box", "içecek kutusu,içecek,kutu,kutu meyve suyu,meyve suyu,pipet"],
+  "🍺": ["beer beer_mug", "bira kupası,bar,kupa,restoran"],
+  "🍻": ["beers", "bira kupaları tokuşturma,bar,bira,içki,kupa,kupalar,restoran"],
+  "🥂": [
+    "clinking_glasses champagne_glass clinking_glass",
+    "kadeh tokuşturma,bardak,içecek,kutlama,şampanya,tokuşturma"
+  ],
+  "🍷": [
+    "wine_glass",
+    "şarap kadehi,bar,bardak,bardak şarap,içecek,içedek,kadeh,kırmızı şarap,restoran"
+  ],
+  "🥃": [
+    "tumbler_glass whisky",
+    "kısa ve geniş bardak,bardak,içki,kısa ve geniş,likör,tek içki,viski"
+  ],
+  "🍹": ["tropical_drink", "tropik içecek,bar,içecek,kokteyl,restoran,tropik"],
+  "🧉": ["mate", "mate çayı,içecek"],
+  "🎮": ["video_game", "video oyunu,kontrol cihazı,oyun,oyun konsolu,oyun kontrol cihazı,xbox"],
+  "🕹️": ["joystick", "oyun çubuğu,oyun,video oyunu"],
+  "🎲": ["game_die", "oyun zarı,oyun,tavla,zar"],
+  "🎯": ["dart direct_hit", "tam isabet,hedef,hedefe isabet,isabet,on ikiden vurma,oyun"],
+  "🎳": ["bowling", "bovling,bovling ekipmanı,bovling topu,oyun,top"],
+  "🎰": ["slot_machine", "kumar makinesi,kollu makina,kumar,oyun,şans oyunu"],
+  "🧩": [
+    "jigsaw puzzle_piece",
+    "yapboz parçası,bulmaca,ipucu,karmaşık,kenetleme,oyun,parça,puzzle,yap boz"
+  ],
+  "♟️": ["chess_pawn", "piyon,harcanabilir,kullanılma,satranç"],
+  "🃏": ["black_joker joker", "joker,iskambil kartı,kart"],
+  "⚽": ["soccer soccer_ball", "futbol topu,futbol,spor,top,topu"],
+  "🏀": ["basketball", "basketbol,basketbol potası,basketbol topu,pota,spor,top"],
+  "🏈": ["football", "amerikan futbolu,amerikan,spor,top"],
+  "⚾": ["baseball", "beyzbol,beyzbol topu,spor,top"],
+  "🎾": ["tennis", "tenis,spor,tenis raketi ve topu,tenis topu,top"],
+  "🏐": ["volleyball", "voleybol,maç,top,voleybol topu"],
+  "🎱": ["8ball", "bilardo,oyun,sekiz top"],
+  "🏓": ["ping_pong table_tennis", "masa tenisi,maç,pinpon,raket,top"],
+  "🏸": ["badminton", "badminton,maç,raket,tüylü top"],
+  "🥊": ["boxing_glove boxing_gloves", "boks eldiveni,boks,eldiven,spor"],
+  "🥋": [
+    "martial_arts_uniform karate_uniform",
+    "dövüş sporu forması,dövüş sporu,forma,judo,karate,spor,tekvando"
+  ],
+  "⛳": ["golf flag_in_hole", "delikteki bayrak,delik,golf,golf bayrağı"],
+  "🎣": [
+    "fishing_pole_and_fish fishing_pole",
+    "olta,balık,balıkçı,dinlenme,eğlence,kamış,kamış olta ve balık"
+  ],
+  "🎿": ["ski skis", "kayak,bot,kayak ve bot,spor"],
+  "🏂": ["snowboarder", "snowbordçu,kar kayağı yapan,snowboard,snowboard yapmak,spor"],
+  "🛹": ["skateboard", "kaykay,kaykaycı,kaymak,rampa,spor,tahta,tekerlek"],
+  "🏋️": [
+    "weight_lifting person_lifting_weights lifter",
+    "ağırlık kaldıran kişi,ağırlık,ağırlık kaldırma,antrenman,erkek halterci,halter,halterci,kişi,vücut"
+  ],
+  "🚴": [
+    "bicyclist person_biking",
+    "bisiklet süren kişi,antrenman,bisiklet,bisiklet sürücüsü,bisikletçi,hareket,kişi,spor,vücut"
+  ],
+  "🏆": ["trophy", "zafer kupası,kupa,ödül"],
+  "🥇": [
+    "1st_place_medal first_place first_place_medal",
+    "birincilik madalyası,altın,birinci,madalya"
+  ],
+  "🥈": [
+    "2nd_place_medal second_place second_place_medal",
+    "ikincilik madalyası,gümüş,ikinci,madalya"
+  ],
+  "🥉": [
+    "3rd_place_medal third_place third_place_medal",
+    "üçüncülük madalyası,bronz,madalya,üçüncü"
+  ],
+  "🏅": ["medal_sports medal sports_medal", "spor madalyası,altın madalya,madalya"],
+  "🎖️": ["medal_military military_medal", "askeri madalya,askeri,kutlama,madalya"],
+  "🎉": ["tada party_popper", "parti konfetisi,harika,konfeti,kutlama,parti,tebrikler"],
+  "🎊": ["confetti_ball", "konfeti,konfeti topu,kutlama,top"],
+  "🎈": ["balloon", "balon,doğumgünü,kırmızı balon,kutlama,parti"],
+  "🎁": ["gift wrapped_gift", "paketlenmiş hediye,doğum günü,hediye,kutlama,paketli"],
+  "🎤": ["microphone", "mikrofon,eğlence,karaoke,müzik,şarkı,şarkıcı"],
+  "🎧": ["headphones headphone", "kulaklık,eğlence,müzik"],
+  "🎸": ["guitar", "gitar,alet,elektrik gitar,müzik,müzik aleti"],
+  "🎹": ["musical_keyboard", "müzik klavyesi,alet,klavye,müzik,müzik aleti,piyano"],
+  "🥁": ["drum drum_with_drumsticks", "davul,bateri,müzik,ramazan davulu,tokmak"],
+  "🎺": ["trumpet", "trompet,alet,müzik,müzik aleti"],
+  "🎻": ["violin", "keman,alet,müzik,müzik aleti"],
+  "🎬": ["clapper clapper_board", "film tahtası,eğlence,film,tahta"],
+  "🎨": ["art", "boya paleti,boya,palet,ressam,sanat,sanatçı,sanatçı paleti"],
+  "🎭": ["performing_arts", "sahne sanatları,eğlence,performans,performans sanatı,sanat,tiyatro"],
+  "🎪": ["circus_tent", "sirk çadırı,çadır,eğlence,sirk"],
+  "📱": ["iphone mobile_phone", "cep telefonu,iphone,mobil telefon,telefon"],
+  "💻": ["computer", "dizüstü bilgisayar,bilgisayar,kişisel"],
+  "🖥️": ["desktop_computer desktop", "masaüstü bilgisayar,bilgisayar,masaüstü"],
+  "⌨️": ["keyboard", "klavye,bilgisayar"],
+  "🖱️": [
+    "computer_mouse mouse_three_button three_button_mouse",
+    "bilgisayar faresi,bilgisayar,düğme,fare"
+  ],
+  "💾": ["floppy_disk", "disket,floppy"],
+  "📷": ["camera", "fotoğraf makinesi,video"],
+  "🎥": ["movie_camera", "film kamerası,eğlence,film,sinema"],
+  "📺": ["tv television", "televizyon,tv,video"],
+  "📻": ["radio", "radyo,video"],
+  "⏰": ["alarm_clock", "çalar saat,alarm,saat"],
+  "⌛": ["hourglass", "kum saati,kum"],
+  "🔋": ["battery", "pil"],
+  "🔌": ["electric_plug", "elektrik fişi,elektrik"],
+  "💡": ["bulb light_bulb", "ampul,bir fikrim var,çizgi roman,elektrik,ışık"],
+  "🔦": ["flashlight", "el feneri,elektrik,ışık"],
+  "💸": ["money_with_wings", "kanatlı para,banka,banknot,para,uçan banknot"],
+  "💵": ["dollar", "dolar banknot,banknot,dolar,döviz,fatura,para"],
+  "💳": ["credit_card", "kredi kartı,kart,kredi"],
+  "💎": ["gem gem_stone", "mücevher,elmas,mücevher taşı,pırlanta,romantizm"],
+  "🔧": ["wrench", "somun anahtarı,araç,ingiliz anahtarı"],
+  "🔨": ["hammer", "çekiç,araç"],
+  "🛠️": [
+    "hammer_and_wrench tools",
+    "çekiç ve somun anahtarı,alet,çekiç,çekiç ve ingiliz anahtarı,ingiliz anahtarı"
+  ],
+  "🔫": ["gun pistol", "su tabancası,revolver,silah,tabanca"],
+  "🔪": ["hocho knife kitchen_knife", "mutfak bıçağı,bıçak"],
+  "🗡️": ["dagger dagger_knife", "hançer,bıçak,silah"],
+  "⚔️": ["crossed_swords", "çapraz kılıçlar,çapraz,çarpı,çatma,kılıç,silah"],
+  "🛡️": ["shield", "kalkan,silah"],
+  "🚬": [
+    "smoking cigarette",
+    "sigara,duman,işaret,sigara içilebilir,sigara içme,sigara içme işareti"
+  ],
+  "⚰️": ["coffin", "tabut,cenaze,ölüm"],
+  "💊": ["pill", "hap,doktor,ilaç"],
+  "💉": ["syringe", "şırınga,doktor,iğne,ilaç"],
+  "🧻": ["roll_of_paper", "kağıt rulosu,banyo,emici,havlu,kağıt,rulo,silmek,temizlik,tuvalet"],
+  "🚽": ["toilet", "klozet,alafranga tuvalet,tuvalet,wc"],
+  "🚿": ["shower", "duş,su"],
+  "🛁": ["bathtub", "banyo küveti,banyo,köpük,köpüklü banyo"],
+  "🔑": ["key", "anahtar,kilit,parola,şifre"],
+  "🚪": ["door", "kapı"],
+  "🛏️": ["bed", "yatak,otel,uyku,uyuma"],
+  "🛋️": ["couch_and_lamp couch", "kanepe ve lamba,kanepe,koltuk,lamba,otel"],
+  "📦": ["package", "paket,kutu,posta"],
+  "📚": ["books", "kitaplar,kitap"],
+  "📝": ["memo pencil", "not,ders,iletişim,kalem,kalem kağıt,not defteri"],
+  "📌": ["pushpin", "raptiye,iğne"],
+  "📎": ["paperclip", "ataş,klips"],
+  "✂️": ["scissors", "makas,alet"],
+  "🗑️": ["wastebasket", "çöp sepeti"],
+  "🔒": ["lock locked", "kilit,kapalı kilit"],
+  "🔓": ["unlock unlocked", "açık kilit,açık,kilidini açma,kilit"],
+  "👑": ["crown", "taç,giyim,kral,kraliçe,kraliyet"],
+  "🎩": ["tophat top_hat", "silindir şapka,eğlence,şapka,sihirbaz"],
+  "👓": ["eyeglasses glasses", "gözlük,giyim"],
+  "🕶️": ["dark_sunglasses", "güneş gözlüğü,göz,gözlük,kara,siyah gözlük"],
+  "👕": ["shirt tshirt t_shirt", "tişört,alışveriş,giyim,gömlek"],
+  "👖": ["jeans", "kot,blucin,blue jean,bluejean,giyim,kot pantalon,pantolon"],
+  "👟": ["athletic_shoe running_shoe", "koşu ayakkabısı,ayakkabı,bez ayakkabı,giyim,spor"],
+  "🎒": [
+    "school_satchel backpack",
+    "okul çantası,kırmızı sırt çantası,okul,okul sırt çantası,sırt çantası"
+  ],
+  "🚗": ["car red_car automobile", "araba,araç,otomobil,taşıt"],
+  "🚕": ["taxi", "taksi,araba,sarı taksi,taşıt"],
+  "🚌": ["bus", "otobüs,minibüs,taşıt,toplu taşıma"],
+  "🏎️": ["racing_car race_car", "yarış arabası,araba,gokart,yarış"],
+  "🚓": ["police_car", "polis arabası,araba,devriye arabası,polis,taşıt"],
+  "🚑": ["ambulance", "ambulans,acil,taşıt"],
+  "🚒": ["fire_engine", "itfaiye arabası,araba,itfaiye,itfaiye kamyonu,taşıt,yangın"],
+  "🚚": ["truck", "nakliye kamyonu,eve servis,kamyon,taşıt,teslimat kamyonu,ulaştırma"],
+  "🚜": ["tractor", "traktör,taşıt"],
+  "🏍️": ["motorcycle racing_motorcycle", "motosiklet,motor,yarış"],
+  "🚲": ["bike bicycle", "bisiklet,bisiklete binmek,cycling,sürüş,taşıt"],
+  "🛴": ["kick_scooter scooter", "ayakla sürülen skuter,ayak,skuter"],
+  "🚀": ["rocket", "roket,çıkış,taşıt,uzay,yolculuk"],
+  "✈️": ["airplane", "uçak,jet,seyahat,taşıt,uçmak,yolculuk"],
+  "🚁": ["helicopter", "helikopter,taşıt"],
+  "⛵": ["boat sailboat", "yelkenli tekne,deniz tatil yeri,deniz tatili,tatil yeri,tekne,yat"],
+  "🚢": ["ship", "gemi,seyahat,taşıt,titanik,toplu taşıma,tur,vapur"],
+  "🏠": ["house", "ev,bina,konut,yuva"],
+  "🏢": ["office", "ofis binası,belediye,bina,devlet dairesi,ofis"],
+  "🏥": ["hospital", "hastane,bina,klinik,sağlık ocağı"],
+  "🏫": ["school", "okul,bina,ilkokul,lise,okul binası"],
+  "🏖️": [
+    "beach_umbrella beach beach_with_umbrella",
+    "plaj ve şemsiye,ada,kumsal,plaj,şemsiye,tatil"
+  ],
+  "🏝️": ["desert_island island", "ıssız ada,ada,çöl"],
+  "🏔️": ["mountain_snow snow_capped_mountain", "karla kaplı dağ,dağ,kar,soğuk,uludağ"],
+  "🌋": ["volcano", "yanardağ,dağ,doğa,volkan,yanardağ patlaması"]
+}

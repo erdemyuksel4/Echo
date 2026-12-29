@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Download, RefreshCw, Sparkles, X, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useOutsideClose } from '../hooks/useOutsideClose';
+import { Download, RefreshCw, Sparkles, CheckCircle2 } from 'lucide-react';
 
 type UpdateStatus = 'idle' | 'available' | 'downloading' | 'downloaded';
 
@@ -59,6 +60,9 @@ export const UpdateNotification: React.FC = () => {
     };
   }, []);
 
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  useOutsideClose(bannerRef, status !== 'idle' && !isDismissed, () => setIsDismissed(true));
+
   const handleInstall = () => {
     window.echoApi.quitAndInstall();
   };
@@ -86,7 +90,10 @@ export const UpdateNotification: React.FC = () => {
   }
 
   return (
-    <div className="panel w-full max-w-2xl shrink-0 select-none self-center px-5 py-3">
+    <div
+      ref={bannerRef}
+      className="panel w-full max-w-2xl shrink-0 select-none self-center px-5 py-3"
+    >
       <div className="flex items-center justify-between gap-4 max-w-7xl mx-auto">
         {/* Left Side: Status & Message */}
         <div className="flex items-center gap-3 min-w-0">
@@ -159,14 +166,6 @@ export const UpdateNotification: React.FC = () => {
               <span>Yeniden Başlat</span>
             </button>
           )}
-
-          <button
-            onClick={() => setIsDismissed(true)}
-            title="Kapat"
-            className="rounded p-1 text-fg-mute hover:bg-raised hover:text-fg transition-colors cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
         </div>
       </div>
     </div>

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useEscapeClose } from '../hooks/useEscapeClose';
-import { Monitor, AppWindow, Volume2, AlertTriangle, X, Play, RefreshCw } from 'lucide-react';
+import { Monitor, AppWindow, Volume2, AlertTriangle, Play, RefreshCw } from 'lucide-react';
 import type { ScreenShareSource, ScreenQualityPreset, ScreenShareMode } from '@echo/shared';
 import { screenCaptureService } from '../services/screenShare/screenCaptureService';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
@@ -57,8 +56,6 @@ export const ScreenSourcePickerModal: React.FC<ScreenSourcePickerModalProps> = (
     }
   }, [isOpen]);
 
-  useEscapeClose(isOpen, onClose);
-
   if (!isOpen) return null;
 
   const screenSources = sources.filter((s) => s.isScreen);
@@ -95,7 +92,7 @@ export const ScreenSourcePickerModal: React.FC<ScreenSourcePickerModalProps> = (
   };
 
   return (
-    <Backdrop>
+    <Backdrop onClose={onClose}>
       <div className="relative flex max-h-[90vh] w-full max-w-2xl flex-col panel">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4">
@@ -110,12 +107,6 @@ export const ScreenSourcePickerModal: React.FC<ScreenSourcePickerModalProps> = (
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-fg-mute hover:bg-raised hover:text-white transition"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         {/* Source Tabs */}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, X } from 'lucide-react';
+import { ShieldCheck, Check } from 'lucide-react';
 import type { DmThread } from '@echo/shared';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useDmStore } from '../stores/useDmStore';
@@ -66,7 +66,7 @@ const ThreadCard: React.FC<{ thread: DmThread }> = ({ thread }) => {
           onClick={() => dmWebSocketService.dismissUnread(thread.peerId)}
           className="mr-4 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-fg-soft transition-colors hover:text-white"
         >
-          <X className="h-4 w-4" />
+          <Check className="h-4 w-4" />
         </button>
       )}
     </div>

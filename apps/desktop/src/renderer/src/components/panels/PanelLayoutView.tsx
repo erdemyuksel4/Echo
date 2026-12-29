@@ -1,5 +1,13 @@
 import React, { useRef } from 'react';
-import { columnWidth, SLOTS, type DropSide, type SlotId, type SlotSize } from '@echo/shared';
+import {
+  columnWidth,
+  PANEL_GAP,
+  SLOTS,
+  THREAD_WIDTH,
+  type DropSide,
+  type SlotId,
+  type SlotSize,
+} from '@echo/shared';
 import { useLayoutStore } from '../../stores/useLayoutStore';
 
 const DROP_LINE: Record<DropSide, string> = {
@@ -16,7 +24,11 @@ function hasFreeSpace(row: HTMLElement): boolean {
 }
 
 /** Changes the size of a panel by its right or bottom edge. */
-const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height' }> = ({ id, edge }) => {
+const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height'; beside?: number }> = ({
+  id,
+  edge,
+  beside = 0,
+}) => {
   const { resize, resizeByEdge } = useLayoutStore.getState();
   const isHeld = useRef(false);
   const isWidth = edge === 'width';
@@ -29,7 +41,7 @@ const ResizeHandle: React.FC<{ id: SlotId; edge: 'width' | 'height' }> = ({ id, 
     // Measured against the real edge every time, so the panel stays under the pointer.
     if (isWidth) {
       const distance = (event.clientX - right) * (hasFreeSpace(row) ? 2 : 1);
-      resizeByEdge(id, 'width', width + distance, width);
+      resizeByEdge(id, 'width', width + distance - beside, width - beside);
     } else {
       resizeByEdge(id, 'height', height + event.clientY - bottom, width);
     }
@@ -66,9 +78,11 @@ function slotStyle(id: SlotId, { mode, height }: SlotSize): React.CSSProperties 
 }
 
 /** The panels of the main window in the order and sizes the person chose. */
-export const PanelLayoutView: React.FC<{ panels: Partial<Record<SlotId, React.ReactNode>> }> = ({
-  panels,
-}) => {
+export const PanelLayoutView: React.FC<{
+  panels: Partial<Record<SlotId, React.ReactNode>>;
+  hasThread: boolean;
+}> = ({ panels, hasThread }) => {
+  const besideMain = hasThread ? THREAD_WIDTH + PANEL_GAP : 0;
   const { layout, drag } = useLayoutStore();
   const columns = layout.columns
     .map((column) => column.filter((id) => panels[id]))
@@ -81,7 +95,7 @@ export const PanelLayoutView: React.FC<{ panels: Partial<Record<SlotId, React.Re
       className="flex min-h-0 flex-1 items-stretch justify-center gap-3"
     >
       {columns.map((column) => {
-        const { grows, shrinks, width, min, max } = columnWidth(layout, column);
+        const { grows, shrinks, width, min, max } = columnWidth(layout, column, besideMain);
         return (
           <div
             key={column.join()}
@@ -106,7 +120,7 @@ export const PanelLayoutView: React.FC<{ panels: Partial<Record<SlotId, React.Re
                   style={slotStyle(id, size)}
                 >
                   {panels[id]}
-                  <ResizeHandle id={id} edge="width" />
+                  <ResizeHandle id={id} edge="width" beside={id === 'main' ? besideMain : 0} />
                   <ResizeHandle id={id} edge="height" />
                   {drag?.target?.id === id && (
                     <div

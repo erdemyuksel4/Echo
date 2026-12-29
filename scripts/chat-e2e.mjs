@@ -103,7 +103,7 @@ const choose = async (client, item) => {
 };
 /** Emojis, text formats and polls are behind one button. */
 const openTools = async (client, tab) => {
-  await client.click('Emoji, yazı biçimi ve anket');
+  await client.click('Emoji, GIF, yazı biçimi ve anket');
   await choose(client, tab);
 };
 /** The bar over the message field names the message that is being answered. */
@@ -232,6 +232,8 @@ function isStored(text) {
     .some((path) => isThere(path) && readFileSync(path).includes(text));
 }
 const START = Date.now() - 60_000;
+
+const ESCAPE = `document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`;
 
 const scenarios = {
   async messages(a, b) {
@@ -1149,7 +1151,7 @@ const scenarios = {
     await toggle('Görsel ve dosya gönder');
     check(
       'everyone: B loses the picture button',
-      await until(b, `!document.querySelector('[title="Görsel Yükle"]')`),
+      await until(b, `!document.querySelector('[title="Dosya veya görsel gönder"]')`),
     );
     await toggle('Davet et');
     await sleep(300);
@@ -1316,7 +1318,7 @@ const scenarios = {
     await a.eval(`${chip}.click()`);
     await a.until(`${chip}.getAttribute('aria-pressed') === 'true'`, 'given');
     await savePage(a, process.env.ECHO_E2E_SETTINGS);
-    await a.click('Kapat');
+    await a.eval(ESCAPE);
     await sleep(500);
     await b.eval(`[...document.querySelectorAll('span, div, button')]
       .filter((el) => el.textContent.trim() === 'Test B').at(-1).click()`);
@@ -1432,6 +1434,224 @@ const scenarios = {
     await a.click('E2E');
     check('background: message is there', await sees(a, 'arkada mısın'));
     check('background: mark is gone', !(await a.eval(label)).includes('okunmamış'));
+  },
+
+  // Nothing has an X: Esc, a click beside it or the button that opened it close a window.
+  async closing(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    const at = async (x, y) => {
+      for (const type of ['mousePressed', 'mouseReleased']) {
+        await a.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+      }
+      await sleep(250);
+    };
+    const press = async (selector) => {
+      const [x, y] = await a.eval(`(() => { const r = document.querySelector('${selector}')
+        .getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+      await at(x, y);
+    };
+    const settings = `!!document.querySelector('[data-backdrop]')`;
+    const files = `!!document.querySelector('aside[aria-label="Dosyalar"]')`;
+    const through = (on) => a.eval(`window.echoApi.overlay.setClickThrough(${on})`);
+    for (const isThrough of [false, true]) {
+      const mode = isThrough ? 'with clicks going behind' : 'normally';
+      await through(isThrough);
+      await sleep(300);
+      await press('[title="Ayarlar"]');
+      check(`closing: settings open (${mode})`, await a.eval(settings));
+      await press('[data-backdrop] [role="tab"]:nth-child(2)');
+      check('closing: a click inside keeps them', await a.eval(settings));
+      await press('[title="Ayarlar"]');
+      check('closing: the same place closes them', !(await a.eval(settings)));
+      await press('[title="Ayarlar"]');
+      await a.eval(ESCAPE);
+      await sleep(200);
+      check('closing: Esc too', !(await a.eval(settings)));
+      await press('[title="Ayarlar"]');
+      await at(5, 5);
+      check('closing: and a click elsewhere', !(await a.eval(settings)));
+    }
+    await through(false);
+    await press('[data-opens-files]');
+    check('closing: files open', await a.eval(files));
+    await press('[data-opens-files]');
+    check('closing: their button closes them', !(await a.eval(files)));
+    await press('[data-opens-files]');
+    await press('.chat-column');
+    check('closing: a click in the chat too', !(await a.eval(files)));
+    const form = `!!document.querySelector('[placeholder="kanal-adı"]')`;
+    await press('[title="Metin Kanalı Ekle"]');
+    check('closing: channel form opens', await a.eval(form));
+    await press('[title="Metin Kanalı Ekle"]');
+    check('closing: and closes by its button', !(await a.eval(form)));
+    await say(a, 'konu');
+    await a.until(`!!__row('konu')`, 'message');
+    const thread = `document.querySelectorAll('.chat-column > .panel').length === 2`;
+    const toggle = async () => {
+      await a.eval(`__row('konu').querySelector('[title="Alt Başlık Başlat"]').click()`);
+      await sleep(250);
+    };
+    await toggle();
+    check('closing: thread opens', await a.eval(thread));
+    await a.eval('__messageBox().focus()');
+    await at(700, 300);
+    check('closing: writing in the chat keeps it', await a.eval(thread));
+    await toggle();
+    check('closing: its button closes it', !(await a.eval(thread)));
+    await toggle();
+    await a.eval(`document.querySelector('[title="Kapatmak için çift tıkla"]').dispatchEvent(
+      new MouseEvent('dblclick', { bubbles: true }))`);
+    await sleep(250);
+    check('closing: so does its gray bar', !(await a.eval(thread)));
+  },
+
+  // Writing: emojis by name, answering with the keyboard, and room for a thread beside the chat.
+  async writing(a, b) {
+    await inOneGroup(a, b);
+    await a.eval('window.echoApi.overlay.open()');
+    await a.cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1920,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    const type = (text) => a.cdp('Input.insertText', { text });
+    const press = async (key, code) => {
+      const event = { key, code: key, windowsVirtualKeyCode: code };
+      await a.cdp('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+      await a.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+      await sleep(150);
+    };
+    const options = `[...document.querySelectorAll('[aria-label="Emoji önerileri"] [role=option]')]`;
+    await a.eval('__messageBox().focus()');
+    await type('çok iyi :lau');
+    await a.until(`${options}.length > 0`, 'suggestions');
+    check(
+      'writing: :lau offers laughing',
+      (await a.eval(`${options}[0].innerText`)).includes('😆'),
+    );
+    await savePage(
+      a,
+      process.env.ECHO_E2E_SETTINGS && `${process.env.ECHO_E2E_SETTINGS}-emoji.html`,
+    );
+    await press('Enter', 13);
+    check('writing: Enter puts it in', (await a.eval('__messageBox().value')) === 'çok iyi 😆 ');
+    await type(':kahkaha');
+    await a.until(`${options}.length > 0`, 'Turkish suggestions');
+    await press('Escape', 27);
+    check('writing: Escape closes the list', (await a.eval(`${options}.length`)) === 0);
+    check(
+      'writing: and keeps the text',
+      (await a.eval('__messageBox().value')).endsWith(':kahkaha'),
+    );
+    await a.eval('__messageBox().form.requestSubmit()');
+    check('writing: it arrives', await sees(b, 'çok iyi 😆'));
+
+    await dropPicture(a);
+    await a.until(`!!document.querySelector('img[alt^="resim"]')`, 'staged picture');
+    await a.eval('__messageBox().form.requestSubmit()');
+    const picture = `document.querySelector('[data-message-id] img[alt^="resim"]')`;
+    await a.until(`${picture}?.naturalWidth > 0`, 'picture');
+    const gap = await a.eval(`(() => { const p = ${picture}.getBoundingClientRect();
+      const f = ${picture}.closest('button').getBoundingClientRect();
+      return [f.width - p.width, f.height - p.height].map(Math.round).join(); })()`);
+    check('writing: the frame fits the picture', gap === '0,0', gap);
+
+    await a.eval('document.activeElement.blur()');
+    await a.eval(`__row('çok iyi').querySelector('[title="Yanıtla"]').click()`);
+    await sleep(200);
+    const isWriting = 'document.activeElement === __messageBox()';
+    check('writing: answering starts in the field', await a.eval(isWriting));
+    await press('Escape', 27);
+    await a.eval('document.activeElement.blur()');
+    await a.eval(`[...__row('çok iyi').querySelectorAll('*')].filter((e) => e.textContent.includes('çok iyi')).at(-1).dispatchEvent(
+      new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300 }))`);
+    await choose(a, 'Yanıtla');
+    await sleep(300);
+    check('writing: also from the menu', await a.eval(isWriting));
+
+    const chatWidth = `Math.round(document.querySelector('.chat-column > .panel').getBoundingClientRect().width)`;
+    const threadWidth = `Math.round(document.querySelectorAll('.chat-column > .panel')[1].getBoundingClientRect().width)`;
+    const before = await a.eval(chatWidth);
+    await a.eval(`__row('çok iyi').querySelector('[title="Alt Başlık Başlat"]').click()`);
+    await a.until(`document.querySelectorAll('.chat-column > .panel').length === 2`, 'thread');
+    const sizes = [await a.eval(chatWidth), await a.eval(threadWidth)];
+    check('writing: a thread leaves the chat alone', sizes[0] === before, `${before} > ${sizes}`);
+    check('writing: and has its own width', sizes[1] === 340, `${sizes[1]}`);
+    await savePage(a);
+    await a.cdp('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 720,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await sleep(300);
+    const small = [await a.eval(chatWidth), await a.eval(threadWidth)];
+    const inside = await a.eval('document.documentElement.scrollWidth <= innerWidth');
+    check(
+      'writing: both stay usable on a small screen',
+      small[1] >= 240 && small[0] >= 340 && inside,
+      `${small}`,
+    );
+  },
+
+  // Many files at once: nothing piles up over the panels, and one place has them all.
+  async filelist(a, b) {
+    await inOneGroup(a, b);
+    await b.eval('window.echoApi.overlay.open()');
+    const names = [1, 2, 3, 4, 5, 6].map((i) => `dosya-${i}.bin`);
+    const source = join(downloads, 'kaynak');
+    mkdirSync(source, { recursive: true });
+    const files = names.map((name) => join(source, name));
+    // Larger than what goes along with a message.
+    for (const file of files) writeFileSync(file, randomBytes(12 * 1024 * 1024));
+    const { result } = await b.cdp('Runtime.evaluate', {
+      expression: `__messageBox().form.querySelector('input[type=file]')`,
+    });
+    check(
+      'filelist: the button takes any files',
+      await b.eval(
+        `(({ accept, multiple }) => !accept && multiple)(__messageBox().form.querySelector('input[type=file]'))`,
+      ),
+    );
+    await b.cdp('DOM.setFileInputFiles', { objectId: result.objectId, files });
+    for (const name of names) await sees(b, name);
+    await sleep(500);
+    await b.eval('__messageBox().form.requestSubmit()');
+    const get = `[...document.querySelectorAll('[title="Dosyayı iste ve indir"]')]`;
+    await a.until(`${get}.length === 6`, 'six files');
+    const chatTop = `Math.round(document.querySelector('.chat-column').getBoundingClientRect().top)`;
+    const top = await b.eval(chatTop);
+    await a.eval(`${get}.forEach((el) => el.click())`);
+    const asked = `document.querySelectorAll('[aria-label="Dosya isteği"]').length`;
+    await b.until(`${asked} === 6`, 'six requests');
+    check('filelist: the panels stay in place', (await b.eval(chatTop)) === top, `${top}`);
+    await savePage(b);
+    await choose(b, 'Hepsini kabul et');
+    check(
+      'filelist: closes when all are answered',
+      await b.until(`!document.querySelector('aside[aria-label="Dosyalar"]')`, 'closed').then(
+        () => true,
+        () => false,
+      ),
+    );
+    const arrived = () => readdirSync(downloads).filter((n) => n.endsWith('.bin')).length;
+    for (let i = 0; i < 60 && arrived() < 6; i++) await sleep(500);
+    check('filelist: all arrive', arrived() === 6, `${arrived()}`);
+    await a.click('Dosyalar');
+    const rows = `[...document.querySelectorAll('[data-transfer]')].length`;
+    await a.until(`${rows} === 6`, 'list');
+    check('filelist: A sees them under today', await sees(a, 'Bugün'));
+    await savePage(
+      a,
+      process.env.ECHO_E2E_SETTINGS && `${process.env.ECHO_E2E_SETTINGS}-list.html`,
+    );
+    await a.click('Listeden kaldır (dosya silinmez)');
+    await a.until(`${rows} === 5`, 'one less');
+    check('filelist: off the list but still on the disk', arrived() === 6);
+    await choose(a, 'Paylaştıkların');
+    check('filelist: A shared none', (await a.eval(rows)) === 0);
   },
 
   // A large file goes straight to the disk of the other side, survives every interruption, and

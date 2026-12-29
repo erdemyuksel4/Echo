@@ -3,6 +3,7 @@ import {
   Circle,
   ExternalLink,
   Eye,
+  EyeOff,
   Loader2,
   Maximize2,
   Minimize2,
@@ -13,7 +14,6 @@ import {
   Square,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import type { ScreenShareState } from '@echo/shared';
 import { useScreenShareStore } from '../../stores/useScreenShareStore';
@@ -178,7 +178,7 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
     },
     {
       label: isLocal ? 'Yayını durdur' : 'İzlemeyi bırak',
-      icon: isLocal ? MonitorOff : X,
+      icon: isLocal ? MonitorOff : EyeOff,
       isDanger: true,
       onSelect: close,
     },
@@ -267,7 +267,7 @@ const WatchedStream: React.FC<Props> = ({ share, isLocal, channelId }) => {
             className={CORNER_BUTTON}
             title={isLocal ? 'Yayını durdur' : 'İzlemeyi bırak'}
           >
-            <X className="h-4 w-4" />
+            {isLocal ? <MonitorOff className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           </button>
         </div>
       )}

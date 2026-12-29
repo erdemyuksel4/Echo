@@ -40,7 +40,8 @@ import { PendingMessages } from './PendingMessages';
 import { useConversationTimeline } from '../hooks/useConversationTimeline';
 import { ThreadPanel } from './ThreadPanel';
 import { messageJoins } from '../services/messageGroups';
-import { GiphyPicker } from './GiphyPicker';
+import { EmojiSuggestionList } from './EmojiSuggestionList';
+import { useEmojiSuggestions } from '../hooks/useEmojiSuggestions';
 import { quoteOf } from '../services/quotes';
 import { uploadImageAttachment } from '../services/imageCompression';
 import { shareFile, unshareFile } from '../services/files/sharing';
@@ -87,7 +88,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   };
   const [stagedAttachments, setStagedAttachments] = useState<Attachment[]>([]);
   const [showEmojis, setShowEmojis] = useState(false);
-  const [showGiphyPicker, setShowGiphyPicker] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [showMentionPopup, setShowMentionPopup] = useState(false);
@@ -95,6 +95,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   const [mentionIndex, setMentionIndex] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const emojiSuggestions = useEmojiSuggestions(inputRef, setInputContent);
   const dragCounterRef = useRef(0);
 
   const activeChannel = channels.find((c) => c.id === activeChannelId);
@@ -302,6 +303,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
       formatSelection(e.currentTarget, format, setInputContent);
       return;
     }
+    if (emojiSuggestions.handleKey(e)) return;
     if (showMentionPopup && mentionItems.length > 0) {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
@@ -337,6 +339,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     setInputContent(val);
+    emojiSuggestions.update(e.target);
     if (activeChannelId) {
       wsService.sendTyping(activeChannelId);
     }
@@ -355,7 +358,6 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
 
   const handleGifSelect = (gif: GiphyItem) => {
     if (!activeChannelId) return;
-    setShowGiphyPicker(false);
     const gifUrl = gif.url;
 
     // Discord-like UX:
@@ -384,8 +386,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
 
   useEscapeClose(Boolean(replyingTo), () => setReplyingTo(null));
 
+  // Answering starts with writing. The menu it was chosen in gives the focus back first.
+  const replyingToId = replyingTo?.id;
+  useEffect(() => {
+    if (!replyingToId) return;
+    const timer = setTimeout(() => inputRef.current?.focus(), 30);
+    return () => clearTimeout(timer);
+  }, [replyingToId]);
+
   // Popovers open inside the panel, which would otherwise be too short to show them.
-  const needsPopoverRoom = showGiphyPicker || showMentionPopup || showEmojis;
+  const needsPopoverRoom = showMentionPopup || showEmojis || emojiSuggestions.matches.length > 0;
 
   if (!activeChannel) {
     return (
@@ -401,7 +411,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   return (
     <div className="chat-column flex h-full min-w-0 flex-1 items-start gap-3">
       <div
-        className={`panel relative min-w-0 flex-1 flex-col ${
+        className={`panel relative min-w-0 flex-[1_1_560px] flex-col ${
           isDetached
             ? 'h-full'
             : `max-h-full ${needsPopoverRoom ? 'min-h-[500px]' : 'min-h-[300px]'}`
@@ -495,7 +505,11 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                       channelId={activeChannel.id}
                       onOpenQuote={timeline.showMessage}
                       isHighlighted={msg.id === timeline.highlightedId}
-                      onOpenThread={(threadMsg) => setActiveThreadMessage(threadMsg)}
+                      onOpenThread={(threadMsg) =>
+                        setActiveThreadMessage(
+                          threadMsg.id === activeThreadMessage?.id ? null : threadMsg,
+                        )
+                      }
                       joins={messageJoins(
                         timeline.visibleMessages,
                         index,
@@ -580,10 +594,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
             </div>
           )}
 
-          {/* GIF Picker */}
-          {showGiphyPicker && (
-            <GiphyPicker onSelect={handleGifSelect} onClose={() => setShowGiphyPicker(false)} />
-          )}
+          <EmojiSuggestionList suggestions={emojiSuggestions} />
 
           {/* Reply Preview Bar */}
           {replyingTo && (
@@ -599,14 +610,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 </span>
                 <ReplyQuote message={replyingTo} />
               </div>
-              <button
-                type="button"
-                onClick={() => setReplyingTo(null)}
-                className="ml-2 rounded p-1 text-fg-mute hover:text-white transition"
-                title="Yanıtı İptal Et"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
+              <span className="ml-3 shrink-0 text-[11px] text-fg-faint">Esc ile vazgeç</span>
             </div>
           )}
 
@@ -681,7 +685,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              multiple
               className="hidden"
               onChange={async (e) => {
                 if (e.target.files) {
@@ -697,7 +701,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading || connectionStatus !== 'connected'}
                 className="icon-button !bg-transparent hover:!bg-raised disabled:opacity-40"
-                title="Görsel Yükle"
+                title="Dosya veya görsel gönder"
               >
                 {isUploading ? (
                   <svg
@@ -720,30 +724,16 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
                     />
                   </svg>
                 ) : (
-                  <Image className="h-4 w-4" />
+                  <Paperclip className="h-4 w-4" />
                 )}
               </button>
             )}
-
-            {/* GIF button */}
-            <button
-              type="button"
-              onClick={() => setShowGiphyPicker(!showGiphyPicker)}
-              disabled={connectionStatus !== 'connected'}
-              className={`h-9 flex-shrink-0 rounded-full px-3 text-xs font-semibold transition-colors disabled:opacity-40 ${
-                showGiphyPicker
-                  ? 'bg-accent text-white'
-                  : 'text-fg-soft hover:bg-raised hover:text-white'
-              }`}
-              title="GIF Seç"
-            >
-              GIF
-            </button>
 
             <MessageTools
               inputRef={inputRef}
               onChange={setInputContent}
               onToggle={setShowEmojis}
+              onGif={connectionStatus === 'connected' ? handleGifSelect : undefined}
               pollChannelId={
                 connectionStatus === 'connected' && own.has('createPolls')
                   ? activeChannel.id

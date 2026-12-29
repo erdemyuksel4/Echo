@@ -35,10 +35,9 @@ import {
   type AudioProcessingSettings,
   type NoiseSuppressionMode,
 } from '../services/webrtc';
-import { useEscapeClose } from '../hooks/useEscapeClose';
 import type { SettingsTab } from '../stores/useOverlayStore';
 import appIconUrl from '../../../../resources/icon.svg';
-import { FileSettings } from './files/FileSettings';
+import { TransferList } from './files/TransferList';
 import { VoiceSoundSettings } from './VoiceSoundSettings';
 import { PanelLayoutSettings } from './PanelLayoutSettings';
 import { ThemeSettings } from './ThemeSettings';
@@ -255,8 +254,6 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
       setTimeout(() => setIsTestingCamera(true), 50);
     }
   };
-
-  useEscapeClose(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -1168,7 +1165,7 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
       )}
 
       {/* Tab 3: Devices & Linking */}
-      {activeTab === 'files' && <FileSettings />}
+      {activeTab === 'files' && <TransferList />}
 
       {activeTab === 'devices' && (
         <div className="space-y-6 ">

@@ -12,6 +12,7 @@ import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
 import { FileCard } from './files/FileCard';
 import { AttachmentPicture } from './AttachmentPicture';
+import { PictureButton } from './ui/PictureButton';
 import { QuotedMessage } from './QuotedMessage';
 import { PollCard } from './PollCard';
 import { SpoilerCover } from './SpoilerCover';
@@ -252,7 +253,10 @@ export const ChatMessageItem: React.FC<Props> = ({
 
         {/* Reply Button */}
         <button
-          onClick={() => setReplyingTo(message)}
+          onClick={() =>
+            // A second press takes it back.
+            setReplyingTo(useChatStore.getState().replyingTo?.id === message.id ? null : message)
+          }
           className="rounded-full p-1.5 hover:bg-raised hover:text-white transition"
           title="Yanıtla"
         >
@@ -390,27 +394,12 @@ export const ChatMessageItem: React.FC<Props> = ({
               <div className="mt-2 flex flex-col gap-2">
                 {mediaEmbeds.map((embed, idx) => (
                   <SpoilerCover key={idx} isHidden={embed.isSpoiler ?? false}>
-                    <button
-                      type="button"
-                      className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group text-left"
-                      onClick={() => setViewerImage({ url: embed.embedUrl, name: 'GIF' })}
-                      title="Büyütmek için tıkla"
-                      data-image-url={embed.embedUrl}
-                      data-image-name="GIF"
-                    >
-                      {embed.isGif && (
-                        <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-                          GIF
-                        </span>
-                      )}
-                      <img
-                        src={embed.embedUrl}
-                        alt="GIF"
-                        loading="lazy"
-                        className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
-                        style={{ maxWidth: '100%' }}
-                      />
-                    </button>
+                    <PictureButton
+                      url={embed.embedUrl}
+                      name="GIF"
+                      isGif={embed.isGif}
+                      onOpen={setViewerImage}
+                    />
                   </SpoilerCover>
                 ))}
               </div>

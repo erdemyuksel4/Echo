@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useOutsideClose } from '../../hooks/useOutsideClose';
 import { useOverlayStore } from '../../stores/useOverlayStore';
 
 interface Props {
-  /** Called by a click beside the dialog. */
+  /** Called by Esc and by a click anywhere beside the dialog. */
   onClose?: () => void;
   /** Keeps the panels out of reach in any case. */
   isBlocking?: boolean;
@@ -10,21 +12,34 @@ interface Props {
 }
 
 /**
- * What lies between a dialog and the panels. While clicks go to the app behind Echo it covers
- * nothing, so everything beside the dialog keeps working.
+ * What lies between a dialog and the panels, and what closes the dialog. While clicks go to the
+ * app behind Echo it covers nothing.
  */
 export const Backdrop: React.FC<Props> = ({ onClose, isBlocking, children }) => {
   const clickThrough = useOverlayStore((s) => s.clickThrough);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useEscapeClose(Boolean(onClose), () => onClose?.());
+  useOutsideClose(dialogRef, Boolean(onClose), onClose);
+
+  // Otherwise Enter would press the button behind it once more.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog || dialog.contains(dialog.ownerDocument.activeElement)) return;
+    dialog.tabIndex = -1;
+    dialog.focus();
+  }, []);
+
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 [&>*]:shadow-panel ${
+      data-backdrop
+      ref={(backdrop) => {
+        dialogRef.current = backdrop?.firstElementChild as HTMLElement | null;
+      }}
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 [&>*]:shadow-panel [&>*]:!outline-none ${
         clickThrough && !isBlocking
           ? 'pointer-events-none [&>*]:pointer-events-auto'
           : 'bg-black/60'
       }`}
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose?.();
-      }}
     >
       {children}
     </div>

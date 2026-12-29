@@ -34,7 +34,7 @@ import { startProfiles } from './services/profiles';
 import { startOverlay } from './services/overlay';
 import { startAutoInstall } from './services/updates';
 import { useOverlayStore } from './stores/useOverlayStore';
-import { FileRequests } from './components/files/FileRequests';
+import { TransferPanel } from './components/files/TransferPanel';
 import { UpdateNotification } from './components/UpdateNotification';
 import { RequiredUpdate } from './components/RequiredUpdate';
 import { WhatsNew } from './components/WhatsNew';
@@ -160,6 +160,12 @@ export const App: React.FC = () => {
   const isOpen = mode === 'open';
   const isConnecting = connectionStatus === 'connecting';
 
+  const hasThread =
+    useChatStore((s) => s.activeThreadMessage !== null) &&
+    activeGroupId !== null &&
+    activeChannel?.type === 'text' &&
+    !hosts.chat;
+
   // One of these at a time takes the main place in the layout.
   const mainPanel = activeGroupId ? (
     voiceChannel ? (
@@ -215,7 +221,6 @@ export const App: React.FC = () => {
           >
             <OverlayNotice />
             <UpdateNotification />
-            <FileRequests />
             {activeGroupId && connectionStatus !== 'connected' && (
               <div
                 role="status"
@@ -233,6 +238,7 @@ export const App: React.FC = () => {
             )}
 
             <PanelLayoutView
+              hasThread={hasThread}
               panels={{
                 servers: !hosts.servers && <Sidebar />,
                 channels: !hosts.channels && <ChannelList />,
@@ -262,6 +268,7 @@ export const App: React.FC = () => {
               <StreamPanel />
             </DockablePanel>
 
+            <TransferPanel />
             <AppDialogs />
             <SettingsModal
               isOpen={settingsTab !== null}

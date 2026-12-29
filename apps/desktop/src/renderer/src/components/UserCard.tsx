@@ -1,10 +1,11 @@
 import React from 'react';
-import { ChevronDown, Settings } from 'lucide-react';
+import { ChevronDown, FolderDown, Settings } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { PRESENCE_LOOKS, usePresenceStore } from '../stores/usePresenceStore';
 import { openMenu } from '../stores/useMenuStore';
 import { presenceItems } from '../services/presence';
 import { useOverlayStore } from '../stores/useOverlayStore';
+import { setTransferPanel } from '../stores/useTransferPanelStore';
 import { openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
@@ -54,6 +55,15 @@ export const UserCard: React.FC = () => {
           <ChevronDown className="h-3 w-3" />
         </button>
       </div>
+      <button
+        type="button"
+        className="icon-button"
+        title="Dosyalar"
+        data-opens-files
+        onClick={() => setTransferPanel('open')}
+      >
+        <FolderDown className="h-[18px] w-[18px]" />
+      </button>
       <button
         type="button"
         className="icon-button"

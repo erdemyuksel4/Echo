@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pencil, Plus, Square, Trash2, Volume2, X } from 'lucide-react';
-import { useEscapeClose } from '../hooks/useEscapeClose';
+import { Pencil, Plus, Square, Trash2, Volume2 } from 'lucide-react';
 import {
   addEffects,
   deleteEffect,
@@ -21,7 +20,6 @@ export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose 
   const [isEditing, setIsEditing] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [error, setError] = useState('');
-  useEscapeClose(true, onClose);
 
   useEffect(() => {
     loadEffects().catch((err: unknown) => {
@@ -70,9 +68,6 @@ export const SoundEffectsDialog: React.FC<{ onClose: () => void }> = ({ onClose 
               <Pencil className="h-4 w-4" />
             </button>
           )}
-          <button type="button" autoFocus onClick={onClose} className="icon-button" title="Kapat">
-            <X className="h-[18px] w-[18px]" />
-          </button>
         </div>
         <p className="mb-4 text-xs text-fg-mute">{hint}</p>
 

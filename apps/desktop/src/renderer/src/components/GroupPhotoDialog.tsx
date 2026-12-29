@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react';
-import { useEscapeClose } from '../hooks/useEscapeClose';
 import { preparePhoto, publishGroupPhoto } from '../services/groupPhoto';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
 import { Avatar } from './ui/Avatar';
@@ -16,7 +15,6 @@ export const GroupPhotoDialog: React.FC<Props> = ({ groupId, groupName, onClose 
   const [image, setImage] = useState(current);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
-  useEscapeClose(true, onClose);
 
   const choose = async (file: File | undefined): Promise<void> => {
     if (!file) return;

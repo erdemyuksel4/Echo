@@ -26,6 +26,8 @@ import { PendingMessages } from './PendingMessages';
 import { messageJoins } from '../services/messageGroups';
 import { MessageText } from './MessageText';
 import { countOnlyEmojis } from '../services/emojis';
+import { EmojiSuggestionList } from './EmojiSuggestionList';
+import { useEmojiSuggestions } from '../hooks/useEmojiSuggestions';
 import { MessageTools } from './MessageTools';
 import { formatSelection } from './FormatMenu';
 import { formatOfKey } from '../services/textFormat';
@@ -52,6 +54,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
   const setContent = (text: string): void => setDraft(peer.peerId, text);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const emojiSuggestions = useEmojiSuggestions(inputRef, setContent);
   const peerMessages = messages[peer.peerId] ?? NO_MESSAGES;
 
   // Fetch history on peer change
@@ -92,6 +95,7 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       formatSelection(e.currentTarget, format, setContent);
       return;
     }
+    if (emojiSuggestions.handleKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
@@ -243,7 +247,8 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
       </div>
 
       {/* Input */}
-      <div className="p-4 pt-1">
+      <div className="relative p-4 pt-1">
+        <EmojiSuggestionList suggestions={emojiSuggestions} />
         <LengthCounter text={content} />
         <form
           onSubmit={handleSend}
@@ -254,7 +259,10 @@ export const DmChatArea: React.FC<DmChatAreaProps> = ({ peer }) => {
             ref={inputRef}
             type="text"
             value={content}
-            onChange={(e) => setContent(e.target.value)}
+            onChange={(e) => {
+              setContent(e.target.value);
+              emojiSuggestions.update(e.target);
+            }}
             onKeyDown={handleKeyDown}
             placeholder={`@${peer.peerName} kullanıcısına mesaj gönder...`}
             className="h-12 w-full rounded-full bg-transparent pl-2 pr-14 text-sm text-white placeholder-fg-mute"

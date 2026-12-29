@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useEscapeClose } from '../hooks/useEscapeClose';
-import { X, ZoomIn, ZoomOut, RotateCcw, Download } from 'lucide-react';
+import { ZoomIn, ZoomOut, RotateCcw, Download } from 'lucide-react';
 
 interface ImageViewerModalProps {
   imageUrl: string;
@@ -81,13 +81,6 @@ export const ImageViewerModal: React.FC<ImageViewerModalProps> = ({
           title="İndir"
         >
           <Download className="w-4 h-4" />
-        </button>
-        <button
-          onClick={onClose}
-          className="p-1.5 hover:bg-red-500/20 hover:text-red-400 rounded transition text-fg-soft"
-          title="Kapat (Esc)"
-        >
-          <X className="w-4 h-4" />
         </button>
       </div>
 

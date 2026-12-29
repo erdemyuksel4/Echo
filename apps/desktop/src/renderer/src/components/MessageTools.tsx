@@ -1,13 +1,16 @@
 import React, { useState } from 'react';
-import { BarChart3, Smile, Type, type LucideIcon } from 'lucide-react';
+import { BarChart3, ImagePlay, Search, Smile, Type, type LucideIcon } from 'lucide-react';
+import type { GiphyItem } from '@echo/shared';
 import { readRecentEmojis } from '../services/emojis';
 import { EmojiList } from './EmojiPicker';
 import { FormatList } from './FormatMenu';
+import { GifList } from './GifList';
 import { PollForm } from './PollForm';
 
-type Tab = 'emoji' | 'format' | 'poll';
+type Tab = 'emoji' | 'gif' | 'format' | 'poll';
 const TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
   { id: 'emoji', label: 'Emoji', icon: Smile },
+  { id: 'gif', label: 'GIF', icon: ImagePlay },
   { id: 'format', label: 'Yazı biçimi', icon: Type },
   { id: 'poll', label: 'Anket', icon: BarChart3 },
 ];
@@ -18,19 +21,30 @@ interface Props {
   onToggle?: (isOpen: boolean) => void;
   /** Where a poll goes; without a channel there are no polls. */
   pollChannelId?: string;
+  /** Where GIFs are shown as pictures. */
+  onGif?: (gif: GiphyItem) => void;
 }
 
-/** Emojis, text formats and polls behind one button of a message field. */
-export const MessageTools: React.FC<Props> = ({ inputRef, onChange, onToggle, pollChannelId }) => {
+/** Emojis, GIFs, text formats and polls behind one button of a message field. */
+export const MessageTools: React.FC<Props> = ({
+  inputRef,
+  onChange,
+  onToggle,
+  pollChannelId,
+  onGif,
+}) => {
+  // One search for both, so that a word can be tried as an emoji and as a GIF.
+  const [query, setQuery] = useState('');
   const [recent, setRecent] = useState<string[] | null>(null);
   const [tab, setTab] = useState<Tab>('emoji');
   const isOpen = recent !== null;
   const setOpen = (open: boolean): void => {
     setRecent(open ? readRecentEmojis() : null);
     setTab('emoji');
+    setQuery('');
     onToggle?.(open);
   };
-  const tabs = TABS.filter(({ id }) => id !== 'poll' || pollChannelId);
+  const tabs = TABS.filter(({ id }) => (id !== 'poll' || pollChannelId) && (id !== 'gif' || onGif));
 
   return (
     <div
@@ -48,8 +62,8 @@ export const MessageTools: React.FC<Props> = ({ inputRef, onChange, onToggle, po
     >
       <button
         type="button"
-        title="Emoji, yazı biçimi ve anket"
-        aria-label="Emoji, yazı biçimi ve anket"
+        title="Emoji, GIF, yazı biçimi ve anket"
+        aria-label="Emoji, GIF, yazı biçimi ve anket"
         aria-expanded={isOpen}
         onClick={() => setOpen(!isOpen)}
         className={`icon-button ${isOpen ? '!bg-accent text-white' : '!bg-transparent hover:!bg-raised'}`}
@@ -61,7 +75,7 @@ export const MessageTools: React.FC<Props> = ({ inputRef, onChange, onToggle, po
           role="dialog"
           aria-label="Mesaj araçları"
           tabIndex={-1}
-          className="absolute bottom-full right-0 z-30 mb-3 flex h-[340px] w-[328px] max-w-full flex-col rounded-2xl bg-ink shadow-panel"
+          className="absolute bottom-full right-0 z-30 mb-3 flex h-[400px] w-[384px] max-w-full flex-col rounded-2xl bg-ink shadow-panel"
         >
           <div role="tablist" className="flex shrink-0 gap-1 p-2">
             {tabs.map(({ id, label, icon: Icon }) => (
@@ -80,9 +94,35 @@ export const MessageTools: React.FC<Props> = ({ inputRef, onChange, onToggle, po
               </button>
             ))}
           </div>
+          {(tab === 'emoji' || tab === 'gif') && (
+            <label className="mx-3 mb-2 flex h-9 shrink-0 items-center gap-2 rounded-xl bg-panel px-3">
+              <Search className="h-4 w-4 shrink-0 text-fg-mute" />
+              <input
+                autoFocus
+                value={query}
+                aria-label="Emoji veya GIF ara"
+                placeholder={tab === 'gif' ? 'GIF ara' : 'Emoji ara, örneğin kahkaha'}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // It stands inside the form of the message.
+                  if (e.key === 'Enter') e.preventDefault();
+                }}
+                className="min-w-0 flex-1 bg-transparent text-sm text-white placeholder-fg-mute focus:outline-none"
+              />
+            </label>
+          )}
           <div className="min-h-0 flex-1 overflow-y-auto rounded-b-2xl bg-ink px-3 pb-3">
             {tab === 'emoji' && (
-              <EmojiList recent={recent} inputRef={inputRef} onChange={onChange} />
+              <EmojiList recent={recent} query={query} inputRef={inputRef} onChange={onChange} />
+            )}
+            {tab === 'gif' && onGif && (
+              <GifList
+                query={query}
+                onSelect={(gif) => {
+                  onGif(gif);
+                  setOpen(false);
+                }}
+              />
             )}
             {tab === 'format' && (
               <FormatList

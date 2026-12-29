@@ -11,7 +11,6 @@ import {
   VolumeX,
   ListPlus,
   Trash2,
-  X,
   Loader2,
   Radio,
   CheckCircle,
@@ -203,7 +202,7 @@ export const MusicModal: React.FC = () => {
   if (!isPanelOpen) return null;
 
   return (
-    <Backdrop>
+    <Backdrop onClose={() => setPanelOpen(false)}>
       <div className="w-full max-w-xl rounded-2xl border border-line bg-panel shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5 bg-panel">
@@ -237,13 +236,6 @@ export const MusicModal: React.FC = () => {
                 <span>YouTube ile Giriş</span>
               </button>
             )}
-
-            <button
-              onClick={() => setPanelOpen(false)}
-              className="p-1.5 text-fg-mute hover:text-white rounded-lg hover:bg-raised transition cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </div>
 

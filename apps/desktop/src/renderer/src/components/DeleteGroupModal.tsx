@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { useEscapeClose } from '../hooks/useEscapeClose';
-import { AlertTriangle, Trash2, LogOut, Loader2, X } from 'lucide-react';
+import { AlertTriangle, Trash2, LogOut, Loader2 } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { signingTime } from '../services/serverClock';
@@ -26,8 +25,6 @@ export const DeleteGroupModal: React.FC<Props> = ({
 }) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEscapeClose(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -92,13 +89,6 @@ export const DeleteGroupModal: React.FC<Props> = ({
   return (
     <Backdrop onClose={onClose}>
       <div className="w-full max-w-md rounded-xl bg-panel border border-line shadow-2xl p-6 relative fade-in ">
-        <button
-          onClick={onClose}
-          className="absolute right-4 top-4 text-fg-mute hover:text-white transition"
-        >
-          <X className="h-5 w-5" />
-        </button>
-
         <div className="flex items-center gap-3 mb-4">
           <div
             className={`flex h-10 w-10 items-center justify-center rounded-full ${

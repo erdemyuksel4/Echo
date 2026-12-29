@@ -1413,3 +1413,15 @@ Yetki sınırları: Dosya aktarımını sunucu, bağlantı kurulurken engeller (
 Dosya sınırları: yalnızca grup kanallarında. 500 MB üstü yalnızca doğrudan bağlantıyla gider. 0.1.85 ile dosya alıp verilemez. Aktarımın gerçek internette ses kalitesine etkisi ölçülmedi.
 
 Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Steam bağlama. Sohbetin küçük biçimi yok, minimalde yalnızca daralır.
+
+## Dosyalar penceresi, emoji önerisi ve kapatma düzeni (2026-12-29, yayınlanmadı)
+
+- [x] Resim ve GIF çerçevesi resmin boyutunda. Yanıtla düğmesi ve menüsü yazı alanını seçer.
+- [x] Alt başlık sohbetin yanına yer açar (`columnWidth` içinde `besideMain`). Ekran darsa ikisi birlikte daralır.
+- [x] `:lau` veya `:kahkaha` yazınca emoji önerilir. Adlar `emojiNames.json` içinde: İngilizce kodlar emojibase-data 16 (MIT), Türkçe adlar Unicode CLDR 49 (Unicode-3.0).
+- [x] Emoji ve GIF tek pencerede, ortak aramayla. Görsel düğmesi her türlü ve birden çok dosyayı alır.
+- [x] Dosyalar penceresi: istekler, sürenler, sonra güne göre inenler ve paylaşılanlar. Art arda gelen isteklerin bildirimi birleşir.
+- [x] Kapatma çarpıları kalktı. `Backdrop` ve `useOutsideClose`: Esc, dışına tıklama veya açan düğme. Alt başlıkta ayrıca gri çubuğa çift tıklama. Alt başlık sohbete tıklayınca kapanmaz.
+- Çarpı yalnızca bir şeyi kaldırma, reddetme veya temizleme anlamında kaldı.
+- Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
+- Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.

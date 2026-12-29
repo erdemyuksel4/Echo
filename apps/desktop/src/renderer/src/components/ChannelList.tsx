@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { BellOff, ChevronDown, Hash, Plus } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { useCan } from '../services/permissions';
@@ -16,6 +16,8 @@ import { VoiceChannelCard } from './VoiceChannelCard';
 import { MemberListToggle } from './MemberListToggle';
 import { VoicePanel } from './VoicePanel';
 import { CompactChannels } from './panels/CompactChannels';
+import { useEscapeClose } from '../hooks/useEscapeClose';
+import { useOutsideClose } from '../hooks/useOutsideClose';
 import { useIsCompact } from '../hooks/usePanelForm';
 
 const FullChannelList: React.FC = () => {
@@ -33,6 +35,11 @@ const FullChannelList: React.FC = () => {
   const [showAddChannel, setShowAddChannel] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
   const [newChannelType, setNewChannelType] = useState<'text' | 'voice'>('text');
+
+  const addFormRef = useRef<HTMLDivElement | null>(null);
+  const closeAddChannel = (): void => setShowAddChannel(false);
+  useEscapeClose(showAddChannel, closeAddChannel);
+  useOutsideClose(addFormRef, showAddChannel, closeAddChannel);
 
   const canManage = useCan(activeGroupId, 'manageChannels');
   const addChannel = canManage ? () => setShowAddChannel(true) : undefined;
@@ -129,17 +136,10 @@ const FullChannelList: React.FC = () => {
         <div className="min-h-0 flex-auto overflow-y-auto bg-panel px-2 py-3 space-y-4">
           {/* Add Channel Modal Form */}
           {showAddChannel && (
-            <div className="rounded-lg bg-ink p-2.5 border border-line shadow-md">
+            <div ref={addFormRef} className="rounded-lg bg-ink p-2.5 border border-line shadow-md">
               <form onSubmit={handleCreateChannel} className="space-y-2">
                 <div className="flex items-center justify-between text-[12px] font-semibold text-fg-soft">
                   <span>Yeni Kanal Ekle</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddChannel(false)}
-                    className="text-fg-faint hover:text-fg-soft"
-                  >
-                    ✕
-                  </button>
                 </div>
                 <div className="flex gap-2">
                   <button

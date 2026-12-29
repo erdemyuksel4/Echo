@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Activity, Wifi, ShieldAlert, Radio, Volume2 } from 'lucide-react';
+import { Activity, Wifi, ShieldAlert, Radio, Volume2 } from 'lucide-react';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { Backdrop } from './ui/Backdrop';
 
@@ -47,7 +47,7 @@ export const VoiceDiagnosticsModal: React.FC = () => {
   };
 
   return (
-    <Backdrop>
+    <Backdrop onClose={() => setDiagnosticsOpen(false)}>
       <div className="flex flex-col w-full max-w-2xl max-h-[85vh] rounded-xl bg-panel border border-line shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-line bg-card">
@@ -64,13 +64,6 @@ export const VoiceDiagnosticsModal: React.FC = () => {
               </p>
             </div>
           </div>
-          <button
-            onClick={() => setDiagnosticsOpen(false)}
-            className="rounded-lg p-1.5 text-fg-mute hover:bg-raised hover:text-white transition"
-            title="Kapat"
-          >
-            <X className="h-5 w-5" />
-          </button>
         </div>
 
         {/* Content */}

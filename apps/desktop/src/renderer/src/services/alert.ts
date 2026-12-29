@@ -18,3 +18,27 @@ export function alertMessage(title: string, text: string): void {
   // Silent, because Echo has just played its own sound.
   if (desktop) void window.echoApi?.showNotification({ title, body, silent: true });
 }
+
+const GATHER_MS = 4000;
+const gathering = new Map<string, number>();
+
+/** The first one is announced at once; more of the same kind right after it become one. */
+export function alertTogether(
+  kind: string,
+  title: string,
+  text: string,
+  summary: (more: number) => string,
+): void {
+  const more = gathering.get(kind);
+  if (more !== undefined) {
+    gathering.set(kind, more + 1);
+    return;
+  }
+  gathering.set(kind, 0);
+  alertMessage(title, text);
+  setTimeout(() => {
+    const count = gathering.get(kind) ?? 0;
+    gathering.delete(kind);
+    if (count > 0) alertMessage(title, summary(count));
+  }, GATHER_MS);
+}

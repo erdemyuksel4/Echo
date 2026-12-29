@@ -209,8 +209,17 @@ export interface ColumnWidth {
   max: number;
 }
 
+/** An open thread lies beside the chat. */
+export const THREAD_WIDTH = 340;
+export const PANEL_GAP = 12;
+
 /** A column is as wide as its widest panel, and one panel that fills makes it grow. */
-export function columnWidth(layout: PanelLayout, column: SlotId[]): ColumnWidth {
+export function columnWidth(
+  layout: PanelLayout,
+  column: SlotId[],
+  /** Space for a thread, so that the chat keeps the width the person chose. */
+  besideMain = 0,
+): ColumnWidth {
   const sizes = column.map((id) => ({ spec: SLOTS[id], size: layout.sizes[id] }));
   const min = Math.max(
     ...sizes.map(({ spec, size }) => (size.mode === 'minimal' ? spec.compactWidth : spec.minWidth)),
@@ -218,7 +227,10 @@ export function columnWidth(layout: PanelLayout, column: SlotId[]): ColumnWidth 
   const filling = sizes.filter(({ size }) => size.mode === 'fill');
   const width = Math.max(
     min,
-    ...sizes.map(({ spec, size }) => (size.mode === 'minimal' ? spec.compactWidth : size.width)),
+    ...sizes.map(({ spec, size }, i) => {
+      const own = size.mode === 'minimal' ? spec.compactWidth : size.width;
+      return own + (column[i] === 'main' ? besideMain : 0);
+    }),
   );
   return {
     grows: filling.length > 0,

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Ban, Hash, Settings, Shield, UserPlus, Users } from 'lucide-react';
 import type { Channel, GroupMember, Role } from '@echo/shared';
-import { useEscapeClose } from '../hooks/useEscapeClose';
 import { useOwnPermissions } from '../services/permissions';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
@@ -31,7 +30,6 @@ export const GroupSettingsDialog: React.FC<{
   const isKnown = useChatStore((s) => s.groups.some((g) => g.id === groupId));
   const myUserId = useAuthStore((s) => s.identity?.userId);
   const own = useOwnPermissions(groupId);
-  useEscapeClose(true, onClose);
 
   // Removed from the group, or it was deleted, while this was open.
   useEffect(() => {

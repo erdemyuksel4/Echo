@@ -41,6 +41,11 @@ describe('panel layout', () => {
     expect(columnWidth(fill, ['channels', 'members'])).toMatchObject({ grows: true, max: 440 });
   });
 
+  it('makes room for a thread beside the chat only', () => {
+    expect(columnWidth(START, ['main'], 396)).toMatchObject({ width: 892 + 396, max: 892 + 396 });
+    expect(columnWidth(START, ['members'], 396)).toMatchObject({ width: 240 });
+  });
+
   it('turns a squeezed panel small and a pulled one back to normal', () => {
     const small = resizeSlotByEdge(START, 'members', 'width', 100, 240);
     expect(small.sizes.members).toMatchObject({ mode: 'minimal', width: 240 });

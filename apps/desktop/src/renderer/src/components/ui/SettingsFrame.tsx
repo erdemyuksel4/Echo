@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, type LucideIcon } from 'lucide-react';
+import { type LucideIcon } from 'lucide-react';
 import { Backdrop } from './Backdrop';
 
 export interface SettingsTabItem<Id extends string> {
@@ -29,7 +29,7 @@ export function SettingsFrame<Id extends string>({
   children,
 }: Props<Id>): React.ReactElement {
   return (
-    <Backdrop>
+    <Backdrop onClose={onClose}>
       <div
         role="dialog"
         aria-label={label}
@@ -38,9 +38,6 @@ export function SettingsFrame<Id extends string>({
         <div className="shrink-0 bg-ink px-5 pb-4 pt-4">
           <div className="mb-3 flex items-center justify-between gap-3">
             <h2 className="panel-title min-w-0 truncate">{title}</h2>
-            <button type="button" onClick={onClose} className="icon-button" title="Kapat">
-              <X className="h-[18px] w-[18px]" />
-            </button>
           </div>
           <div role="tablist" className="flex flex-wrap gap-1.5">
             {tabs.map(({ id, label: name, icon: Icon }) => (

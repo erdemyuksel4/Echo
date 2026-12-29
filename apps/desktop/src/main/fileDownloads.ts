@@ -142,8 +142,14 @@ export class FileDownloads {
     let path = join(folder, `${name}${ext}`);
     for (let i = 1; existsSync(path); i++) path = join(folder, `${name} (${i})${ext}`);
     await rename(download.path, path);
-    const done = { ...download, path, stored: pieceCount(download.size), isDone: true };
-    this.downloads.set(key, { ...done, changedAt: Date.now() });
+    const done = {
+      ...download,
+      path,
+      stored: pieceCount(download.size),
+      isDone: true,
+      changedAt: Date.now(),
+    };
+    this.downloads.set(key, done);
     this.save();
     return publicPart(done);
   }

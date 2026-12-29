@@ -2,6 +2,7 @@ import React from 'react';
 import { ImageOff, Loader2 } from 'lucide-react';
 import { withoutSpoiler, type Attachment } from '@echo/shared';
 import { useAttachmentUrl } from '../services/sealedFiles';
+import { PictureButton } from './ui/PictureButton';
 
 interface Props {
   attachment: Attachment;
@@ -29,26 +30,5 @@ export const AttachmentPicture: React.FC<Props> = ({ attachment, onOpen }) => {
       </div>
     );
   }
-  return (
-    <button
-      className="relative max-w-sm overflow-hidden rounded-xl border border-line bg-card hover:border-accent/50 transition cursor-zoom-in shadow group"
-      onClick={() => onOpen({ url, name })}
-      title="Büyütmek için tıkla"
-      data-image-url={url}
-      data-image-name={name}
-    >
-      {attachment.type === 'gif' && (
-        <span className="absolute top-1.5 left-1.5 z-10 rounded bg-black/60 px-1.5 py-0.5 text-[11px] font-semibold text-white">
-          GIF
-        </span>
-      )}
-      <img
-        src={url}
-        alt={name}
-        loading="lazy"
-        className="max-h-72 w-auto object-contain rounded-xl group-hover:opacity-95 transition"
-        style={{ maxWidth: '100%' }}
-      />
-    </button>
-  );
+  return <PictureButton url={url} name={name} isGif={attachment.type === 'gif'} onOpen={onOpen} />;
 };
