@@ -1,6 +1,6 @@
 [
   {
-    "version": "next",
+    "version": "0.1.91",
     "notes": [
       "Normal pencere modunda Echo'yu kısayolla açınca ekranın bir an boşalması düzeldi. Echo kısayolla daha çabuk açılıyor.",
       "Susturulmuşken sağırlaştırıp geri açınca mikrofonun kendiliğinden açılmıyor.",
