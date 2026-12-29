@@ -1399,4 +1399,11 @@ Bilinen sınırlar: Mobil uygulama şifreli mesaj okuyamaz ve yazamaz. Eski uygu
 - [x] Grup paneli genişliğine göre soldan sağa dizilir.
 - [x] Minimal: gruplar, kanallar ve üyeler simgelere küçülür, tıklayınca tamamı yanda açılır (`CompactPanel`). Kenardan sıkıştırınca da küçülür.
 
+- [x] Büyük dosya: 4 MB'lık parçalar, her parçaya kontrol, doğrudan diske yazma, onay, duraklatma, iptal ve kaldığı yerden devam (`main/fileShares.ts`, `main/fileDownloads.ts`, `services/files/`). Ayarlar > Dosyalar yarım kalanları ve paylaşılanları listeler. Plan: `docs/plans/faz-buyuk-dosya.md`.
+- [x] Efekt ve giriş/çıkış sesleri konuşmadan ayrı bir veri kanalından gider (`services/peerSounds.ts`). 0.1.85 ile konuşurken eskisi gibi karışık gider.
+- [x] Odadan çıkınca izlenen yayın, kendi giriş sesimiz ve çalan efekt durur. Çıkış sesimiz, izlenen yayının sesinden bize geri geliyordu.
+- [x] Üyelerin yanındaki rol noktaları kaldırıldı, roller profil kartında durur.
+
+Dosya sınırları: yalnızca grup kanallarında. 500 MB üstü yalnızca doğrudan bağlantıyla gider. 0.1.85 ile dosya alıp verilemez. Aktarımın gerçek internette ses kalitesine etkisi ölçülmedi.
+
 Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Steam bağlama. Sohbetin küçük biçimi yok, minimalde yalnızca daralır.

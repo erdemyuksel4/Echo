@@ -13,6 +13,7 @@ export type SettingsTab =
   | 'overlay'
   | 'appearance'
   | 'notifications'
+  | 'files'
   | 'devices'
   | 'about';
 

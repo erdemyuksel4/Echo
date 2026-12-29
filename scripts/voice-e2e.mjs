@@ -258,6 +258,8 @@ const scenarios = {
       await b.cdp('Page.reload');
       await sleep(1500);
       await b.eval('window.echoApi.overlay.open()');
+      const isKept = `localStorage.getItem('echo_voice_sound_join') !== null`;
+      check('join sound: kept over the restart', await b.eval(isKept));
       await b.until('!!__voiceButton()', 'group');
       await sleep(1500);
       // Only the sound may be measured, so mute before the microphone is even connected
@@ -422,6 +424,58 @@ const scenarios = {
         () => false,
       ),
     );
+  },
+
+  // Turning effects down must not touch the voice of the person who plays them.
+  async effectlevel(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+    const speech = (await b.eval('__loudness(13800)')).rms;
+    await setSlider(b, 'Test A', 'Ses efektleri', 0);
+    await a.eval('window.echoApi.overlay.open()');
+    await a.until(`!!document.querySelector('[title="Ses Efektleri"]')`, 'voice panel');
+    await a.click('Ses Efektleri');
+    await a.eval(`(() => {
+      const count = 28 * 24000;
+      const view = new DataView(new ArrayBuffer(44 + count * 2));
+      [...'RIFF____WAVEfmt '].forEach((c, i) => view.setUint8(i, c.charCodeAt(0)));
+      [...'data'].forEach((c, i) => view.setUint8(36 + i, c.charCodeAt(0)));
+      view.setUint32(4, 36 + count * 2, true);
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, 24000, true);
+      view.setUint32(28, 48000, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      view.setUint32(40, count * 2, true);
+      for (let i = 0; i < count; i++) view.setInt16(44 + i * 2, i % 48 < 24 ? 12000 : -12000, true);
+      const data = new DataTransfer();
+      data.items.add(new File([view], 'ton.wav'));
+      const input = document.querySelector('[aria-label="Ses efektleri"] input[type=file]');
+      input.files = data.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await a.until(`!!document.querySelector('[data-effect]')`, 'effect');
+    await a.eval(`document.querySelector('[data-effect]').click()`);
+    await sleep(500);
+    const during = (await b.eval('__loudness(13800)')).rms;
+    const ratio = during / speech;
+    check('effect level: the voice stays as loud', ratio > 0.8 && ratio < 1.25, ratio.toFixed(2));
+    await a.click('Kapat');
+    await a.click('Mikrofonu Kapat');
+    await sleep(500);
+    const muted = await b.peak(2000);
+    check('effect level: the effect itself is silent', muted < SILENT, muted.toFixed(5));
+    await setSlider(b, 'Test A', 'Ses efektleri', 100);
+    const heard = await b.peak(2000);
+    check('effect level: it comes back at once', heard > SILENT, heard.toFixed(3));
+    await a.click('Bağlantıyı Kes');
+    await sleep(700);
+    const own = await a.peak(1500);
+    check('effect level: our own effect ends when we leave', own < SILENT, own.toFixed(5));
   },
 
   // Leaving before the microphone is ready must not leave a ghost in the channel.

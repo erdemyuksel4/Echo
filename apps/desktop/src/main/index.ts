@@ -23,6 +23,7 @@ import { musicPlayerManager } from './musicPlayer';
 import { OverlayController } from './overlay';
 import { PanelWindows } from './panelWindows';
 import { registerEditIpc } from './editing';
+import { registerFileIpc } from './fileIpc';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -491,6 +492,7 @@ if (!gotTheLock) {
     overlay = new OverlayController();
     panelWindows = new PanelWindows(overlay, openInBrowser);
     registerEditIpc();
+    registerFileIpc();
     createTray();
     createWindow();
 

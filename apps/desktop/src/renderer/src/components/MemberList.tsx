@@ -2,7 +2,6 @@ import React from 'react';
 import { Crown, Shield, MessageSquare } from 'lucide-react';
 import { useChatStore } from '../stores/useChatStore';
 import { PRESENCE_LOOKS, shownPresence, usePresenceStore } from '../stores/usePresenceStore';
-import { useMemberRoles } from '../stores/useRoleStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { openDirectMessages, openProfile, openUserMenu } from '../services/menus/userMenu';
 import { Avatar } from './ui/Avatar';
@@ -12,22 +11,6 @@ import { EmptyPanel } from './panels/EmptyPanel';
 import { PanelDockStrip } from './panels/PanelDockStrip';
 import { CompactMembers } from './panels/CompactMembers';
 import { useIsCompact } from '../hooks/usePanelForm';
-
-const RoleMarks: React.FC<{ roleIds?: string[] }> = ({ roleIds }) => {
-  const roles = useMemberRoles(
-    useChatStore((s) => s.activeGroupId),
-    roleIds,
-  );
-  return roles.map(({ id, name, color }) => (
-    <span
-      key={id}
-      title={name}
-      aria-label={name}
-      className="h-2.5 w-2.5 shrink-0 rounded-full"
-      style={{ backgroundColor: color }}
-    />
-  ));
-};
 
 const FullMemberList: React.FC = () => {
   const { members, activeGroupId } = useChatStore();
@@ -74,7 +57,6 @@ const FullMemberList: React.FC = () => {
             {(shown === 'idle' || shown === 'busy') && (
               <span className={`shrink-0 text-[11px] ${look.text}`}>{look.label}</span>
             )}
-            <RoleMarks roleIds={member.roleIds} />
             {member.role === 'owner' && (
               <span title="Sunucu Sahibi">
                 <Crown className="h-3.5 w-3.5 text-amber-400 flex-shrink-0" />

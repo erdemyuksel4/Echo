@@ -19,8 +19,8 @@ const { api, state, stored } = vi.hoisted(() => {
   });
   return { api, state, stored };
 });
-vi.mock('../src/renderer/src/services/p2pFileTransfer', () => ({
-  p2pFileTransferService: { isInUse: () => state.busy },
+vi.mock('../src/renderer/src/stores/useFileStore', () => ({
+  isMovingFiles: () => state.busy,
 }));
 vi.mock('../src/renderer/src/stores/useScreenShareStore', () => ({
   useScreenShareStore: { getState: () => ({ viewingShare: null }) },

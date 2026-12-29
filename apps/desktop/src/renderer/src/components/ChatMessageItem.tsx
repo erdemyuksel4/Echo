@@ -1,24 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-  CornerUpLeft,
-  Pencil,
-  Trash2,
-  Smile,
-  FileText,
-  Download,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  MessageSquare,
-} from 'lucide-react';
-import {
-  extractMediaUrls,
-  isMentioned,
-  isSealed,
-  isSpoilerFile,
-  type Attachment,
-  type Message,
-} from '@echo/shared';
+import React, { useState, useMemo } from 'react';
+import { CornerUpLeft, Pencil, Trash2, Smile, MessageSquare } from 'lucide-react';
+import { extractMediaUrls, isMentioned, isSealed, isSpoilerFile, type Message } from '@echo/shared';
 import { PlainMark } from './PlainMark';
 import { useCan } from '../services/permissions';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -26,9 +8,9 @@ import { useChatStore } from '../stores/useChatStore';
 import { wsService } from '../services/websocket';
 import { useMessageText } from '../services/messageText';
 import { serverNow } from '../services/serverClock';
-import { p2pFileTransferService, type P2PTransferProgress } from '../services/p2pFileTransfer';
 import { Avatar } from './ui/Avatar';
 import { UserName } from './ui/UserName';
+import { FileCard } from './files/FileCard';
 import { AttachmentPicture } from './AttachmentPicture';
 import { QuotedMessage } from './QuotedMessage';
 import { PollCard } from './PollCard';
@@ -56,133 +38,6 @@ function formatRelativeTime(timestamp: number): string {
   const diffDay = Math.floor(diffHour / 24);
   return `${diffDay} gün önce`;
 }
-
-function formatBytes(bytes: number, decimals = 1): string {
-  if (bytes === 0) return '0 B';
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
-}
-
-interface P2PFileCardProps {
-  attachment: Attachment;
-  channelId: string;
-  authorId: string;
-  isAuthor: boolean;
-}
-
-const P2PFileCard: React.FC<P2PFileCardProps> = ({ attachment, channelId, authorId, isAuthor }) => {
-  const [progress, setProgress] = useState<P2PTransferProgress | undefined>(() =>
-    p2pFileTransferService.getProgress(attachment.id),
-  );
-
-  useEffect(() => {
-    const unsub = p2pFileTransferService.subscribe((p) => {
-      if (p.offerId === attachment.id) {
-        setProgress({ ...p });
-      }
-    });
-    return unsub;
-  }, [attachment.id]);
-
-  const handleDownload = () => {
-    const groupId = wsService.groupOf(channelId);
-    if (!attachment.p2pOffer || !groupId) return;
-    void p2pFileTransferService.startDownload({
-      groupId,
-      peerId: authorId,
-      offerId: attachment.id,
-      fileHash: attachment.p2pOffer.fileHash,
-      name: attachment.name,
-      size: attachment.size,
-      mimeType: attachment.mimeType,
-    });
-  };
-
-  const status = progress?.status || 'idle';
-  const percent = progress?.progress || 0;
-
-  return (
-    <div className="flex flex-col gap-2 max-w-sm rounded-xl border border-line bg-ink p-3 shadow-md hover:border-accent/50 transition">
-      <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg bg-accent/20 text-accent-soft border border-accent/30">
-          <FileText className="h-5 w-5" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-xs font-semibold text-white truncate" title={attachment.name}>
-            {attachment.name}
-          </p>
-          <div className="flex items-center gap-2 text-[11px] text-fg-mute">
-            <span>{formatBytes(attachment.size)}</span>
-            <span>•</span>
-            <span className="font-mono text-fg-faint">
-              SHA: {attachment.p2pOffer?.fileHash.slice(0, 8)}...
-            </span>
-          </div>
-        </div>
-
-        {/* Download / Status Button */}
-        {isAuthor && !p2pFileTransferService.isShared(attachment.p2pOffer?.fileHash ?? '') ? (
-          <span
-            className="px-2 py-1 text-[11px] text-fg-mute"
-            title="Dosya yalnızca gönderdiğin cihazda ve Echo kapanana kadar indirilebilir"
-          >
-            Artık paylaşılmıyor
-          </span>
-        ) : isAuthor ? (
-          <div className="flex items-center gap-1.5 rounded-md bg-card px-2 py-1 text-[11px] text-emerald-400 border border-emerald-500/30">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            <span>Paylaşılıyor</span>
-          </div>
-        ) : status === 'completed' ? (
-          <div className="flex items-center gap-1 text-emerald-400 text-xs font-medium px-2 py-1">
-            <CheckCircle2 className="h-4 w-4" />
-            <span>İndirildi</span>
-          </div>
-        ) : status === 'transferring' ? (
-          <div className="flex items-center gap-1 text-accent-soft text-xs font-mono font-semibold">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>%{percent}</span>
-          </div>
-        ) : status === 'connecting' ? (
-          <div className="flex items-center gap-1 text-amber-400 text-xs font-medium">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Bağlanıyor...</span>
-          </div>
-        ) : (
-          <button
-            onClick={handleDownload}
-            className="flex items-center gap-1 rounded-full bg-accent px-2.5 py-1 text-xs font-medium text-white hover:bg-accent-hi transition shadow"
-            title="P2P İndir"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>İndir</span>
-          </button>
-        )}
-      </div>
-
-      {/* Progress bar during transfer */}
-      {status === 'transferring' && (
-        <div className="w-full bg-raised rounded-full h-1.5 overflow-hidden">
-          <div
-            className="bg-accent-hi h-1.5 rounded-full transition-all "
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-      )}
-
-      {/* Error message */}
-      {status === 'error' && progress?.error && (
-        <div className="flex items-center gap-1 text-[12px] text-rose-400 bg-rose-950/40 p-1.5 rounded border border-rose-800/40">
-          <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
-          <span>{progress.error}</span>
-        </div>
-      )}
-    </div>
-  );
-};
 
 interface Props {
   message: Message;
@@ -576,7 +431,7 @@ export const ChatMessageItem: React.FC<Props> = ({
               }
               if (att.type === 'file' && att.p2pOffer) {
                 return (
-                  <P2PFileCard
+                  <FileCard
                     key={att.id}
                     attachment={att}
                     channelId={channelId}

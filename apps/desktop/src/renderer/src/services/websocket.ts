@@ -49,7 +49,8 @@ import {
 } from './groupPhoto';
 import { SERVER_WS_URL } from '../config';
 import { webrtcService } from './webrtc';
-import { p2pFileTransferService } from './p2pFileTransfer';
+import { filesOnConnect, filesOnPeer, handleFileSignal } from './files';
+import { unshareFile } from './files/sharing';
 import { getDeviceId } from './deviceId';
 import { usePresenceStore } from '../stores/usePresenceStore';
 import {
@@ -428,6 +429,7 @@ class EchoWebSocketService {
         }
         this.syncVoiceParticipants(groupId);
         this.outbox.resume(groupId);
+        filesOnConnect(groupId);
         break;
       }
 
@@ -524,6 +526,10 @@ class EchoWebSocketService {
 
       case WsServerEvents.MSG_DELETED: {
         const data = envelope.d as { channelId: string; messageId: string };
+        const deleted = chatStore.messages[data.channelId]?.find((m) => m.id === data.messageId);
+        for (const { p2pOffer } of deleted?.attachments ?? []) {
+          if (p2pOffer) void unshareFile(p2pOffer.fileHash);
+        }
         chatStore.deleteMessage(data.channelId, data.messageId);
         removeRunningPoll(data.messageId);
         break;
@@ -573,7 +579,10 @@ class EchoWebSocketService {
       case WsServerEvents.PRESENCE_CHANGED: {
         const data = envelope.d as PublicPresence & { userId: string };
         chatStore.setMemberPresence(groupId, data.userId, data);
-        if (data.status === 'online') requestMissingGroupPhoto(groupId, data.userId);
+        if (data.status === 'online') {
+          requestMissingGroupPhoto(groupId, data.userId);
+          filesOnPeer(groupId, data.userId);
+        }
         break;
       }
 
@@ -703,7 +712,14 @@ class EchoWebSocketService {
         const wasPresent = voiceStore.channelParticipants[data.channelId]?.some(
           (p) => p.userId === data.userId,
         );
-        if (wasPresent && !data.customSound && data.channelId === voiceStore.currentChannelId) {
+        // A late message about our own earlier connection is no news to us.
+        const isOwn = data.userId === useAuthStore.getState().identity?.userId;
+        if (
+          wasPresent &&
+          !isOwn &&
+          !data.customSound &&
+          data.channelId === voiceStore.currentChannelId
+        ) {
           soundService.play(
             data.userId.startsWith('bot-') ? 'botLeave' : 'leave',
             undefined,
@@ -789,7 +805,7 @@ class EchoWebSocketService {
           signal: unknown;
         };
         if (handleProfileSignal(groupId, data.fromUserId, data.signal)) break;
-        void p2pFileTransferService.handleSignal(groupId, data.fromUserId, data.signal);
+        handleFileSignal(groupId, data.fromUserId, data.signal);
         break;
       }
 

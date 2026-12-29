@@ -39,7 +39,7 @@ import { messageJoins } from '../services/messageGroups';
 import { GiphyPicker } from './GiphyPicker';
 import { quoteOf } from '../services/quotes';
 import { uploadImageAttachment } from '../services/imageCompression';
-import { p2pFileTransferService } from '../services/p2pFileTransfer';
+import { shareFile, unshareFile } from '../services/files/sharing';
 import { SERVER_HTTP_URL } from '../config';
 
 const NO_MESSAGES: Message[] = [];
@@ -130,15 +130,18 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
     [activeGroupId],
   );
 
-  const handleUploadFile = useCallback(async (file: File) => {
-    try {
-      const attachment = await p2pFileTransferService.registerFileForSharing(file);
-      setStagedAttachments((prev) => [...prev, attachment]);
-    } catch (err) {
-      console.error('P2P file register failed:', err);
-      showToast('Dosya okunamadı. En fazla 2 GB olabilir.');
-    }
-  }, []);
+  const handleUploadFile = useCallback(
+    async (file: File) => {
+      if (!activeGroupId) return;
+      const attachment = await shareFile(file, activeGroupId).catch((err: unknown) => {
+        console.error('File could not be shared:', err);
+        return null;
+      });
+      if (attachment) setStagedAttachments((prev) => [...prev, attachment]);
+      else showToast(`${file.name} paylaşılamadı. Klasörler ve boş dosyalar gönderilemez.`);
+    },
+    [activeGroupId],
+  );
 
   const handleFiles = useCallback(
     async (files: FileList | File[]) => {
@@ -366,6 +369,7 @@ export const ChatArea: React.FC<ChatAreaProps> = ({ channelId: activeChannelId }
   };
 
   const removeStagedAttachment = (id: string) => {
+    void unshareFile(id);
     setStagedAttachments((prev) => prev.filter((a) => a.id !== id));
   };
 

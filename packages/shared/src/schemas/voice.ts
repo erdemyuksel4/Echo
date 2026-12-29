@@ -187,3 +187,10 @@ export const DEFAULT_FALLBACK_ICE_SERVERS: IceServerConfig[] = [
     ],
   },
 ];
+
+/** Announces a join, leave or effect sound that travels beside the voice. */
+export const SoundMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('start'), kind: z.enum(['personal', 'effects']) }),
+  z.object({ type: z.literal('stop') }),
+]);
+export type SoundMessage = z.infer<typeof SoundMessageSchema>;

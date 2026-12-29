@@ -3,6 +3,7 @@ import {
   CircleUser,
   Volume2,
   Bell,
+  Files,
   Palette,
   Shield,
   X,
@@ -39,6 +40,7 @@ import {
 import { useEscapeClose } from '../hooks/useEscapeClose';
 import type { SettingsTab } from '../stores/useOverlayStore';
 import appIconUrl from '../../../../resources/icon.svg';
+import { FileSettings } from './files/FileSettings';
 import { VoiceSoundSettings } from './VoiceSoundSettings';
 import { PanelLayoutSettings } from './PanelLayoutSettings';
 import { ThemeSettings } from './ThemeSettings';
@@ -70,6 +72,7 @@ const SETTINGS_TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
   { id: 'overlay', label: 'Widget', icon: PictureInPicture2 },
   { id: 'appearance', label: 'Görünüm', icon: Palette },
   { id: 'notifications', label: 'Bildirimler', icon: Bell },
+  { id: 'files', label: 'Dosyalar', icon: Files },
   { id: 'devices', label: 'Cihazlar', icon: Smartphone },
   { id: 'about', label: 'Hakkında', icon: Info },
 ];
@@ -1198,6 +1201,8 @@ export const SettingsModal: React.FC<Props> = ({ isOpen, onClose, initialTab = '
           )}
 
           {/* Tab 3: Devices & Linking */}
+          {activeTab === 'files' && <FileSettings />}
+
           {activeTab === 'devices' && (
             <div className="space-y-6 ">
               <div>

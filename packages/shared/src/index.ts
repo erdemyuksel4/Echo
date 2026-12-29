@@ -33,3 +33,4 @@ export * from './poll';
 export * from './presence';
 export * from './roles';
 export * from './version';
+export * from './fileTransfer';

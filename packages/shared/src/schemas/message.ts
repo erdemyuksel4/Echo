@@ -12,6 +12,8 @@ export const P2POfferSchema = z.object({
   fileHash: z.string(),
   fileSize: z.number().int().positive(),
   mimeType: z.string(),
+  /** Since 0.1.86: `fileHash` is the id of a file that can be continued; see `fileTransfer`. */
+  isResumable: z.boolean().optional(),
 });
 export type P2POffer = z.infer<typeof P2POfferSchema>;
 

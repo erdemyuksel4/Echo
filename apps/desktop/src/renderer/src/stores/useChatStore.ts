@@ -135,6 +135,13 @@ function patchGroupLists(
   };
 }
 
+/** The name of somebody in any of our groups, also one that is not open. */
+export function memberNameIn(groupId: string, userId: string): string {
+  const { activeGroupId, members, groupSnapshots } = useChatStore.getState();
+  const list = groupId === activeGroupId ? members : groupSnapshots[groupId]?.members;
+  return list?.find((m) => m.userId === userId)?.displayName ?? 'Bir üye';
+}
+
 export const useChatStore = create<ChatState>((set) => ({
   groups: loadInitialGroups(),
   activeGroupId: loadInitialActiveGroupId(),

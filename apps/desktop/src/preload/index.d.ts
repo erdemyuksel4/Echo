@@ -1,5 +1,9 @@
 import type {
   UserProfile,
+  Download,
+  FileGrant,
+  FileRequest,
+  SharedFile,
   ScreenShareSource,
   IdentityState,
   SealedIdentity,
@@ -122,6 +126,25 @@ export interface EchoApi {
     onPushToTalk: (cb: (isHeld: boolean) => void) => () => void;
     onPushToMute: (cb: (isHeld: boolean) => void) => () => void;
     setIntroSeen: () => Promise<void>;
+  };
+  files: {
+    list: () => Promise<{ shares: SharedFile[]; downloads: Download[] }>;
+    /** Null when the file is empty or not on this computer. */
+    share: (file: File, groupId: string) => Promise<SharedFile | null>;
+    grant: (id: string, userId: string, grant: FileGrant) => Promise<void>;
+    unshare: (id: string) => Promise<void>;
+    read: (
+      id: string,
+      index: number,
+    ) => Promise<{ bytes: Uint8Array<ArrayBuffer>; hash: string } | 'gone' | 'changed'>;
+    /** Starts a download or continues the one there is. */
+    start: (request: FileRequest) => Promise<Download | 'noSpace'>;
+    /** Null when the piece was not stored. */
+    write: (key: string, index: number, bytes: Uint8Array, hash: string) => Promise<Download | null>;
+    pause: (key: string) => Promise<Download | null>;
+    rest: (key: string) => Promise<void>;
+    cancel: (key: string) => Promise<void>;
+    show: (key: string) => Promise<boolean>;
   };
   edit: {
     run: (command: 'cut' | 'copy' | 'paste' | 'selectAll') => Promise<void>;

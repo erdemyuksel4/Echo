@@ -17,7 +17,8 @@ import {
   setPeerSoundLevel,
   type PeerSoundKind,
 } from '../stores/usePeerSoundStore';
-import { getVoiceSound } from './voiceSounds';
+import { encodeSound, PeerSounds } from './peerSounds';
+import { getVoiceSound, stopLocally } from './voiceSounds';
 import {
   createRNNoiseProcessor,
   type RNNoiseProcessorInstance,
@@ -90,6 +91,7 @@ function sdpFingerprint(sdp: string): string | undefined {
 
 /** How long our join sound waits for the slowest connection. */
 const JOIN_SOUND_WAIT_MS = 5000;
+const SOUND_CHANNEL_WAIT_MS = 1000;
 
 class WebRTCVoiceService {
   private localStream: MediaStream | null = null;
@@ -105,6 +107,11 @@ class WebRTCVoiceService {
   private peers: Map<string, RTCPeerConnection> = new Map();
   private peerAudioElements: Map<string, HTMLAudioElement> = new Map();
   private peerGainNodes: Map<string, GainNode> = new Map();
+  /** Connections to older versions while a sound is mixed into our voice for them. */
+  private mixed: RTCPeerConnection[] = [];
+  private readonly peerSounds = new Map<string, PeerSounds>();
+  /** Where the sounds of a person are heard, apart from their voice. */
+  private readonly peerSoundGains = new Map<string, GainNode>();
   private peerAudioContext: AudioContext | null = null;
   private peerDisplayNames: Map<string, string> = new Map();
   private pendingCandidates: Map<string, RTCIceCandidateInit[]> = new Map();
@@ -322,6 +329,12 @@ class WebRTCVoiceService {
     // However we leave, the screen must not go on being captured.
     const share = useScreenShareStore.getState();
     if (exitingChannelId && share.isSharing) void share.stopSharing(exitingChannelId);
+    // A stream carries what its computer plays, so our own leave sound would come back to us.
+    if (exitingChannelId && share.viewingShare?.channelId === exitingChannelId) {
+      share.stopWatching();
+    }
+    // Our own join sound or effect ends here too.
+    if (exitingChannelId) stopLocally();
 
     // Immediately null out channel ID so no incoming tracks/signals can be processed or played
     this.currentChannelId = null;
@@ -472,6 +485,9 @@ class WebRTCVoiceService {
       }
     });
     this.peerGainNodes.clear();
+    this.peerSounds.forEach((sounds) => sounds.close());
+    this.peerSounds.clear();
+    this.peerSoundGains.clear();
 
     if (this.peerAudioContext) {
       try {
@@ -509,8 +525,10 @@ class WebRTCVoiceService {
 
   /** The microphone changes, so what was mixed with the old one ends. */
   private dropClip(): void {
+    if (this.clip) this.peerSounds.forEach((sounds) => sounds.stopSending());
     this.clip?.close();
     this.clip = null;
+    this.mixed = [];
   }
 
   /** Sends our own join sound once everybody in the channel can hear us. */
@@ -525,6 +543,12 @@ class WebRTCVoiceService {
     while (attempt === this.joinAttempt && !isReady() && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
+    // The way for sounds opens just after the voice. With an older version it never does.
+    const openBy = Date.now() + SOUND_CHANNEL_WAIT_MS;
+    const isWaiting = (): boolean => [...this.peerSounds.values()].some((s) => !s.isOpen);
+    while (attempt === this.joinAttempt && isWaiting() && Date.now() < openBy) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     if (attempt !== this.joinAttempt || !this.localStream) return;
     if (!people().some((pc) => pc.connectionState === 'connected')) return;
     await this.sendClip(samples, false);
@@ -536,27 +560,66 @@ class WebRTCVoiceService {
   }
 
   stopEffect(): void {
+    if (this.clip) this.peerSounds.forEach((sounds) => sounds.stopSending());
     this.clip?.close();
   }
 
-  /** Mixes a sound into what we send. A new one takes the place of the one before. */
+  /**
+   * Sends a sound to everybody. A new one takes the place of the one before. Only for versions
+   * before 0.1.86 it is mixed into our voice.
+   */
   private async sendClip(samples: Float32Array<ArrayBuffer>, isEffect: boolean): Promise<void> {
-    const people = (): RTCPeerConnection[] =>
-      [...this.peers].filter(([id]) => !id.startsWith('bot-')).map(([, pc]) => pc);
+    const people = [...this.peers].filter(([id]) => !id.startsWith('bot-'));
+    const mixed = this.sendSounds(people, samples, isEffect ? 'effects' : 'personal');
+    this.mixed = mixed;
     const previous = this.clip;
     const clip = new VoiceClip(samples, this.localStream?.getAudioTracks()[0] ?? null);
     this.clip = clip;
     this.isEffect = isEffect;
-    this.sendAudioTrack(people(), clip.track);
+    this.sendAudioTrack(mixed, clip.track);
     previous?.close();
     this.sendOwnState();
     clip.start();
     await clip.finished;
     if (this.clip !== clip) return;
     this.clip = null;
-    this.sendAudioTrack(people(), this.localStream?.getAudioTracks()[0] ?? null);
+    this.mixed = [];
+    this.sendAudioTrack(mixed, this.localStream?.getAudioTracks()[0] ?? null);
     this.sendOwnState();
     clip.close();
+  }
+
+  /** Returns the connections to older versions, which cannot take a sound of its own. */
+  private sendSounds(
+    people: [string, RTCPeerConnection][],
+    samples: Float32Array<ArrayBuffer>,
+    kind: PeerSoundKind,
+  ): RTCPeerConnection[] {
+    const canReceive = (id: string): boolean => this.peerSounds.get(id)?.isOpen ?? false;
+    const receivers = people.filter(([id]) => canReceive(id));
+    if (receivers.length > 0) {
+      const sound = encodeSound(samples);
+      for (const [id] of receivers) {
+        this.peerSounds
+          .get(id)
+          ?.send(sound, kind)
+          .catch((err: unknown) => console.warn('A sound could not be sent:', err));
+      }
+    }
+    return people.filter(([id]) => !canReceive(id)).map(([, pc]) => pc);
+  }
+
+  /** Where the sounds of a person are heard, with a loudness of their own. */
+  private soundOutput(peerId: string): AudioNode | null {
+    const context = this.peerAudioContext;
+    if (!context || context.state === 'closed') return null;
+    let gain = this.peerSoundGains.get(peerId);
+    if (!gain) {
+      gain = new GainNode(context);
+      connectPeerOutput(gain, context);
+      this.peerSoundGains.set(peerId, gain);
+    }
+    return gain;
   }
 
   /**
@@ -574,8 +637,10 @@ class WebRTCVoiceService {
     if (listeners.length === 0) return false;
 
     const clip = new VoiceClip(samples, null);
+    const mixed = this.sendSounds(listeners, samples, 'personal');
     for (const [id, pc] of listeners) {
       this.peers.delete(id);
+      this.peerSounds.delete(id);
       pc.ontrack = null;
       pc.onicecandidate = null;
       pc.onconnectionstatechange = null;
@@ -584,7 +649,11 @@ class WebRTCVoiceService {
       void camera?.replaceTrack(null);
     }
     const connections = listeners.map(([, pc]) => pc);
-    this.sendAudioTrack(connections, clip.track);
+    this.sendAudioTrack(mixed, clip.track);
+    this.sendAudioTrack(
+      connections.filter((pc) => !mixed.includes(pc)),
+      null,
+    );
     wsService.sendVoiceState(
       channelId,
       { muted: true, deafened: false, speaking: false, camera: false, playingSound: true },
@@ -727,6 +796,11 @@ class WebRTCVoiceService {
       this.peerAudioElements.delete(peerId);
     }
 
+    this.peerSounds.get(peerId)?.close();
+    this.peerSounds.delete(peerId);
+    // Not disconnected: a leave sound may still be playing.
+    this.peerSoundGains.delete(peerId);
+
     const gainNode = this.peerGainNodes.get(peerId);
     if (gainNode) {
       try {
@@ -796,7 +870,8 @@ class WebRTCVoiceService {
     // The bot only sends; our microphone and camera are none of its business.
     if (peerId.startsWith('bot-')) return;
     if (this.localStream) {
-      const audioTrack = this.clip?.track ?? this.localStream.getAudioTracks()[0];
+      const microphone = this.localStream.getAudioTracks()[0];
+      const audioTrack = this.mixed.includes(pc) ? this.clip?.track : microphone;
       if (audioTrack) {
         const audioSender = pc.getSenders().find((s) => s.track?.kind === 'audio');
         if (!audioSender) {
@@ -1026,6 +1101,14 @@ class WebRTCVoiceService {
 
     this.peers.set(peerId, pc);
     this.peerDisplayNames.set(peerId, displayName);
+    if (!peerId.startsWith('bot-')) {
+      const sounds = new PeerSounds(pc, (kind) => {
+        const output = this.soundOutput(peerId);
+        this.applyPeerSoundGain(peerId, kind);
+        return output;
+      });
+      this.peerSounds.set(peerId, sounds);
+    }
     this.schedulePeerRecovery(peerId, pc, PEER_CONNECT_TIMEOUT_MS);
 
     // Synchronize local tracks (audio and camera video)
@@ -1864,9 +1947,14 @@ class WebRTCVoiceService {
     const isDeafened = store.isDeafened;
     const isPeerMuted = Boolean(store.peerMuted[peerId]);
     const userVolumeMultiplier = store.peerVolumes[peerId] ?? 1.0; // 0.0 to 2.0 (0% to 200%)
-    const sender = Object.values(store.channelParticipants)
-      .flat()
-      .find((p) => p.userId === peerId && p.playingSound);
+    const sounds = this.peerSounds.get(peerId);
+    if (sounds?.playingKind) this.applyPeerSoundGain(peerId, sounds.playingKind);
+    // Only an older version mixes its sounds into the voice.
+    const sender = sounds?.isOpen
+      ? undefined
+      : Object.values(store.channelParticipants)
+          .flat()
+          .find((p) => p.userId === peerId && p.playingSound);
     const kind = sender?.playingEffect ? 'effects' : 'personal';
     const soundLevel = sender
       ? useSoundLevelStore.getState()[kind] * getPeerSoundLevel(peerId, kind)
@@ -1893,6 +1981,22 @@ class WebRTCVoiceService {
       audio.muted = Boolean(gainNode) || targetGain === 0;
       audio.volume = Math.max(0, Math.min(1.0, targetGain));
     }
+  }
+
+  private applyPeerSoundGain(peerId: string, kind: PeerSoundKind): void {
+    const gain = this.peerSoundGains.get(peerId);
+    if (!gain) return;
+    const { isDeafened, peerMuted, peerVolumes } = useVoiceStore.getState();
+    const level =
+      isDeafened || peerMuted[peerId]
+        ? 0
+        : peerVolumeToGain(peerVolumes[peerId] ?? 1) *
+          useSoundLevelStore.getState()[kind] *
+          getPeerSoundLevel(peerId, kind) *
+          this.outputVolume;
+    const now = gain.context.currentTime;
+    gain.gain.setValueAtTime(level, now);
+    setPeerLimiting(gain, level > 1, now);
   }
 
   setPeerVolume(userId: string, volume: number): void {

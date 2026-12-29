@@ -1,6 +1,10 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   UserProfile,
+  Download,
+  FileGrant,
+  FileRequest,
+  SharedFile,
   ScreenShareSource,
   IdentityState,
   SealedIdentity,
@@ -124,6 +128,30 @@ export interface EchoApi {
     onPushToTalk: (cb: (isHeld: boolean) => void) => () => void;
     onPushToMute: (cb: (isHeld: boolean) => void) => () => void;
     setIntroSeen: () => Promise<void>;
+  };
+  files: {
+    list: () => Promise<{ shares: SharedFile[]; downloads: Download[] }>;
+    /** Null when the file is empty or not on this computer. */
+    share: (file: File, groupId: string) => Promise<SharedFile | null>;
+    grant: (id: string, userId: string, grant: FileGrant) => Promise<void>;
+    unshare: (id: string) => Promise<void>;
+    read: (
+      id: string,
+      index: number,
+    ) => Promise<{ bytes: Uint8Array<ArrayBuffer>; hash: string } | 'gone' | 'changed'>;
+    /** Starts a download or continues the one there is. */
+    start: (request: FileRequest) => Promise<Download | 'noSpace'>;
+    /** Null when the piece was not stored. */
+    write: (
+      key: string,
+      index: number,
+      bytes: Uint8Array,
+      hash: string,
+    ) => Promise<Download | null>;
+    pause: (key: string) => Promise<Download | null>;
+    rest: (key: string) => Promise<void>;
+    cancel: (key: string) => Promise<void>;
+    show: (key: string) => Promise<boolean>;
   };
   edit: {
     run: (command: 'cut' | 'copy' | 'paste' | 'selectAll') => Promise<void>;
@@ -352,6 +380,20 @@ const echoApi: EchoApi = {
       };
     },
     setIntroSeen: () => ipcRenderer.invoke('overlay:setIntroSeen'),
+  },
+  files: {
+    list: () => ipcRenderer.invoke('files:list'),
+    share: (file, groupId) =>
+      ipcRenderer.invoke('files:share', webUtils.getPathForFile(file), groupId),
+    grant: (id, userId, grant) => ipcRenderer.invoke('files:grant', id, userId, grant),
+    unshare: (id) => ipcRenderer.invoke('files:unshare', id),
+    read: (id, index) => ipcRenderer.invoke('files:read', id, index),
+    start: (request) => ipcRenderer.invoke('files:start', request),
+    write: (key, index, bytes, hash) => ipcRenderer.invoke('files:write', key, index, bytes, hash),
+    pause: (key) => ipcRenderer.invoke('files:pause', key),
+    rest: (key) => ipcRenderer.invoke('files:rest', key),
+    cancel: (key) => ipcRenderer.invoke('files:cancel', key),
+    show: (key) => ipcRenderer.invoke('files:show', key),
   },
   edit: {
     run: (command) => ipcRenderer.invoke('edit:run', command),

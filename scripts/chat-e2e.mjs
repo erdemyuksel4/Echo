@@ -7,7 +7,21 @@
 // ECHO_E2E_GIF is a moving GIF for the gifphoto scenario.
 // ECHO_E2E_SERVER picks another local server than http://localhost:8787.
 /* global window, document, navigator, performance, setInterval, WebSocket, HTMLElement, HTMLInputElement, HTMLTextAreaElement, MouseEvent, Event */
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  closeSync,
+  createReadStream,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+  writeSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, check, runScenarios, sleep } from './e2e-client.mjs';
@@ -71,7 +85,11 @@ function chatHooks() {
   };
 }
 
-const FILE_MB = Number(process.env.ECHO_E2E_FILE_MB ?? 40);
+const FILE_MB = Number(process.env.ECHO_E2E_FILE_MB ?? 400);
+/** Received files go here and not into the person's own folder. */
+const downloads = mkdtempSync(join(process.env.ECHO_E2E_TEMP ?? tmpdir(), 'echo-e2e-'));
+process.env.ECHO_DOWNLOADS = downloads;
+process.on('exit', () => rmSync(downloads, { recursive: true, force: true, maxRetries: 5 }));
 const q = JSON.stringify;
 const say = (client, text) => client.eval(`__say(${q(text)})`);
 const sees = (client, text, timeout) =>
@@ -110,6 +128,8 @@ async function inOneGroup(a, b) {
   const code = await a.createGroup();
   await b.joinGroup(code);
   for (const c of [a, b]) await c.until('!!__messageBox()', 'message box');
+  // The group is drawn once more when its history arrives.
+  await sleep(300);
   return code;
 }
 
@@ -1098,9 +1118,12 @@ const scenarios = {
     await a.until(`${chip}.getAttribute('aria-pressed') === 'true'`, 'given');
     await savePage(a, process.env.ECHO_E2E_SETTINGS);
     await a.click('Kapat');
+    await sleep(500);
+    await b.eval(`[...document.querySelectorAll('span, div, button')]
+      .filter((el) => el.textContent.trim() === 'Test B').at(-1).click()`);
     check(
-      'roles: B sees the mark',
-      await b.until(`!!document.querySelector('[title="Moderatör"]')`, 'mark').then(
+      'roles: B sees the role on the profile card',
+      await b.until(`document.body.innerText.includes('Moderatör')`, 'role').then(
         () => true,
         () => false,
       ),
@@ -1212,25 +1235,146 @@ const scenarios = {
     check('background: mark is gone', !(await a.eval(label)).includes('okunmamış'));
   },
 
+  // A large file goes straight to the disk of the other side, survives every interruption, and
+  // only moves after its owner has agreed.
   async file(a, b) {
     await inOneGroup(a, b);
+    const source = join(downloads, 'kaynak');
+    mkdirSync(source, { recursive: true });
+    const path = join(source, 'büyük.bin');
+    const parts = openSync(path, 'w');
+    for (let i = 0; i < FILE_MB; i++) writeSync(parts, randomBytes(1024 * 1024));
+    closeSync(parts);
+    const received = () => readdirSync(downloads).filter((n) => n !== 'kaynak');
+
+    // Only a file that a person has picked has a path, so the browser picks it here.
     await b.eval(`(() => {
-      const bytes = new Uint8Array(${FILE_MB} * 1024 * 1024);
-      for (let i = 0; i < bytes.length; i += 1) bytes[i] = (i * 31 + (i >> 12)) & 255;
+      const input = Object.assign(document.createElement('input'), { type: 'file', id: 'e2e' });
+      document.body.append(input);
+    })()`);
+    const { result } = await b.cdp('Runtime.evaluate', {
+      expression: `document.getElementById('e2e')`,
+    });
+    await b.cdp('DOM.setFileInputFiles', { objectId: result.objectId, files: [path] });
+    const sharing = Date.now();
+    await b.eval(`(() => {
+      const input = document.getElementById('e2e');
       const data = new DataTransfer();
-      data.items.add(new File([bytes], 'büyük.bin', { type: 'application/octet-stream' }));
+      data.items.add(input.files[0]);
+      input.remove();
       let el = __messageBox();
       while (!el.className?.includes?.('panel relative')) el = el.parentElement;
       el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
     })()`);
     await sees(b, 'büyük.bin');
+    check('file: ready to send at once', Date.now() - sharing < 2000, `${Date.now() - sharing} ms`);
     await b.eval('__messageBox().form.requestSubmit()');
-    await a.until(`!!document.querySelector('[title="P2P İndir"]')`, 'file card');
+
+    const get = `document.querySelector('[title="Dosyayı iste ve indir"]')`;
+    await a.until(`!!${get}`, 'file card');
+    await a.eval(`(() => { const el = ${get}; for (let i = 0; i < 50; i++) el.click(); })()`);
+    const status = `document.querySelector('[data-download]')?.dataset.download`;
+    const percent = `Number(/%(\\d+)/.exec(document.querySelector('[data-download]')?.innerText)?.[1] ?? 0)`;
+    const isAsked = `document.querySelectorAll('[aria-label="Dosya isteği"]').length`;
+    await a.until(`${status} === 'pending'`, 'waiting for the owner');
+    check('file: B is asked once', (await b.eval(isAsked)) === 1);
+    check(
+      'file: nothing arrives without consent',
+      statSync(join(downloads, received()[0])).size === 0,
+    );
+    await savePage(b);
+    await choose(b, 'Kabul et');
+
     const started = Date.now();
-    await a.click('P2P İndir');
-    const isDone = await sees(a, 'İndirildi', 60_000);
-    check(`file: ${FILE_MB} MB arrive unchanged`, isDone, `${Date.now() - started} ms`);
-    check('file: saved under its name', (await a.eval('__downloads.join()')) === 'büyük.bin');
+    await a.until(`${percent} >= 10`, 'first part', 60_000);
+    await a.click('İndirmeyi duraklat');
+    await a.until(`${status} === 'paused'`, 'paused');
+    await sleep(500);
+    const paused = await a.eval(percent);
+    await sleep(1000);
+    check(
+      'file: pausing stops it',
+      (await a.eval(percent)) === paused && paused < 100,
+      `%${paused}`,
+    );
+    check(
+      'file: the owner stops too',
+      !(await b.eval(`document.body.innerText`)).includes('Gönderiliyor'),
+    );
+    await a.click('İndirmeye devam et');
+    await a.until(`${percent} > ${paused}`, 'going on', 30_000);
+    check('file: goes on from there without asking again', (await b.eval(isAsked)) === 0);
+
+    // B's Echo starts again in the middle of it.
+    await b.cdp('Page.reload');
+    const before = await a.eval(percent);
+    await a.until(`${status} !== 'running'`, 'interruption', 60_000);
+    check('file: stops while the owner is away', before < 100, `%${before}`);
+    await a.until(`${percent} > ${before + 2}`, 'going on after B', 60_000);
+    // And then A's.
+    await a.cdp('Page.reload');
+    await a.until(`!!document.querySelector('[data-file]')`, 'message again', 30_000);
+    const first = await a.eval(percent);
+    check('file: continues after A restarts', first === 0 || first >= before, `%${first}`);
+    check('file: one file for all of this', received().length === 1, received().join());
+    const isDone = await sees(a, 'İndirildi', 300_000);
+    check(`file: ${FILE_MB} MB arrive`, isDone, `${Date.now() - started} ms`);
+    check('file: saved under its name', received().join() === 'büyük.bin', received().join());
+    const hashOf = async (file) => {
+      const hash = createHash('sha256');
+      for await (const part of createReadStream(file)) hash.update(part);
+      return hash.digest('hex');
+    };
+    const [sent, got] = await Promise.all([path, join(downloads, 'büyük.bin')].map(hashOf));
+    check('file: unchanged', sent === got);
+
+    await b.until(`!!document.querySelector('[data-file]')`, 'own message');
+    // The helpers were lost when the page started again.
+    await b.eval(`(${chatHooks})()`);
+    await choose(b, 'Paylaşmayı bırak');
+    check('file: no longer shared', await sees(b, 'Artık paylaşılmıyor'));
+  },
+
+  // The owner can say no, and stop at any time.
+  async fileconsent(a, b) {
+    await inOneGroup(a, b);
+    const path = join(downloads, 'kaynak.bin');
+    writeFileSync(path, randomBytes(150 * 1024 * 1024));
+    await b.eval(
+      `document.body.append(Object.assign(document.createElement('input'), { type: 'file', id: 'e2e' }))`,
+    );
+    const { result } = await b.cdp('Runtime.evaluate', {
+      expression: `document.getElementById('e2e')`,
+    });
+    await b.cdp('DOM.setFileInputFiles', { objectId: result.objectId, files: [path] });
+    await b.eval(`(() => {
+      const data = new DataTransfer();
+      data.items.add(document.getElementById('e2e').files[0]);
+      let el = __messageBox();
+      while (!el.className?.includes?.('panel relative')) el = el.parentElement;
+      el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }));
+    })()`);
+    await sees(b, 'kaynak.bin');
+    await b.eval('__messageBox().form.requestSubmit()');
+    await a.until(`!!document.querySelector('[title="Dosyayı iste ve indir"]')`, 'file card');
+    await a.click('Dosyayı iste ve indir');
+    await b.until(`!!document.querySelector('[aria-label="Dosya isteği"]')`, 'request');
+    await choose(b, 'Reddet');
+    check('consent: A learns about the no', await sees(a, 'Gönderen kabul etmedi'));
+    const status = `document.querySelector('[data-download]')?.dataset.download`;
+    const percent = `Number(/%(\\d+)/.exec(document.querySelector('[data-download]')?.innerText)?.[1] ?? 0)`;
+    await b.click('İndirmesine izin ver');
+    await a.until(`${percent} >= 5`, 'after a change of mind', 30_000);
+    await b.click('Bu kişiye göndermeyi iptal et');
+    await a.until(`${status} === 'denied'`, 'cancelled');
+    const at = await a.eval(`document.querySelector('[data-download] div div').style.width`);
+    check('consent: the owner stops it midway', at !== '100%', at);
+    await savePage(a);
+    await a.click('İndirmeyi iptal et ve yarım dosyayı sil');
+    await a.until(`!!document.querySelector('[title="Dosyayı iste ve indir"]')`, 'card again');
+    await sleep(500);
+    const left = readdirSync(downloads).filter((n) => n.endsWith('.echo-part'));
+    check('consent: the unfinished file is deleted', left.length === 0, left.join());
   },
 
   // A computer whose clock is ten minutes off can still sign in.
@@ -1362,6 +1506,16 @@ const scenarios = {
         () => false,
       ),
     );
+
+    // The stream carries what A's computer plays, so B's own leave sound would come back.
+    await b.eval(`${watch}.click()`);
+    await b.until(plays, 'watching').catch(() => null);
+    await sleep(1000);
+    const live = `__peers.filter((p) => p.connectionState === 'connected').length`;
+    check('stream: B is watching before leaving', (await b.eval(live)) >= 2);
+    await b.click('Bağlantıyı Kes');
+    await sleep(1500);
+    check('stream: nothing goes on after B has left', (await b.eval(live)) === 0);
   },
   // Encrypted messages: keys reach everybody, and the server never sees what was written.
   async encrypted(a, b) {

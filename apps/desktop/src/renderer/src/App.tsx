@@ -34,6 +34,7 @@ import { startProfiles } from './services/profiles';
 import { startOverlay } from './services/overlay';
 import { startAutoInstall } from './services/updates';
 import { useOverlayStore } from './stores/useOverlayStore';
+import { FileRequests } from './components/files/FileRequests';
 import { UpdateNotification } from './components/UpdateNotification';
 import { RequiredUpdate } from './components/RequiredUpdate';
 import { WhatsNew } from './components/WhatsNew';
@@ -214,6 +215,7 @@ export const App: React.FC = () => {
           >
             <OverlayNotice />
             <UpdateNotification />
+            <FileRequests />
             {activeGroupId && connectionStatus !== 'connected' && (
               <div
                 role="status"

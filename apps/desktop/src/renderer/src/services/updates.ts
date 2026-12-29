@@ -1,4 +1,4 @@
-import { p2pFileTransferService } from './p2pFileTransfer';
+import { isMovingFiles } from '../stores/useFileStore';
 import { useChatWindowStore } from '../stores/useChatWindowStore';
 import { useOutboxStore } from '../stores/useOutboxStore';
 import { isOverlayOpen } from '../stores/useOverlayStore';
@@ -67,7 +67,7 @@ export function isIdle(): boolean {
     !useScreenShareStore.getState().viewingShare &&
     Object.keys(usePanelWindowStore.getState().hosts).length === 0 &&
     useOutboxStore.getState().messages.length === 0 &&
-    !p2pFileTransferService.isInUse() &&
+    !isMovingFiles() &&
     !hasUnsentText()
   );
 }
