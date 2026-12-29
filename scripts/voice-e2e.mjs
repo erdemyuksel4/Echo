@@ -79,6 +79,31 @@ const scenarios = {
     await checkBothHear(a, b, 'rejoin');
   },
 
+  // Muting and deafening one after the other must not leave the microphone or the sound behind.
+  async mutedeafen(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+
+    await a.click('Sağırlaştır');
+    await sleep(300);
+    await a.click('Mikrofonu Aç');
+    await checkBothHear(a, b, 'microphone on while deafened');
+
+    await a.click('Mikrofonu Kapat');
+    await sleep(300);
+    await a.click('Sağırlaştır');
+    await sleep(300);
+    await a.click('Sağırlaştırmayı Kaldır');
+    check('undeafen: A hears B again', (await a.hears()) !== null);
+    await sleep(500);
+    const still = await b.peak();
+    check('undeafen: A is still muted', still < SILENT, still.toFixed(5));
+    await a.click('Mikrofonu Aç');
+    await checkBothHear(a, b, 'microphone on again');
+  },
+
   // The signaling socket drops (Wi-Fi blip, server deploy) while both stay in the channel.
   async socketdrop(a, b) {
     await a.joinVoice();

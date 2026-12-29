@@ -10,6 +10,8 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
 import { wsService } from './websocket';
 import { checkMay } from './permissions';
+import { usedConnection, type UsedConnection } from './connectionStats';
+import { afterDeafenButton, afterMuteButton } from './muteState';
 import { soundService } from './sound';
 import { iceServersService } from './iceServers';
 import { VoiceClip } from './voiceClip';
@@ -123,6 +125,7 @@ class WebRTCVoiceService {
   private botHostId: string | null = null;
   /** Changes on every join and leave, so an unfinished join can tell it was superseded. */
   private isPushMuted = false;
+  private wasMutedBeforeDeafen = false;
   private joinAttempt = 0;
   /** The server has put us in the channel and told us who else is there. */
   private isJoinConfirmed = false;
@@ -1350,53 +1353,31 @@ class WebRTCVoiceService {
   }
 
   toggleMute(): void {
-    const store = useVoiceStore.getState();
-    const myUserId = useAuthStore.getState().identity?.userId;
-    const isCurrentlyMutedOrDeafened =
-      store.audioState === UserAudioState.MUTED ||
-      store.audioState === UserAudioState.DEAFENED ||
-      store.isMuted ||
-      store.isDeafened;
-
-    const nextAudioState = isCurrentlyMutedOrDeafened ? UserAudioState.IDLE : UserAudioState.MUTED;
-
-    store.setAudioState(nextAudioState, myUserId);
-    this.updateAudioTrackState();
-    soundService.play(isCurrentlyMutedOrDeafened ? 'unmute' : 'mute');
-
-    if (this.currentChannelId) {
-      wsService.sendVoiceState(this.currentChannelId, {
-        ...this.clipState(),
-        muted: nextAudioState === UserAudioState.MUTED,
-        deafened: false,
-        speaking: false,
-      });
-    }
+    this.changeAudioState(afterMuteButton(useVoiceStore.getState()));
   }
 
   toggleDeafen(): void {
     const store = useVoiceStore.getState();
-    const myUserId = useAuthStore.getState().identity?.userId;
-    const isCurrentlyDeafened = store.audioState === UserAudioState.DEAFENED || store.isDeafened;
+    const next = afterDeafenButton(store, this.wasMutedBeforeDeafen);
+    if (next === UserAudioState.DEAFENED) this.wasMutedBeforeDeafen = store.isMuted;
+    this.changeAudioState(next);
+  }
 
-    const nextAudioState = isCurrentlyDeafened ? UserAudioState.IDLE : UserAudioState.DEAFENED;
-
-    store.setAudioState(nextAudioState, myUserId);
+  private changeAudioState(next: UserAudioState): void {
+    const store = useVoiceStore.getState();
+    // The sound says whether something was switched off or on.
+    const isSwitchedOn = store.isDeafened || next === UserAudioState.IDLE;
+    store.setAudioState(next, useAuthStore.getState().identity?.userId);
     this.updateAudioTrackState();
-
-    soundService.play(isCurrentlyDeafened ? 'unmute' : 'mute');
-
-    // Mute/unmute all remote audio elements
-    const shouldMutePeers = nextAudioState === UserAudioState.DEAFENED;
-    this.peerAudioElements.forEach((_, peerId) => {
-      this.applyPeerGain(peerId);
-    });
+    soundService.play(isSwitchedOn ? 'unmute' : 'mute');
+    this.peerAudioElements.forEach((_, peerId) => this.applyPeerGain(peerId));
 
     if (this.currentChannelId) {
+      const { isMuted, isDeafened } = useVoiceStore.getState();
       wsService.sendVoiceState(this.currentChannelId, {
         ...this.clipState(),
-        muted: shouldMutePeers,
-        deafened: shouldMutePeers,
+        muted: isMuted,
+        deafened: isDeafened,
         speaking: false,
       });
     }
@@ -1549,10 +1530,7 @@ class WebRTCVoiceService {
     for (const [peerId, pc] of this.peers.entries()) {
       const displayName = this.peerDisplayNames.get(peerId) || 'Kullanıcı';
 
-      let candidateType: 'host' | 'srflx' | 'relay' | 'unknown' = 'unknown';
-      let localCandidateType: string | undefined;
-      let remoteCandidateType: string | undefined;
-      let rttMs = 0;
+      let connection: UsedConnection = { rttMs: null, type: 'unknown' };
       let packetsLost = 0;
       let fractionLost = 0;
       let bitrateKbps = 0;
@@ -1561,31 +1539,14 @@ class WebRTCVoiceService {
       try {
         const stats = await pc.getStats();
 
-        // 1. Find nominated / succeeded candidate-pair
+        connection = usedConnection(stats);
+        // The music player runs on some member's computer and is not a person to talk to.
+        if (connection.rttMs !== null && peerId !== 'bot-music') {
+          totalRtt += connection.rttMs;
+          rttCount++;
+        }
+
         stats.forEach((report) => {
-          if (
-            report.type === 'candidate-pair' &&
-            (report.state === 'succeeded' || report.nominated)
-          ) {
-            rttMs = Math.round((report.currentRoundTripTime || 0) * 1000);
-            if (rttMs > 0) {
-              totalRtt += rttMs;
-              rttCount++;
-            }
-
-            const localCandidate = stats.get(report.localCandidateId);
-            const remoteCandidate = stats.get(report.remoteCandidateId);
-
-            localCandidateType = localCandidate?.candidateType;
-            remoteCandidateType = remoteCandidate?.candidateType;
-
-            if (remoteCandidate?.candidateType) {
-              candidateType = remoteCandidate.candidateType as 'host' | 'srflx' | 'relay';
-            } else if (localCandidate?.candidateType) {
-              candidateType = localCandidate.candidateType as 'host' | 'srflx' | 'relay';
-            }
-          }
-
           if (report.type === 'inbound-rtp' && report.kind === 'audio') {
             packetsLost = report.packetsLost || 0;
             fractionLost = report.fractionLost || 0;
@@ -1613,10 +1574,10 @@ class WebRTCVoiceService {
         displayName,
         connectionState: pc.connectionState,
         iceConnectionState: pc.iceConnectionState,
-        candidateType,
-        localCandidateType,
-        remoteCandidateType,
-        rttMs,
+        candidateType: connection.type,
+        localCandidateType: connection.localType,
+        remoteCandidateType: connection.remoteType,
+        rttMs: connection.rttMs ?? 0,
         packetsLost,
         fractionLost,
         bitrateKbps,
@@ -1626,9 +1587,7 @@ class WebRTCVoiceService {
 
     useVoiceStore.getState().setDiagnostics(diags);
 
-    if (rttCount > 0) {
-      useVoiceStore.getState().setPingMs(Math.round(totalRtt / rttCount));
-    }
+    useVoiceStore.getState().setPingMs(rttCount > 0 ? Math.round(totalRtt / rttCount) : 0);
   }
 
   async getAudioDevices(): Promise<{ inputs: MediaDeviceInfo[]; outputs: MediaDeviceInfo[] }> {
