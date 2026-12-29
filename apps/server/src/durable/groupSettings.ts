@@ -54,6 +54,16 @@ export class GroupSettingsStore {
     );
   }
 
+  /** Which picture members may believe; the picture itself is never stored. */
+  photoSig(): string | undefined {
+    const row = firstRow(this.sql.exec(`SELECT data FROM group_settings WHERE id = 2`));
+    return row ? String(row.data) : undefined;
+  }
+
+  allowPhoto(sig: string): void {
+    this.sql.exec(`INSERT OR REPLACE INTO group_settings (id, data) VALUES (2, ?)`, sig);
+  }
+
   /** How long this person still has to wait, or 0 when the message may go out. */
   slowModeWait(userId: string, now: number): number {
     const { slowModeSeconds } = this.read();

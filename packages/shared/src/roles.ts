@@ -3,6 +3,7 @@ import { z } from 'zod';
 /** What only trusted people get. */
 const MANAGEMENT = {
   editGroup: { label: 'Grubu düzenle', hint: 'Ad, açıklama, karşılama mesajı ve yavaş mod' },
+  changePhoto: { label: 'Fotoğrafı değiştir', hint: 'Grubun fotoğrafını veya GIF’ini seçer' },
   // The key is older than its present meaning.
   manageGroup: { label: 'Davetleri yönet', hint: 'Kodu yeniler, yeni üye alımını durdurur' },
   manageChannels: {

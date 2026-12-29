@@ -20,6 +20,7 @@ import {
   UserAudioState,
   computeAudioState,
 } from '@echo/shared';
+import { useMembersWho } from '../services/permissions';
 import { useVoiceStore } from '../stores/useVoiceStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useScreenShareStore } from '../stores/useScreenShareStore';
@@ -200,6 +201,7 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
   } = useVoiceStore();
 
   const { isSharing, stopSharing, activeShares, viewingShare } = useScreenShareStore();
+  const mayUseCamera = useMembersWho(group.id, 'useCamera');
   const isStreamDetached = useIsPanelDetached('stream');
   const isDetached = useHostWindow() !== window;
 
@@ -335,7 +337,9 @@ export const VoiceStageView: React.FC<Props> = ({ channel, group }) => {
                 const isLocal = p.userId === identity?.userId;
                 const stream = isLocal
                   ? cameraStreams['local'] || cameraStreams[p.userId]
-                  : cameraStreams[p.userId];
+                  : mayUseCamera(p.userId)
+                    ? cameraStreams[p.userId]
+                    : undefined;
                 const pAudioState = isLocal && !p.playingSound ? audioState : computeAudioState(p);
                 const speaking = isCurrentChannel && pAudioState === UserAudioState.SPEAKING;
                 const muted = pAudioState === UserAudioState.MUTED;

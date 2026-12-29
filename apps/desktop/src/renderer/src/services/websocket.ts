@@ -451,6 +451,7 @@ class EchoWebSocketService {
         setRoles(groupId, snapshot.roles ?? [], snapshot.everyone);
         setGroupState('settings', groupId, snapshot.settings ?? DEFAULT_GROUP_SETTINGS);
         setGroupState('silences', groupId, snapshot.silences ?? {});
+        setGroupState('photoSigs', groupId, snapshot.photoSig);
 
         syncRunningPolls(
           snapshot.channels.map((c) => c.id),
@@ -645,6 +646,7 @@ class EchoWebSocketService {
         if (!update.success) break;
         chatStore.renameGroup(groupId, update.data.name);
         setGroupState('settings', groupId, update.data.settings);
+        setGroupState('photoSigs', groupId, update.data.photoSig);
         break;
       }
 

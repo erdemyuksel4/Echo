@@ -35,6 +35,8 @@ export type ClientGroupSettingsPayload = z.infer<typeof ClientGroupSettingsPaylo
 export const ServerGroupUpdatedPayloadSchema = z.object({
   name: z.string(),
   settings: GroupSettingsSchema,
+  /** Signature of the picture that was last set with permission. */
+  photoSig: z.string().optional(),
 });
 
 export const ChannelOrderPayloadSchema = z.object({

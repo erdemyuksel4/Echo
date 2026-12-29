@@ -27,11 +27,8 @@ const slowModeLabel = (seconds: number): string => {
   return seconds < 60 ? `${seconds} saniye` : `${seconds / 60} dakika`;
 };
 
-const Identity: React.FC<{ groupId: string; groupName: string; isOwner: boolean }> = ({
-  groupId,
-  groupName,
-  isOwner,
-}) => {
+const Identity: React.FC<{ groupId: string; groupName: string }> = ({ groupId, groupName }) => {
+  const canChangePhoto = useCan(groupId, 'changePhoto');
   const { description } = useGroupSettings(groupId);
   const canEdit = useCan(groupId, 'editGroup');
   const image = useGroupPhotoStore((s) => s.photos[groupId]?.image);
@@ -51,7 +48,7 @@ const Identity: React.FC<{ groupId: string; groupName: string; isOwner: boolean 
     >
       <div className="flex flex-col items-center gap-3">
         <Avatar id={groupId} name={groupName} size={88} shape="squircle" image={image} isMoving />
-        {isOwner && (
+        {canChangePhoto && (
           <button type="button" className="pill-quiet" onClick={() => setIsChoosingPhoto(true)}>
             <ImagePlus className="h-4 w-4" />
             Değiştir
@@ -114,7 +111,7 @@ export const GeneralTab: React.FC<{
 
   return (
     <>
-      <Identity key={groupName} groupId={groupId} groupName={groupName} isOwner={isOwner} />
+      <Identity key={groupName} groupId={groupId} groupName={groupName} />
       <section className="space-y-3">
         <h3 className="section-label">Sohbet</h3>
         <SettingRow

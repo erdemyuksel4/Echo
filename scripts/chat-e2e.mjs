@@ -1194,6 +1194,82 @@ const scenarios = {
     check('ban: can be lifted', await until(a, `!${dialog}.querySelector('[data-ban="Test B"]')`));
   },
 
+  /** A member with the permission changes the picture; without it a changed app cannot either. */
+  async memberphoto(a, b) {
+    await inOneGroup(a, b);
+    for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
+    const photos = `[...document.querySelectorAll('img')].map((i) => i.src).filter((s) => s.startsWith('data:image/webp'))`;
+    const change = async (color) => {
+      await b.eval(`(() => {
+        const el = document.querySelector('button.h-12.ring-white');
+        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 50, clientY: 50 }));
+      })()`);
+      await choose(b, 'Fotoğrafı değiştir');
+      await b.until(`!!document.querySelector('[aria-label="Grup fotoğrafı"] input')`, 'dialog');
+      await b.eval(`(async () => {
+        const canvas = new OffscreenCanvas(64, 64);
+        const context = canvas.getContext('2d');
+        context.fillStyle = ${q(color)};
+        context.fillRect(0, 0, 64, 64);
+        const files = new DataTransfer();
+        files.items.add(new File([await canvas.convertToBlob()], 'x.png', { type: 'image/png' }));
+        const input = document.querySelector('[aria-label="Grup fotoğrafı"] input');
+        input.files = files.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await b.until(`!__button('Kaydet').disabled`, 'picture');
+    };
+    await a.eval(`(() => {
+      window.__roles = null;
+      __sockets.filter((s) => s.url.includes('/ws/group/')).at(-1).addEventListener('message', (e) => {
+        const m = JSON.parse(e.data);
+        if (m.d?.memberRoles) window.__roles = m.d.roles;
+      });
+    })()`);
+    await sendRaw(a, 'role.save', { name: 'Foto', color: '#ff7a6b', permissions: ['changePhoto'] });
+    await a.until(`window.__roles?.length === 1`, 'role');
+    const roleId = await a.eval('window.__roles[0].id');
+    const userId = await b.eval('window.echoApi.getIdentityState().then((s) => s.identity.userId)');
+    await sendRaw(a, 'member.role', { userId, roleId, hasRole: true });
+    await sleep(500);
+    await change('#00aa44');
+    await choose(b, 'Kaydet');
+    const arrived = await a.until(`${photos}.length > 0`, 'picture at A').then(
+      () => true,
+      () => false,
+    );
+    check('member photo: the owner sees it', arrived);
+    const first = await a.eval(`${photos}[0]`);
+
+    const forgetAtA = async () => {
+      await a.eval(
+        `Object.keys(localStorage).filter((k) => k.startsWith('echo_group_photo_')).forEach((k) => localStorage.removeItem(k))`,
+      );
+      await a.cdp('Page.reload');
+      await a.until(`!!window.__sockets?.length`, 'connected again', 15000);
+      await sleep(2500);
+    };
+
+    // The one who set it lost the permission since; the picture is still the group's.
+    const role = (hasRole) => sendRaw(a, 'member.role', { userId, roleId, hasRole });
+    await role(false);
+    await forgetAtA();
+    check('member photo: still believed later', (await a.eval(`${photos}[0]`)) === first);
+    await role(true);
+    await sleep(500);
+    await change('#aa0044');
+    await sendRaw(a, 'member.role', { userId, roleId, hasRole: false });
+    await sleep(500);
+    await b.eval(`__button('Kaydet')?.click()`);
+    await sleep(1200);
+    check('member photo: refused without the permission', (await a.eval(`${photos}[0]`)) === first);
+    await forgetAtA();
+    check(
+      'member photo: a refused one is not believed from B',
+      (await a.eval(`${photos}.length`)) === 0,
+    );
+  },
+
   async roles(a, b) {
     await inOneGroup(a, b);
     for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
@@ -1493,6 +1569,19 @@ const scenarios = {
     const at = await a.eval(`document.querySelector('[data-download] div div').style.width`);
     check('consent: the owner stops it midway', at !== '100%', at);
     await savePage(a);
+    // Without the permission not even an app that says yes gets a file across.
+    const everyday = ['sendMessages', 'joinVoice'];
+    await sendRaw(a, 'role.everyone', { permissions: everyday });
+    await sleep(500);
+    await b.click('İndirmesine izin ver');
+    await sleep(3000);
+    check('consent: the server keeps a yes back', (await a.eval(status)) === 'denied');
+    await sendRaw(a, 'role.everyone', { permissions: [...everyday, 'sendFiles'] });
+    await sleep(300);
+    await b.click('Bu kişiye göndermeyi iptal et');
+    await b.click('İndirmesine izin ver');
+    await a.until(`${status} === 'running'`, 'allowed again', 20_000);
+    check('consent: and lets it through again', true);
     await a.click('İndirmeyi iptal et ve yarım dosyayı sil');
     await a.until(`!!document.querySelector('[title="Dosyayı iste ve indir"]')`, 'card again');
     await sleep(500);

@@ -68,6 +68,7 @@ import {
   type Attachment,
   MusicActionSchema,
   type MusicPlaybackState,
+  withoutSending,
 } from '@echo/shared';
 import type { Env } from '../index';
 import { purgeDiscordMessages } from './discordPurge';
@@ -952,6 +953,7 @@ export class GroupDO extends DurableObject<Env> {
       everyone,
       settings: this.settings.read(),
       silences: this.settings.silences(now),
+      photoSig: this.settings.photoSig(),
     };
   }
 
@@ -1606,7 +1608,7 @@ export class GroupDO extends DurableObject<Env> {
     const before = this.groupName();
     this.settings.change(parsed.data);
     const name = this.groupName();
-    this.broadcast(WsServerEvents.GROUP_UPDATED, { name, settings: this.settings.read() });
+    this.broadcastGroupUpdate();
     if (name !== before) this.ctx.waitUntil(this.tellMembersName(name));
   }
 
@@ -2178,7 +2180,12 @@ export class GroupDO extends DurableObject<Env> {
     const parse = ClientFileSignalPayloadSchema.safeParse(envelope.d);
     if (!parse.success) return;
 
-    const { targetUserId, signal } = parse.data;
+    const { targetUserId } = parse.data;
+    // The bytes go from one computer to the other, but only after the server passed these on.
+    const signal = this.roles.can(session.userId, 'sendFiles')
+      ? parse.data.signal
+      : withoutSending(parse.data.signal);
+    if (!signal) return;
 
     this.sendToUser(targetUserId, WsServerEvents.FILE_SIGNAL, {
       fromUserId: session.userId,
@@ -2239,11 +2246,29 @@ export class GroupDO extends DurableObject<Env> {
     this.broadcast(WsServerEvents.MEMBER_UPDATED, { userId, displayName, nameStyle: parsed.data });
   }
 
+  private broadcastGroupUpdate(): void {
+    this.broadcast(WsServerEvents.GROUP_UPDATED, {
+      name: this.groupName(),
+      settings: this.settings.read(),
+      photoSig: this.settings.photoSig(),
+    });
+  }
+
   private handleGroupPhoto(session: WsSessionAttachment, envelope: WsEnvelope): void {
     if (!this.photoLimiter.allows(session.userId, Date.now())) return;
     const [meta] = [...this.sql.exec(`SELECT id FROM group_meta LIMIT 1`)] as { id: string }[];
-    const route = meta ? routeGroupPhoto(envelope.d, meta.id, session.role) : null;
+    const route = meta
+      ? routeGroupPhoto(
+          envelope.d,
+          meta.id,
+          session.userId,
+          this.roles.can(session.userId, 'changePhoto'),
+        )
+      : null;
     if (route?.kind === 'broadcast') {
+      // Members believe the picture because of this, so it has to arrive first.
+      this.settings.allowPhoto(route.photo.sig);
+      this.broadcastGroupUpdate();
       this.broadcast(WsServerEvents.GROUP_PHOTO, route.photo, undefined, session.userId);
     } else if (route) {
       this.sendToUser(route.toUserId, WsServerEvents.GROUP_PHOTO, route.photo);

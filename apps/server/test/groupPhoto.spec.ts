@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deriveUserId } from '@echo/shared';
 import { EventLimiter, routeGroupPhoto, routeGroupPhotoRequest } from '../src/durable/groupPhoto';
 
 const photo = {
@@ -9,15 +10,18 @@ const photo = {
   sig: 'b'.repeat(128),
 };
 
+const author = deriveUserId(photo.pubkey);
+
 describe('group photo relay', () => {
-  it('lets only the owner send to everybody', () => {
-    expect(routeGroupPhoto({ photo }, 'G1', 'owner')).toEqual({ kind: 'broadcast', photo });
-    expect(routeGroupPhoto({ photo }, 'g1', 'admin')).toBeNull();
-    expect(routeGroupPhoto({ photo }, 'g1', 'member')).toBeNull();
+  it('lets those with the permission send their own to everybody', () => {
+    expect(routeGroupPhoto({ photo }, 'G1', author, true)).toEqual({ kind: 'broadcast', photo });
+    expect(routeGroupPhoto({ photo }, 'g1', author, false)).toBeNull();
+    // An old picture of somebody else cannot be made the new one.
+    expect(routeGroupPhoto({ photo }, 'g1', 'other', true)).toBeNull();
   });
 
   it('lets a member hand it to one person', () => {
-    expect(routeGroupPhoto({ photo, targetUserId: 'u2' }, 'g1', 'member')).toEqual({
+    expect(routeGroupPhoto({ photo, targetUserId: 'u2' }, 'g1', 'member', false)).toEqual({
       kind: 'send',
       toUserId: 'u2',
       photo,
@@ -25,10 +29,10 @@ describe('group photo relay', () => {
   });
 
   it('drops other groups, large and malformed pictures', () => {
-    expect(routeGroupPhoto({ photo }, 'g2', 'owner')).toBeNull();
-    expect(routeGroupPhoto(null, 'g1', 'owner')).toBeNull();
+    expect(routeGroupPhoto({ photo }, 'g2', author, true)).toBeNull();
+    expect(routeGroupPhoto(null, 'g1', author, true)).toBeNull();
     const large = { ...photo, image: `UklGR${'A'.repeat(100_000)}` };
-    expect(routeGroupPhoto({ photo: large }, 'g1', 'owner')).toBeNull();
+    expect(routeGroupPhoto({ photo: large }, 'g1', author, true)).toBeNull();
   });
 
   it('tells the holder who asks', () => {

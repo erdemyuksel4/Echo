@@ -41,6 +41,20 @@ export const FileSignalSchema = z.discriminatedUnion('type', [
 ]);
 export type FileSignal = z.infer<typeof FileSignalSchema>;
 
+/**
+ * What the server passes on for somebody who may not send files. The owner of a file is the one
+ * who accepts and makes the offer; without those no connection between the two comes about.
+ */
+export function withoutSending(signal: unknown): unknown {
+  const parsed = FileSignalSchema.safeParse(signal);
+  if (!parsed.success) return null;
+  const { data } = parsed;
+  if (data.type === 'file-answer') return { ...data, answer: 'denied' };
+  const isSending =
+    data.type === 'file-ready' || (data.type === 'file-sdp' && data.sdp.type === 'offer');
+  return isSending ? null : data;
+}
+
 /** Sent before the bytes of every piece. */
 export const PieceHeaderSchema = z.object({
   piece: z.number().int().nonnegative(),

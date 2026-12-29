@@ -57,6 +57,7 @@ export const GroupSnapshotSchema = z.object({
   everyone: EveryonePermissionsSchema.optional(),
   settings: GroupSettingsSchema.optional(),
   silences: SilencesSchema.optional(),
+  photoSig: z.string().optional(),
 });
 
 export type GroupSnapshot = z.infer<typeof GroupSnapshotSchema>;

@@ -134,7 +134,7 @@ export function groupItems(
       onSelect: () =>
         openDialog({ type: 'groupSettings', groupId: group.id, groupName: group.name }),
     },
-    isOwner && {
+    own.has('changePhoto') && {
       label: 'Fotoğrafı değiştir',
       icon: ImagePlus,
       onSelect: () => openDialog({ type: 'groupPhoto', groupId: group.id, groupName: group.name }),

@@ -39,6 +39,14 @@ describe('group photo', () => {
     }
   });
 
+  it('accepts what somebody else signed only when the server noted it', () => {
+    const photo = sign(other);
+    expect(isGroupPhotoAuthentic(photo, 'g1', ownerId, NOW, photo.sig)).toBe(true);
+    expect(isGroupPhotoAuthentic(photo, 'g1', ownerId, NOW, sign(owner).sig)).toBe(false);
+    const changed = { ...photo, image: 'UklGRother' };
+    expect(isGroupPhotoAuthentic(changed, 'g1', ownerId, NOW, photo.sig)).toBe(false);
+  });
+
   it('refuses another group and a date in the future', () => {
     expect(isGroupPhotoAuthentic(sign(owner), 'g2', ownerId, NOW)).toBe(false);
     const future = sign(owner, { updatedAt: NOW + 3_600_000 });

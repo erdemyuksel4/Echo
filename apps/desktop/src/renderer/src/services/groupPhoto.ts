@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '../stores/useAuthStore';
 import { useChatStore } from '../stores/useChatStore';
 import { useGroupPhotoStore } from '../stores/useGroupPhotoStore';
+import { useGroupSettingsStore } from '../stores/useGroupSettingsStore';
 import { cropToAnimatedWebp } from './animatedPhoto';
 import { cropToWebp } from './imageCrop';
 import { serverNow } from './serverClock';
@@ -32,7 +33,7 @@ export async function preparePhoto(file: Blob): Promise<string> {
   return toBase64(new Uint8Array(await photo.arrayBuffer()));
 }
 
-/** Signs the owner's new picture and sends it to everyone who is online. */
+/** Signs our new picture and sends it to everyone who is online. */
 export async function publishGroupPhoto(groupId: string, image: string): Promise<void> {
   const previous = useGroupPhotoStore.getState().photos[groupId]?.updatedAt ?? 0;
   const content = { groupId, image, updatedAt: Math.max(serverNow(), previous + 1) };
@@ -69,7 +70,8 @@ export function receiveGroupPhoto(groupId: string, payload: unknown): void {
   const ownerId = useChatStore.getState().groupSnapshots[groupId]?.group.ownerId;
   if (!parsed.success || !ownerId) return;
   if (parsed.data.updatedAt <= knownDate(groupId)) return;
-  if (!isGroupPhotoAuthentic(parsed.data, groupId, ownerId, serverNow())) return;
+  const allowedSig = useGroupSettingsStore.getState().photoSigs[groupId];
+  if (!isGroupPhotoAuthentic(parsed.data, groupId, ownerId, serverNow(), allowedSig)) return;
   useGroupPhotoStore.getState().setPhoto(groupId, parsed.data);
 }
 

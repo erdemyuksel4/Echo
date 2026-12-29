@@ -64,6 +64,15 @@ describe('group settings', () => {
     expect(store.isBanned('ada')).toBe(false);
   });
 
+  it('note the allowed picture beside the settings', () => {
+    expect(store.photoSig()).toBeUndefined();
+    store.allowPhoto('aa');
+    store.allowPhoto('bb');
+    store.change({ slowModeSeconds: 5 });
+    expect(store.photoSig()).toBe('bb');
+    expect(store.read().slowModeSeconds).toBe(5);
+  });
+
   it('put channels in order', () => {
     store.orderChannels(['c', 'a', 'unknown', 'b']);
     const rows = [...sql.exec(`SELECT id FROM channels ORDER BY position`)];

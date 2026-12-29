@@ -6,6 +6,8 @@ interface State {
   silences: Record<string, Silences>;
   /** Only known to people who may ban, after they asked. */
   bans: Record<string, Ban[]>;
+  /** Signature of the picture that the server let somebody set. */
+  photoSigs: Record<string, string | undefined>;
 }
 
 /** Settings and restrictions of every group, by group id. */
@@ -13,6 +15,7 @@ export const useGroupSettingsStore = create<State>(() => ({
   settings: {},
   silences: {},
   bans: {},
+  photoSigs: {},
 }));
 
 export function setGroupState<K extends keyof State>(

@@ -39,6 +39,19 @@ export function checkMay(groupId: string | null, permission: Permission, refusal
   return false;
 }
 
+/** Who else may do something, for what another app may have started without asking the server. */
+export function useMembersWho(
+  groupId: string,
+  permission: Permission,
+): (userId: string) => boolean {
+  useOwnPermissions(groupId);
+  return (userId) => {
+    const member = memberOf(groupId, userId);
+    const has = permissionsOf(member, rolesOf(groupId), everyoneOf(groupId));
+    return member === undefined || has.has(permission);
+  };
+}
+
 /** For components, which follow every change of the roles. */
 export function useOwnPermissions(groupId: string | null): Permissions {
   useRoleStore((s) => s.roles[groupId ?? '']);

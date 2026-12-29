@@ -460,6 +460,39 @@ const scenarios = {
     await checkBothHear(a, b, 'rejoin');
   },
 
+  /** Taking the permission away hides a camera that is already sending. */
+  async camerapermission(a, b) {
+    await a.joinVoice();
+    await sleep(1500);
+    await b.joinVoice();
+    await checkBothHear(a, b, 'join');
+    for (const c of [a, b]) await c.eval('window.echoApi.overlay.open()');
+    await b.until(
+      `!!document.querySelector('[title="Kamera Aç"], [aria-label="Kamera Aç"]')`,
+      'camera',
+    );
+    await b.eval(`document.querySelector('[title="Kamera Aç"], [aria-label="Kamera Aç"]').click()`);
+    await a.eval(
+      `[...document.querySelectorAll('span, button')].filter((el) => el.textContent.trim() === 'Genel Ses').at(-1).click()`,
+    );
+    const isShown = `[...document.querySelectorAll('video')].some((v) => v.videoWidth > 0)`;
+    const until = (expression) =>
+      a.until(expression, 'camera state', 10_000).then(
+        () => true,
+        () => false,
+      );
+    const allow = (permissions) =>
+      a.eval(
+        `__sockets.filter((s) => s.url.includes('/ws/group/')).at(-1).send(${JSON.stringify(JSON.stringify({ v: 1, t: 'role.everyone', d: { permissions } }))})`,
+      );
+    check('camera: A sees B', await until(isShown));
+    await allow(['joinVoice', 'sendMessages']);
+    check('camera: hidden without the permission', await until(`!${isShown}`));
+    check('camera: voice goes on', (await a.hears()) !== null);
+    await allow(['joinVoice', 'sendMessages', 'useCamera']);
+    check('camera: back with it', await until(isShown));
+  },
+
   async effectlevel(a, b) {
     await a.joinVoice();
     await sleep(1500);

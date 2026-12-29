@@ -1,6 +1,7 @@
 import {
   ClientGroupPhotoPayloadSchema,
   ClientGroupPhotoRequestPayloadSchema,
+  deriveUserId,
   type GroupPhoto,
 } from '@echo/shared';
 
@@ -8,20 +9,21 @@ type PhotoRoute =
   { kind: 'broadcast'; photo: GroupPhoto } | { kind: 'send'; toUserId: string; photo: GroupPhoto };
 
 /**
- * Pictures only pass through: they are neither stored nor logged. Only the owner may send one to
- * everybody. A member may hand it to one person, who checks the owner's signature.
+ * Pictures only pass through: they are neither stored nor logged. Whoever may change it sends
+ * their own to everybody. Any member may hand it to one person, who checks the signature.
  */
 export function routeGroupPhoto(
   payload: unknown,
   groupId: string,
-  senderRole: string,
+  senderId: string,
+  mayChange: boolean,
 ): PhotoRoute | null {
   const parsed = ClientGroupPhotoPayloadSchema.safeParse(payload);
   if (!parsed.success) return null;
   const { targetUserId, photo } = parsed.data;
   if (photo.groupId.toLowerCase() !== groupId.toLowerCase()) return null;
   if (targetUserId) return { kind: 'send', toUserId: targetUserId, photo };
-  return senderRole === 'owner' ? { kind: 'broadcast', photo } : null;
+  return mayChange && deriveUserId(photo.pubkey) === senderId ? { kind: 'broadcast', photo } : null;
 }
 
 export function routeGroupPhotoRequest(

@@ -1405,10 +1405,10 @@ Bilinen sınırlar: Mobil uygulama şifreli mesaj okuyamaz ve yazamaz. Eski uygu
 - [x] Üyelerin yanındaki rol noktaları kaldırıldı, roller profil kartında durur.
 
 - [x] Grup ayarları, uygulama ayarlarıyla aynı pencerede (`SettingsFrame`): Genel, Kanallar, Davetler, Roller, Üyeler, Yasaklılar (`components/groupSettings/`).
-- [x] 18 yetki: 9 yönetim, 9 günlük. Günlük yetkiler "Herkes"ten kaldırılıp yalnızca bir role verilebilir. Sunucuda `RoleStore` ve `GroupSettingsStore` denetler.
+- [x] 19 yetki: 10 yönetim, 9 günlük. Fotoğraf değiştirme de bir yetki: sunucu izin verilen fotoğrafın imzasını saklar (`photoSig`), üyeler yalnızca ona veya kurucunun imzasına güvenir. Günlük yetkiler "Herkes"ten kaldırılıp yalnızca bir role verilebilir. Sunucuda `RoleStore` ve `GroupSettingsStore` denetler.
 - **Sunucu değişti:** Yayından önce deploy gerekir. Yeni tablolar: `group_settings`, `silences`, `bans`.
 
-Yetki sınırları: Dosya aktarımı (P2P) ve kamera görüntüsü sunucudan geçmez, bu iki yetkiyi değiştirilmiş bir uygulama aşabilir. Yasak hesaba konur, yeni hesap yeni kodla girebilir. Grup adı ve açıklaması şifresizdir.
+Yetki sınırları: Dosya aktarımını sunucu, bağlantı kurulurken engeller (`withoutSending`); başlamış bir aktarım yetki kalkınca kendiliğinden kesilmez. Yetkisiz kamerayı izleyenlerin uygulaması göstermez. Yasak hesaba konur, yeni hesap yeni kodla girebilir. Grup adı ve açıklaması şifresizdir.
 
 Dosya sınırları: yalnızca grup kanallarında. 500 MB üstü yalnızca doğrudan bağlantıyla gider. 0.1.85 ile dosya alıp verilemez. Aktarımın gerçek internette ses kalitesine etkisi ölçülmedi.
 
