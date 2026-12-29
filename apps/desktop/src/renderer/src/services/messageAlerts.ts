@@ -10,7 +10,7 @@ import { soundService } from './sound';
 /** Sound and notification for a message that somebody else wrote in one of our groups. */
 export async function announceMessage(groupId: string, message: Message): Promise<void> {
   const text = await readMessageText(message.channelId, message.content);
-  const { groups, groupSnapshots, activeChannelId, unreadCounts } = useChatStore.getState();
+  const { groups, groupSnapshots, activeChannelId } = useChatStore.getState();
   const mentioned = isMentioned(text, useAuthStore.getState().identity?.displayName);
 
   // Being mentioned still gets through, as everywhere else.
@@ -30,6 +30,4 @@ export async function announceMessage(groupId: string, message: Message): Promis
       );
     }
   }
-  const unread = Object.values(unreadCounts).reduce((sum, count) => sum + count, 0);
-  void window.echoApi?.setBadgeCount(unread);
 }

@@ -806,6 +806,33 @@ const scenarios = {
   },
 
   // A direct message shows up beside the groups, and stays unread until it was on screen.
+  // The number on the taskbar button follows what is unread, in groups and direct messages.
+  async badge(a, b) {
+    await inOneGroup(a, b);
+    await b.eval('window.echoApi.overlay.close()');
+    await sleep(500);
+    const shows = async (count) => {
+      for (let i = 0; i < 30; i++) {
+        if ((await b.eval('window.__badge ?? null')) === count) return true;
+        await sleep(100);
+      }
+      console.log('      number', await b.eval('window.__badge ?? null'));
+      return false;
+    };
+    await say(a, 'biri');
+    await say(a, 'ikisi');
+    check('badge: counts messages in a group', await shows(2));
+    await b.eval('window.echoApi.overlay.open()');
+    check('badge: gone once they are on screen', await shows(0));
+    await b.eval('window.echoApi.overlay.close()');
+    await sleep(300);
+    await openMenu(a, 'Test B');
+    await choose(a, 'Mesaj gönder');
+    await a.until(`__messageBox()?.placeholder.includes('Test B')`, 'direct message');
+    await say(a, 'özel');
+    check('badge: counts a direct message', await shows(1));
+  },
+
   async dmunread(a, b) {
     await inOneGroup(a, b);
     await b.eval('window.echoApi.overlay.open()');

@@ -32,6 +32,7 @@ import { WidgetPlacementEditor } from './components/overlay/WidgetPlacementEdito
 import { startPushToTalk } from './services/pushToTalk';
 import { startProfiles } from './services/profiles';
 import { startOverlay } from './services/overlay';
+import { startUnreadBadge } from './services/unread';
 import { startAutoInstall } from './services/updates';
 import { useArePanelsShown, useOverlayStore } from './stores/useOverlayStore';
 import { TransferPanel } from './components/files/TransferPanel';
@@ -152,6 +153,7 @@ export const App: React.FC = () => {
   useEffect(() => startOverlay(), []);
   useEffect(() => startProfiles(), []);
   useEffect(() => startAutoInstall(), []);
+  useEffect(() => startUnreadBadge(), []);
   useEffect(() => listenForMenus(window), []);
 
   const voiceChannel = activeChannel?.type === 'voice' ? activeChannel : null;

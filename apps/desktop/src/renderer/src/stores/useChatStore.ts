@@ -331,7 +331,12 @@ export const useChatStore = create<ChatState>((set) => ({
         void e;
       }
 
-      const forgotten = { groupSnapshots: without(state.groupSnapshots, groupId) };
+      // Nobody could open these channels any more to have read them.
+      const channelIds = state.groupSnapshots[groupId]?.channels.map((c) => c.id) ?? [];
+      const forgotten = {
+        groupSnapshots: without(state.groupSnapshots, groupId),
+        unreadCounts: channelIds.reduce((counts, id) => without(counts, id), state.unreadCounts),
+      };
 
       if (state.activeGroupId === groupId) {
         try {
@@ -596,6 +601,7 @@ export const useChatStore = create<ChatState>((set) => ({
         channels: channels.filter((c) => c.id !== channelId),
       })),
       activeChannelId: state.activeChannelId === channelId ? null : state.activeChannelId,
+      unreadCounts: without(state.unreadCounts, channelId),
     })),
 
   updateChannel: (groupId, channelId, name) =>

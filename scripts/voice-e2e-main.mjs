@@ -24,6 +24,14 @@ Tray.prototype.setToolTip = function (text) {
   tray = this;
   setToolTip.call(this, text);
 };
+// The page can read the number that would be on the taskbar button.
+app.setBadgeCount = (count) => {
+  for (const { webContents } of BrowserWindow.getAllWindows()) {
+    void webContents.executeJavaScript(`window.__badge = ${Number(count)}`);
+  }
+  return true;
+};
+
 app.on('browser-window-created', (_, window) => {
   window.webContents.on('console-message', (_event, _level, message) => {
     if (message === '__E2E_TRAY_CLICK__') tray?.emit('click');

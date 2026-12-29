@@ -12,6 +12,7 @@ import { useChatStore } from '../../stores/useChatStore';
 import { useDmStore } from '../../stores/useDmStore';
 import { useMessagePopupStore, type MessagePopup } from '../../stores/useMessagePopupStore';
 import { useOverlayStore } from '../../stores/useOverlayStore';
+import { totalUnread } from '../../services/unread';
 import { useVoiceStore } from '../../stores/useVoiceStore';
 import { Avatar } from '../ui/Avatar';
 import { UserName } from '../ui/UserName';
@@ -85,10 +86,7 @@ export const OverlayWidget: React.FC<{ isPreview?: boolean }> = ({ isPreview = f
     currentChannelId && isOn ? shownParticipants(channelParticipants[currentChannelId]) : [];
   const participants = isPreview && live.length === 0 ? SAMPLE_PARTICIPANTS : live;
   const hiddenCount = Math.max(0, participants.length - MAX_VISIBLE);
-  const allUnread =
-    Object.values(unreadCounts).reduce((sum, count) => sum + count, 0) +
-    threads.reduce((sum, thread) => sum + thread.unreadCount, 0);
-  const unread = isOn ? allUnread : 0;
+  const unread = isOn ? totalUnread({ counts: unreadCounts, threads }) : 0;
   const isEmpty = participants.length === 0 && unread === 0 && popups.length === 0;
 
   return (
