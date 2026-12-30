@@ -23,6 +23,7 @@ import {
 } from '../stores/usePeerSoundStore';
 import { encodeSound, PeerSounds } from './peerSounds';
 import { getVoiceSound, stopLocally } from './voiceSounds';
+import { raiseVoiceBitrate } from './voiceBitrate';
 import {
   createRNNoiseProcessor,
   type RNNoiseProcessorInstance,
@@ -1240,6 +1241,7 @@ class WebRTCVoiceService {
       if (!pc) return;
       if (pc.connectionState === 'connected') {
         this.clearPeerRecovery(peerId);
+        void raiseVoiceBitrate(pc);
       } else if (pc.connectionState === 'failed') {
         this.schedulePeerRecovery(peerId, pc, PEER_RETRY_DELAY_MS);
       }

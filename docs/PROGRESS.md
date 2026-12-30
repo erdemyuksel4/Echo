@@ -1426,6 +1426,14 @@ Ertelendi (patron kararı): oynanan oyun ve çalan şarkı, Spotify/YouTube/Stea
 - Bilinen: grup ayarlarında kaydedilmemiş değişiklik, pencerenin dışına tıklanınca kaybolur.
 - Denendi: `pnpm test:chat writing`, `filelist`, `closing` ve etkilenen eski senaryolar. GIF araması yerel sunucuda gerçek GIPHY yanıtıyla denenmedi.
 
+## v0.1.92 (30.12.2026): sesin tizleri
+
+- [x] Gürültü engelleyici (GTCRN) içeride 16 kHz ile çalıştığı için 8 kHz üstünü siliyordu (ölçüm: en az 40 dB kayıp). `speechGateWorklet.js` bu kısmı mikrofondan geri ekler ve GTCRN'nin 4-6,5 kHz'te ne kadar ses bıraktığına göre açar. Ek gecikme yok. Yedek RNNoise yolunda kapalıdır.
+- [x] Konuşma 32 yerine 64 kbps ile gönderilir (`voiceBitrate.ts`). Yalnızca gönderen tarafı etkiler. Sunucu değişmedi.
+- **Ölçüm:** temiz konuşmada 8,5 kHz üstü giriş düzeyinde. Yalnız gürültü varken çıkış tam sessiz. Konuşurken basılan tuşun tizi "s" dışındaki hecelerde yaklaşık 18 dB azalır, "s" sırasında geçer. Ölçüm bilgisayar sesi ve yapay gürültüyle yapıldı.
+- [ ] Gerçek mikrofonla ve arkadaşların kulağıyla denenmedi.
+- [ ] Yapay zeka modunda otomatik ses seviyesi hâlâ kapalı; kısık mikrofonlar kısık kalabilir. Mobil uygulamanın bit hızı değişmedi.
+
 ## v0.1.91 (30.12.2026, yayınlandı)
 
 - [x] Kısayolla açılış: `Ctrl`, `Alt` veya `Windows` içeren açma tuşunu artık `EchoKeys.exe` Windows'tan ayırtıyor. Pencere küçültülüp geri getirilmiyor. Ölçüm: normal pencere modunda ekranın %89'u her açılışta yaklaşık 0,2 sn boşalıyordu, 5 tekrar açılışta sıfıra indi. Ayırtılamayan tuşlar (tek tuş, fare tuşu) eski yolu kullanır, onlarda parlama sürebilir.

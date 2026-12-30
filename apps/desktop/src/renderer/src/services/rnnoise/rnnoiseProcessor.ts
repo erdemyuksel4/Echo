@@ -103,11 +103,13 @@ const RNNOISE_LATENCY_SECONDS = 0.01;
 /**
  * Adds a gate after the denoiser that stays closed unless someone is speaking.
  * Without it the denoiser is used on its own.
+ * The gate can also put back what a 16 kHz denoiser drops above 8 kHz.
  */
 function connectSpeechGate(
   rawNode: AudioNode,
   denoiseNode: AudioNode,
   denoiseLatency: number,
+  restoreHighBand: boolean,
 ): AudioNode {
   const { context } = denoiseNode;
   try {
@@ -116,6 +118,7 @@ function connectSpeechGate(
       channelCount: 1,
       channelCountMode: 'explicit',
       outputChannelCount: [1],
+      processorOptions: { restoreHighBand },
     });
     const alignedRaw = new DelayNode(context, { delayTime: denoiseLatency });
     denoiseNode.connect(gate, 0, 0);
@@ -166,6 +169,7 @@ export async function createRNNoiseProcessor(
   // 2. Core Neural Denoise (GTCRN 2024 Deep Learning, fallback to RNNoise SIMD)
   let denoiseNode: AudioNode;
   let denoiseLatency = GTCRN_LATENCY_SECONDS;
+  let restoreHighBand = true;
   try {
     const wasmBinary = await getGtcrnWasmBinary();
     denoiseNode = new GtcrnWorkletNode(audioContext, {
@@ -177,6 +181,7 @@ export async function createRNNoiseProcessor(
     console.warn('[Echo AI Denoise] GTCRN initialization failed, falling back to RNNoise SIMD:', gtcrnErr);
     const wasmBinary = await getRnnoiseWasmBinary();
     denoiseLatency = RNNOISE_LATENCY_SECONDS;
+    restoreHighBand = false; // RNNoise keeps the whole band
     denoiseNode = new RnnoiseWorkletNode(audioContext, {
       wasmBinary,
       maxChannels: 1,
@@ -216,7 +221,7 @@ export async function createRNNoiseProcessor(
   // Bypassed branch: sourceNode -> bypassGain -> destinationNode
   sourceNode.connect(highpass);
   highpass.connect(denoiseNode);
-  const gatedNode = connectSpeechGate(highpass, denoiseNode, denoiseLatency);
+  const gatedNode = connectSpeechGate(highpass, denoiseNode, denoiseLatency, restoreHighBand);
   gatedNode.connect(clarityEq);
   clarityEq.connect(airEq);
   airEq.connect(peakLimiter);

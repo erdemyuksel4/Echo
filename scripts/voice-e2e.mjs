@@ -57,6 +57,15 @@ const scenarios = {
       `[...document.querySelectorAll('audio[data-echo-peer]')].some((el) => !el.muted)`,
     );
     check('playback: each peer is played once', !doubled);
+    for (const client of [a, b]) {
+      const target = await client.eval(`(async () => {
+        const reports = await Promise.all(__peers.map((p) => p.getStats()));
+        const sent = reports.flatMap((r) => [...r.values()])
+          .filter((s) => s.type === 'outbound-rtp' && s.kind === 'audio');
+        return Math.max(...sent.map((s) => s.targetBitrate ?? 0));
+      })()`);
+      check(`bitrate: ${client.name} sends with 64 kbit/s`, target === 64_000, `${target}`);
+    }
 
     await a.click('Mikrofonu Kapat');
     await sleep(700);
@@ -447,6 +456,9 @@ const scenarios = {
     await sleep(3000);
     await a.eval(ESCAPE);
     await a.click('Sağırlaştırmayı Kaldır');
+    const stillMuted = await b.peak(1500);
+    check('effects: still muted after undeafening', stillMuted < SILENT, stillMuted.toFixed(5));
+    await a.click('Mikrofonu Aç');
     check('effects: the microphone still works', (await b.hears()) !== null);
     await a.cdp('Page.reload');
     await a.until('!!__voiceButton()', 'group');

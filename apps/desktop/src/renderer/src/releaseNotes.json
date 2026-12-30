@@ -1,5 +1,12 @@
 [
   {
+    "version": "next",
+    "notes": [
+      "Sesin daha net ve canlı gidiyor: gürültü engelleme artık sesin en tiz kısmını silmiyor.",
+      "Konuşma sesi iki kat yüksek kaliteyle gönderiliyor. Farkı duymak için konuşanın Echo'su güncel olmalı."
+    ]
+  },
+  {
     "version": "0.1.91",
     "notes": [
       "Normal pencere modunda Echo'yu kısayolla açınca ekranın bir an boşalması düzeldi. Echo kısayolla daha çabuk açılıyor.",
