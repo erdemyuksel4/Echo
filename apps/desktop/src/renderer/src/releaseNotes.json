@@ -1,6 +1,6 @@
 [
   {
-    "version": "next",
+    "version": "0.1.92",
     "notes": [
       "Sesin daha net ve canlı gidiyor: gürültü engelleme artık sesin en tiz kısmını silmiyor.",
       "Konuşma sesi iki kat yüksek kaliteyle gönderiliyor. Farkı duymak için konuşanın Echo'su güncel olmalı."
